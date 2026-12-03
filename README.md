@@ -1,5 +1,7 @@
 # Hopstop: Bến Thỏ
 
+**Live Play (Vercel):** https://hopstop-ben-tho.vercel.app
+
 A cozy 2.5D/3D mobile puzzle game built with **React 19**, **Three.js**, **TypeScript**, and **Tailwind CSS**. Clear the bunny parking plaza, match pastel vehicles to 9 sculpted rabbit breeds, and guide every flock safely on board across endless solvable levels.
 
 ## Highlights
