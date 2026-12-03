@@ -1,0 +1,9 @@
+node_modules
+dist
+.git
+*.tsbuildinfo
+public/assets/models/rabbits_6breeds.glb
+public/assets/models/watermill-t3.glb
+public/assets/models/timber-cottage-t3.glb
+public/assets/models/stone-guildhall.glb
+public/assets/models/iron-lantern.glb

@@ -1,0 +1,25 @@
+{
+  "name": "Hopstop: Bến Thỏ",
+  "short_name": "Hopstop",
+  "description": "Xếp đúng chuyến, đón đủ thỏ. Game giải đố kẹt xe 3D ở một bến làng nhỏ với 9 giống thỏ tai cụp, xe cổ điển và 5 kiểu thời tiết đổi mỗi 5 màn.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFBF5",
+  "theme_color": "#FF94AE",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icons/hopstop-play-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/hopstop-play-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { getCartDimensions } from '../core/formations';
+import { BunnyColor, CartClass, CartEntity } from '../core/types';
+import { createCartVisualRig, syncCartSeatedBunnies } from '../render/models/CartEvolutionFactory';
+import {
+  RabbitSpeciesId,
+  createBunnyMesh3D,
+  rabbitSoulUniforms
+} from '../render/models/RabbitFactory';
+import {
+  attachCozyOutline,
+  getCozyToyMaterial,
+  getSoftContactShadowMaterial
+} from '../render/shaders/CozyToyMaterial';
+
+interface Turntable3DPreviewProps {
+  mode: 'bunny' | 'cart';
+  bunnyColor: BunnyColor;
+  rabbitSpecies?: RabbitSpeciesId;
+  cartClass?: CartClass;
+  starLevel?: 1 | 2 | 3;
+  worldTierIndex?: number;
+}
+
+/**
+ * Interactive 360° Three.js Studio Turntable allowing the player to inspect
+ * every sculpted 3D Rabbit Species (9 Famous Breeds × 6 Coat Colors) and 3D Wooden Cart up close!
+ */
+export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
+  mode,
+  bunnyColor,
+  rabbitSpecies = 'holland_lop',
+  cartClass = 'stroller',
+  starLevel = 1,
+  worldTierIndex = 0
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    const w = Math.max(240, host.clientWidth);
+    const h = 196;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.55;
+    pmrem.dispose();
+
+    const camera = new THREE.PerspectiveCamera(26, w / h, 0.1, 40);
+    camera.position.set(0, mode === 'bunny' ? 1.38 : 2.25, mode === 'bunny' ? 3.25 : 5.55);
+    camera.lookAt(0, mode === 'bunny' ? 0.48 : 0.45, 0);
+
+    const hemi = new THREE.HemisphereLight(0xfffaf2, 0xc8a47c, 1.05);
+    const dir = new THREE.DirectionalLight(0xfff1d6, 1.55);
+    dir.position.set(4, 8, 5);
+    scene.add(hemi, dir);
+
+    const stage = new THREE.Group();
+    scene.add(stage);
+
+    // Cozy Wooden Turntable Pedestal Disc
+    const pedestalRadius = mode === 'bunny' ? 0.68 : 2.15;
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(pedestalRadius, pedestalRadius * 1.06, 0.12, 32),
+      getCozyToyMaterial('#DFC39D', 0.03, 0.72)
+    );
+    pedestal.position.y = -0.06;
+    attachCozyOutline(pedestal, 1.04);
+    stage.add(pedestal);
+
+    let liveBunny: THREE.Group | null = null;
+    const baseBunnyScale = 1.28;
+
+    if (mode === 'bunny') {
+      const shadowDisc = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI * 0.5),
+        getSoftContactShadowMaterial()
+      );
+      shadowDisc.position.y = 0.004;
+      stage.add(shadowDisc);
+
+      liveBunny = createBunnyMesh3D(bunnyColor, worldTierIndex, {
+        scale: baseBunnyScale,
+        species: rabbitSpecies
+      });
+      stage.add(liveBunny);
+    } else {
+      const dims = getCartDimensions(cartClass);
+      const sampleLoaded = cartClass === 'twin_color' ? 4 : Math.min(2, dims.capacity);
+      const dummyCart: CartEntity = {
+        id: 1,
+        cartClass,
+        color: bunnyColor,
+        secondaryColor: bunnyColor === 'red' ? 'blue' : 'red',
+        primaryHalfCap: Math.floor(dims.capacity * 0.5),
+        capacity: dims.capacity,
+        loaded: sampleLoaded,
+        reserved: sampleLoaded,
+        x: 0,
+        z: 0,
+        length: dims.length,
+        width: dims.width,
+        angle: 0,
+        lotX: 0,
+        lotZ: 0,
+        lotAngle: 0,
+        state: 'lot',
+        bayIndex: -1,
+        isVipBay: false,
+        waypoints: [],
+        mystery: false,
+        iceCount: 0,
+        vineLocked: false,
+        hasKey: false,
+        gatePhase: 'none',
+        bonusMovesLeft: 0,
+        shakeTimer: 0,
+        bounceY: 0
+      };
+      const rig = createCartVisualRig(dummyCart, worldTierIndex, starLevel);
+      syncCartSeatedBunnies(rig, dummyCart, worldTierIndex);
+      stage.add(rig.root);
+    }
+
+    let yaw = -0.65;
+    let dragging = false;
+    let startX = 0;
+
+    const onDown = (e: PointerEvent) => {
+      dragging = true;
+      startX = e.clientX;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      startX = e.clientX;
+      yaw += dx * 0.015;
+    };
+    const onUp = () => {
+      dragging = false;
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+
+    let raf = 0;
+    let last = performance.now();
+    let localClock = 0;
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      localClock += dt;
+      rabbitSoulUniforms.uTime.value = now * 0.001;
+      if (!dragging) yaw += dt * 0.58;
+      stage.rotation.y = yaw;
+
+      // Subtle living plush breathing & curious head/body sway so the rabbit feels warm & alive!
+      if (liveBunny) {
+        const breath = Math.sin(localClock * 2.8);
+        liveBunny.scale.set(
+          baseBunnyScale * (1 - breath * 0.010),
+          baseBunnyScale * (1 + breath * 0.018),
+          baseBunnyScale * (1 - breath * 0.010)
+        );
+        liveBunny.rotation.z = Math.sin(localClock * 1.45) * 0.028;
+      }
+
+      renderer.render(scene, camera);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      envRT.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentElement === host) {
+        host.removeChild(renderer.domElement);
+      }
+    };
+  }, [mode, bunnyColor, rabbitSpecies, cartClass, starLevel, worldTierIndex]);
+
+  return (
+    <div className="relative w-full overflow-hidden rounded-2xl border-2 border-[#EADBC8] bg-gradient-to-b from-[#FFFDF9] to-[#F5E9D6]">
+      <div ref={hostRef} className="h-[196px] w-full cursor-grab active:cursor-grabbing" />
+      <div className="pointer-events-none absolute bottom-2 right-3 rounded-full bg-[#4A3525]/80 px-2.5 py-0.5 text-[11px] font-bold text-[#FFFBF5]">
+        🔄 Kéo ngang để xoay 360° Model 3D
+      </div>
+    </div>
+  );
+};

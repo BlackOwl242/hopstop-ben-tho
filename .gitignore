@@ -1,0 +1,27 @@
+# Dependencies & Build
+node_modules/
+dist/
+.vercel/
+*.tsbuildinfo
+
+# Logs & Editor
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Unused legacy 3D models (runtime uses rabbits_9breeds.glb + rabbits_9breeds_atlas.png)
+public/assets/models/rabbits_6breeds.glb
+public/assets/models/watermill-t3.glb
+public/assets/models/timber-cottage-t3.glb
+public/assets/models/stone-guildhall.glb
+public/assets/models/iron-lantern.glb

@@ -1,0 +1,376 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink-cocoa: #5C3B28;
+  --ink-body: #7B5740;
+  --ink-muted: #A68268;
+  --cream-base: #FFFDF8;
+  --cream-soft: #FFF5E4;
+  --butter-gold: #FFD84D;
+  --mint-cta: #4CD97B;
+  --strawberry-pink: #FF8BA7;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: 'Nunito', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  color: var(--ink-cocoa);
+  -webkit-font-smoothing: antialiased;
+}
+
+.safe-top {
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+/* =====================================================================
+   CAT SNACK BAR (TREEPLLA) COZY PASTEL FLAT-VECTOR MOBILE GAME UI!
+   Clean Milk-Cream Surfaces • Soft Cocoa Linework (#5C3B28) • Zero Clutter
+   ===================================================================== */
+
+/* Clean Cream-White Pill Currency & Level Capsule (Cat Snack Bar Top Bar!) */
+.game-meter {
+  background: #FFFDF9;
+  border: 2.5px solid #5C3B28;
+  border-radius: 9999px;
+  box-shadow: 0 3.5px 0 #DFC6A8;
+  color: #5C3B28;
+}
+
+/* Airy Butter-Cream Pastel Tray (Bottom Booster Dock & Camera Tools!) */
+.game-wood-tray {
+  background: #FFF6E5;
+  border: 2.5px solid #5C3B28;
+  border-radius: 28px;
+  box-shadow:
+    0 5px 0 #DEC3A2,
+    inset 0 3px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Pure Cream Rounded Pillow Modal Card (Cat Snack Bar Dialog Style!) */
+.game-parchment-panel {
+  background: #FFFDF8;
+  border: 3px solid #5C3B28;
+  box-shadow:
+    0 7px 0 #D8BE9E,
+    0 18px 34px -10px rgba(76, 48, 30, 0.28);
+}
+
+/* Cheerful Strawberry-Peach / Honey Title Header Ribbon */
+.game-wood-ribbon {
+  background: #FF94AE;
+  border: 2.5px solid #5C3B28;
+  box-shadow:
+    0 4px 0 #D96885,
+    inset 0 3px 0 rgba(255, 255, 255, 0.48);
+  color: #FFFFFF;
+  text-shadow: 0 2px 0 #5C3B28;
+}
+
+/* Crisp Pure-White Rounded Vector Tile / Booster Button */
+.game-tile-btn {
+  position: relative;
+  background: #FFFFFF;
+  border: 2.5px solid #5C3B28;
+  box-shadow:
+    0 4px 0 #DFC7A9,
+    inset 0 -3px 0 #FFF3DF;
+  transition: transform 110ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 110ms ease;
+}
+
+.game-tile-btn:active:not(:disabled) {
+  transform: translateY(3px) scale(0.97);
+  box-shadow: 0 1px 0 #DFC7A9;
+}
+
+.game-tile-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Cute Circular/Squircle Pastel Icon Medallion (Settings, Gift, Weather, Undo, Camera) */
+.game-medallion {
+  position: relative;
+  border: 2.5px solid #5C3B28;
+  box-shadow:
+    0 4px 0 #DFC5A4,
+    inset 0 2.5px 0 rgba(255, 255, 255, 0.85);
+  transition: transform 110ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 110ms ease;
+}
+
+.game-medallion:active:not(:disabled) {
+  transform: translateY(3px) scale(0.96);
+  box-shadow: 0 1px 0 #DFC5A4;
+}
+
+/* Cat Snack Bar Signature Mint-Green Pillow CTA Button (Flat-Vector + Gloss Crescent!) */
+.game-cta-green {
+  position: relative;
+  overflow: hidden;
+  background: #4CD97B;
+  border: 2.5px solid #5C3B28;
+  border-radius: 24px;
+  color: #FFFFFF;
+  text-shadow: 0 2px 0 #268F4A;
+  box-shadow:
+    0 5px 0 #27A453,
+    inset 0 -3px 0 #38C266;
+  transition: transform 110ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 110ms ease;
+}
+
+.game-cta-green::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 16px;
+  width: 34%;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.52);
+  pointer-events: none;
+}
+
+.game-cta-green:active:not(:disabled) {
+  transform: translateY(4px) scale(0.98);
+  box-shadow: 0 1px 0 #27A453;
+}
+
+/* Cat Snack Bar Signature Butter-Yellow Accent CTA Button */
+.game-cta-gold {
+  position: relative;
+  overflow: hidden;
+  background: #FFD84D;
+  border: 2.5px solid #5C3B28;
+  border-radius: 20px;
+  color: #5C3B28;
+  box-shadow:
+    0 4px 0 #D9A01C,
+    inset 0 -3px 0 #F5C32E;
+  transition: transform 110ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 110ms ease;
+}
+
+.game-cta-gold::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 14px;
+  width: 30%;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.62);
+  pointer-events: none;
+}
+
+.game-cta-gold:active:not(:disabled) {
+  transform: translateY(3px) scale(0.97);
+  box-shadow: 0 1px 0 #D9A01C;
+}
+
+.game-cta-gold:disabled,
+.game-cta-green:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Soft Cocoa Vector Outlined Text (Readable Over Pastel Sky & 3D World!) */
+.game-text-outline {
+  text-shadow:
+    0 2px 0 #5C3B28,
+    0 -1px 0 #5C3B28,
+    1.5px 0 0 #5C3B28,
+    -1.5px 0 0 #5C3B28;
+}
+
+/* Cozy Panel / Button Aliases */
+.cozy-panel {
+  background: #FFFDF8;
+  border: 3px solid #5C3B28;
+  box-shadow: 0 7px 0 #D8BE9E;
+}
+
+.cozy-btn {
+  border: 2.5px solid #5C3B28;
+  box-shadow: 0 3.5px 0 #DFC6A8;
+  transition: transform 110ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 110ms ease;
+}
+
+.cozy-btn:active:not(:disabled) {
+  transform: translateY(2.5px) scale(0.97);
+  box-shadow: 0 1px 0 #DFC6A8;
+}
+
+.cozy-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes starPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.2) rotate(5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-star-pop {
+  animation: starPop 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* =====================================================================
+   INTER-MAP CLOUD-WIPE TRANSITION ANIMATIONS (Pure Compositor 60 FPS!)
+   ===================================================================== */
+@keyframes cloudBankInSlow {
+  from {
+    transform: translate3d(105%, 0, 0);
+  }
+  to {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+@keyframes cloudBankInFast {
+  from {
+    transform: translate3d(118%, 0, 0);
+  }
+  to {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+@keyframes cloudBankOutSlow {
+  from {
+    transform: translate3d(0%, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(-108%, 0, 0);
+    opacity: 0.1;
+  }
+}
+
+@keyframes cloudBankOutFast {
+  from {
+    transform: translate3d(0%, 0, 0);
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0.05;
+  }
+}
+
+@keyframes cloudBannerIn {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 4px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cloudBannerOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-28px, -4px, 0) scale(0.95);
+  }
+}
+
+@keyframes cloudBunnyRide {
+  0%, 100% {
+    transform: translate3d(-16px, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(18px, -6px, 0) rotate(3deg);
+  }
+}
+
+.cloud-bank-in-slow {
+  animation: cloudBankInSlow 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cloud-bank-in-fast {
+  animation: cloudBankInFast 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cloud-bank-hold {
+  transform: translate3d(0%, 0, 0);
+}
+
+.cloud-bank-out-slow {
+  animation: cloudBankOutSlow 520ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.cloud-bank-out-fast {
+  animation: cloudBankOutFast 450ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.cloud-banner-in {
+  animation: cloudBannerIn 300ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+.cloud-banner-out {
+  animation: cloudBannerOut 250ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.cloud-bunny-ride {
+  animation: cloudBunnyRide 900ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-up,
+  .animate-star-pop,
+  .cloud-bank-in-slow,
+  .cloud-bank-in-fast,
+  .cloud-bank-out-slow,
+  .cloud-bank-out-fast,
+  .cloud-banner-in,
+  .cloud-banner-out,
+  .cloud-bunny-ride {
+    animation: none;
+  }
+}
