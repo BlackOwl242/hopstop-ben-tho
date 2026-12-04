@@ -46,7 +46,7 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
     if (!host) return;
 
     const w = Math.max(240, host.clientWidth);
-    const h = 196;
+    const h = 176;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -203,9 +203,9 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
 
   return (
     <div className="relative w-full overflow-hidden rounded-2xl border-2 border-[#EADBC8] bg-gradient-to-b from-[#FFFDF9] to-[#F5E9D6]">
-      <div ref={hostRef} className="h-[196px] w-full cursor-grab active:cursor-grabbing" />
-      <div className="pointer-events-none absolute bottom-2 right-3 rounded-full bg-[#4A3525]/80 px-2.5 py-0.5 text-[11px] font-bold text-[#FFFBF5]">
-        {tr(lang, '🔄 Drag to rotate 360° 3D Model', '🔄 Kéo ngang để xoay 360° Model 3D')}
+      <div ref={hostRef} className="h-[176px] w-full cursor-grab active:cursor-grabbing" />
+      <div className="pointer-events-none absolute bottom-1.5 right-2 rounded-full bg-[#4A3525]/75 px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFFBF5]">
+        {tr(lang, '🔄 Drag 360°', '🔄 Kéo xoay 360°')}
       </div>
     </div>
   );

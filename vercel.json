@@ -18,6 +18,19 @@
       ]
     },
     {
+      "source": "/version.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/assets/(.*)",
       "headers": [
         {
@@ -46,7 +59,7 @@
       "destination": "/support.html"
     },
     {
-      "source": "/((?!app-ads\\.txt$|privacy\\.html$|support\\.html$|assets/|icons/|manifest\\.webmanifest$).*)",
+      "source": "/((?!app-ads\\.txt$|version\\.json$|privacy\\.html$|support\\.html$|assets/|icons/|manifest\\.webmanifest$).*)",
       "destination": "/index.html"
     }
   ]

@@ -116,25 +116,26 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#4A3224]/45 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#4A3224]/50 sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="game-parchment-panel animate-sheet-up flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[28px] overflow-hidden text-[#5C3B28] sm:rounded-[28px]"
+        className="game-parchment-panel animate-sheet-up flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-[26px] overflow-hidden text-[#5C3B28] sm:max-w-lg sm:rounded-[28px]"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b-[3px] border-[#5C3B28] bg-[#FF94AE] px-4 py-3 text-white">
-          <div className="flex items-center gap-2.5">
+        {/* Clean Mobile Header: min-w-0 flex-1 ensures title NEVER collides with Close button! */}
+        <div className="flex items-center justify-between gap-2 border-b-[3px] border-[#5C3B28] bg-[#FF94AE] px-3.5 py-2.5 text-white">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <img
               src={`/assets/sprites/bunny_${inspectBunny}.png`}
               alt="Hopstop bunny"
-              className="h-11 w-11 object-contain drop-shadow-sm"
+              className="h-9 w-9 shrink-0 object-contain drop-shadow-sm"
             />
-            <div>
-              <h2 className="text-lg font-black leading-tight game-text-outline">
-                {tr(lang, '3D Garage & 9 Bunny Breeds', 'Xưởng Xe & 9 Loài Thỏ 3D')}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-[16px] font-black leading-tight game-text-outline sm:text-lg">
+                {tr(lang, '3D Garage & Bunnies', 'Xưởng 3D & 9 Loài Thỏ')}
               </h2>
-              <p className="text-[11px] font-extrabold text-[#FFF7FA]">
+              <p className="truncate text-[11px] font-extrabold text-[#FFF7FA]">
                 {tr(
                   lang,
                   `Coins: ${meta.coins} • Level ${meta.currentLevel}`,
@@ -145,18 +146,18 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="game-medallion flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF8] text-[#5C3B28]"
+            className="game-medallion flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF8] text-[#5C3B28]"
             aria-label={tr(lang, 'Close 3D Garage', 'Đóng phòng trưng bày')}
           >
             <X className="h-5 w-5" strokeWidth={3} />
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col overflow-hidden p-4 pb-5 safe-bottom">
-          <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-[#D4B48C] bg-[#EFE0C6] p-1 text-xs font-black">
+        <div className="flex flex-1 flex-col overflow-hidden px-3.5 pt-3 pb-3 safe-bottom">
+          <div className="mb-2.5 grid grid-cols-3 gap-1 rounded-2xl border-2 border-[#D4B48C] bg-[#EFE0C6] p-1 text-[11.5px] font-black sm:text-xs">
             <button
               onClick={() => setActiveTab('bunnies')}
-              className={`min-h-[40px] rounded-xl py-2 transition ${
+              className={`min-h-[38px] rounded-xl px-1 py-1.5 whitespace-nowrap transition ${
                 activeTab === 'bunnies'
                   ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
                   : 'text-[#6E462A]'
@@ -166,7 +167,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
             </button>
             <button
               onClick={() => setActiveTab('garage')}
-              className={`min-h-[40px] rounded-xl py-2 transition ${
+              className={`min-h-[38px] rounded-xl px-1 py-1.5 whitespace-nowrap transition ${
                 activeTab === 'garage'
                   ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
                   : 'text-[#6E462A]'
@@ -176,7 +177,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
             </button>
             <button
               onClick={() => setActiveTab('worlds')}
-              className={`min-h-[40px] rounded-xl py-2 transition ${
+              className={`min-h-[38px] rounded-xl px-1 py-1.5 whitespace-nowrap transition ${
                 activeTab === 'worlds'
                   ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
                   : 'text-[#6E462A]'
@@ -186,7 +187,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto pr-1 space-y-2.5">
+          <div className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 pb-1">
             {activeTab === 'bunnies' && (
               <>
                 <Turntable3DPreview
@@ -198,28 +199,25 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                 />
 
                 <div className="rounded-2xl border-2 border-[#EADBC8] bg-[#FFFDF8] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-black text-[#4A3525]">
-                        {currentSpeciesSpec.badgeEmoji}{' '}
-                        {lang === 'vi' ? currentSpeciesSpec.viName : currentSpeciesSpec.enName}{' '}
-                        {lang === 'vi' && (
-                          <span className="font-semibold text-[#8C6D53]">
-                            ({currentSpeciesSpec.enName})
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[#7D5E46]">
-                        {lang === 'vi'
-                          ? currentSpeciesSpec.viDesc
-                          : currentSpeciesEn?.desc ?? currentSpeciesSpec.enName}
-                      </p>
-                    </div>
+                  <div className="text-[12.5px] font-black leading-snug text-[#4A3525]">
+                    {currentSpeciesSpec.badgeEmoji}{' '}
+                    {lang === 'vi' ? currentSpeciesSpec.viName : currentSpeciesSpec.enName}{' '}
+                    {lang === 'vi' && (
+                      <span className="font-semibold text-[#8C6D53]">
+                        ({currentSpeciesSpec.enName})
+                      </span>
+                    )}
                   </div>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[#7D5E46]">
+                    {lang === 'vi'
+                      ? currentSpeciesSpec.viDesc
+                      : currentSpeciesEn?.desc ?? currentSpeciesSpec.enName}
+                  </p>
 
-                  <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-[#F0E3D2] pt-2">
-                    <span className="text-[11px] font-extrabold text-[#6E523D]">
-                      {tr(lang, '🎨 Coat color (54 combos):', '🎨 Đổi màu lông (54 tổ hợp):')}
+                  {/* Single-row color switcher with generous touch targets */}
+                  <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F0E3D2] pt-2">
+                    <span className="shrink-0 whitespace-nowrap text-[11px] font-extrabold text-[#6E523D]">
+                      {tr(lang, '🎨 Coat:', '🎨 Màu lông:')}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {ALL_BUNNY_COLORS.map(col => {
@@ -230,7 +228,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                             key={col}
                             onClick={() => setInspectBunny(col)}
                             title={lang === 'vi' ? b.viName : BUNNY_COLOR_EN_NAMES[col]}
-                            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs transition ${
+                            className={`flex h-7 w-7 items-center justify-center rounded-full border-2 text-xs transition sm:h-8 sm:w-8 ${
                               active
                                 ? 'scale-110 border-[#4A3525] shadow-md'
                                 : 'border-white opacity-85 hover:opacity-100'
@@ -245,6 +243,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                   </div>
                 </div>
 
+                {/* Mobile-optimized 2-col species cards: full readable titles, zero ugly mid-word clipping! */}
                 <div className="grid grid-cols-2 gap-2">
                   {ALL_RABBIT_SPECIES_IDS.map(sid => {
                     const sp = RABBIT_SPECIES_CATALOG[sid];
@@ -258,33 +257,32 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                           setInspectSpecies(sid);
                           setInspectBunny(sp.signatureColor);
                         }}
-                        className={`rounded-2xl border-2 p-2.5 flex items-start gap-2 text-left transition ${
+                        className={`flex flex-col justify-between rounded-2xl border-2 p-2.5 text-left transition ${
                           selected
                             ? 'border-[#4A3525] bg-[#FFF4DC] shadow-sm'
-                            : 'border-[#EADBC8] bg-white hover:bg-[#FFFDF9]'
+                            : 'border-[#EADBC8] bg-white active:bg-[#FFFDF9]'
                         }`}
                       >
-                        <div
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg shadow-inner"
-                          style={{ backgroundColor: `${sigBreed.hex}24` }}
-                        >
-                          {sp.badgeEmoji}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs font-black leading-tight text-[#4A3525]">
-                            {lang === 'vi' ? sp.viName : sp.enName}
-                          </div>
-                          {lang === 'vi' && (
-                            <div className="truncate text-[10px] font-bold text-[#8C6D53]">
-                              {sp.enName}
-                            </div>
-                          )}
+                        <div className="flex items-center gap-2 min-w-0">
                           <div
-                            className="mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold text-white"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base shadow-inner"
+                            style={{ backgroundColor: `${sigBreed.hex}26` }}
+                          >
+                            {sp.badgeEmoji}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11.5px] font-black leading-tight text-[#4A3525] line-clamp-2">
+                              {lang === 'vi' ? sp.viName : sp.enName}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-1">
+                          <span
+                            className="inline-block max-w-full truncate rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white"
                             style={{ backgroundColor: sigBreed.hex }}
                           >
-                            <span>{lang === 'vi' ? sp.featureTag : spEn?.featureTag ?? sp.enName}</span>
-                          </div>
+                            {lang === 'vi' ? sp.featureTag : spEn?.featureTag ?? sp.enName}
+                          </span>
                         </div>
                       </button>
                     );
@@ -318,48 +316,54 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                     <div
                       key={item.cls}
                       onClick={() => setInspectCart(item.cls)}
-                      className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border-2 p-2.5 transition ${
+                      className={`cursor-pointer rounded-2xl border-2 p-2.5 transition ${
                         selected
                           ? 'border-[#4A3525] bg-[#FFF4DC]'
                           : 'border-[#EADBC8] bg-white'
                       }`}
                     >
-                      <img
-                        src={item.previewImg}
-                        alt={seatsText}
-                        className="h-12 w-14 shrink-0 object-contain"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded-lg bg-[#F5E6D3] px-2 py-0.5 text-xs font-black">
-                            {seatsText}
-                          </span>
-                          <span className="truncate text-sm font-black">{nameText}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <img
+                            src={item.previewImg}
+                            alt={seatsText}
+                            className="h-11 w-12 shrink-0 object-contain"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="shrink-0 rounded-md bg-[#F5E6D3] px-1.5 py-0.5 text-[10.5px] font-black">
+                                {seatsText}
+                              </span>
+                              <span className="truncate text-[13px] font-black">{nameText}</span>
+                            </div>
+                            <div className="mt-0.5 text-xs font-black text-[#F59E0B]">
+                              {'★'.repeat(stars)}
+                              <span className="text-[#D6C7B6]">{'★'.repeat(3 - stars)}</span>
+                            </div>
+                          </div>
                         </div>
-                        <p className="mt-0.5 text-xs text-[#7D5E46]">{roleText}</p>
-                        <div className="mt-0.5 text-xs font-black text-[#F59E0B]">
-                          {'★'.repeat(stars)}
-                          <span className="text-[#D6C7B6]">{'★'.repeat(3 - stars)}</span>
-                        </div>
-                      </div>
 
-                      {stars < 3 ? (
-                        <button
-                          disabled={!canAfford}
-                          onClick={e => {
-                            e.stopPropagation();
-                            onUpgradeCartStar(item.cls, nextCost);
-                          }}
-                          className="cozy-btn shrink-0 rounded-xl bg-[#7AE582] px-3 py-2 text-xs font-black text-[#234E26]"
-                        >
-                          {tr(lang, `Upgrade ★${stars + 1}`, `Nâng ★${stars + 1}`)}
-                          <div className="text-[11px]">🥕 {nextCost}</div>
-                        </button>
-                      ) : (
-                        <span className="shrink-0 rounded-xl bg-[#FFF3B0] px-2.5 py-1.5 text-xs font-black text-[#9C6B00]">
-                          MAX ★3
-                        </span>
-                      )}
+                        {stars < 3 ? (
+                          <button
+                            disabled={!canAfford}
+                            onClick={e => {
+                              e.stopPropagation();
+                              onUpgradeCartStar(item.cls, nextCost);
+                            }}
+                            className="cozy-btn shrink-0 rounded-xl bg-[#7AE582] px-2.5 py-1.5 text-[11px] font-black leading-tight text-[#234E26]"
+                          >
+                            <div>{tr(lang, `Up ★${stars + 1}`, `Nâng ★${stars + 1}`)}</div>
+                            <div className="text-[10.5px]">🥕 {nextCost}</div>
+                          </button>
+                        ) : (
+                          <span className="shrink-0 rounded-xl bg-[#FFF3B0] px-2.5 py-1.5 text-[11px] font-black text-[#9C6B00]">
+                            MAX ★3
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 border-t border-[#F2E6D6] pt-1 text-[11px] leading-snug text-[#7D5E46]">
+                        {roleText}
+                      </p>
                     </div>
                   );
                 })}
@@ -368,12 +372,12 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
 
             {activeTab === 'worlds' && (
               <>
-                <div className="rounded-2xl bg-[#FFF4E0] p-3 border border-[#E6CEAC]">
-                  <div className="text-xs font-extrabold uppercase tracking-wide text-[#9C6B30]">
+                <div className="rounded-2xl bg-[#FFF4E0] p-2.5 border border-[#E6CEAC]">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wide text-[#9C6B30]">
                     {tr(
                       lang,
-                      'Quick Try: 8 Multi-Angle Formations (0°–360°)',
-                      'Thử Nhanh 8 Đội Hình Đa Góc Độ (0°–360°)'
+                      'Quick Try: 8 Multi-Angle Formations',
+                      'Thử Nhanh 8 Đội Hình Đa Góc Độ'
                     )}
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -386,7 +390,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                             onJumpToLevel(sampleLv);
                             onClose();
                           }}
-                          className="cozy-btn rounded-xl bg-white px-2.5 py-2 text-left text-xs font-bold hover:bg-[#FFF9EE]"
+                          className="cozy-btn truncate rounded-xl bg-white px-2.5 py-2 text-left text-[11.5px] font-bold hover:bg-[#FFF9EE]"
                         >
                           <span className="text-[#D97706]">#{idx + 1}</span>{' '}
                           {lang === 'vi' ? getFormationViName(fmt) : FORMATION_EN_NAMES[fmt]}
@@ -396,11 +400,11 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                   </div>
                 </div>
 
-                <div className="text-xs font-extrabold text-[#7D5E46] pt-1">
+                <div className="text-[11.5px] font-extrabold text-[#7D5E46] pt-0.5">
                   {tr(
                     lang,
                     '7 themed worlds with 5,000+ endless solvable levels',
-                    '7 vùng bến xe và chế độ chơi không giới hạn (từ Màn 1 trở đi)'
+                    '7 vùng bến xe và chế độ chơi không giới hạn (từ Màn 1)'
                   )}
                 </div>
                 {WORLD_THEMES.map(w => {
@@ -408,25 +412,25 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                   return (
                     <div
                       key={w.id}
-                      className={`flex items-center justify-between gap-2 rounded-2xl border-2 p-3 ${
+                      className={`flex items-center justify-between gap-2 rounded-2xl border-2 p-2.5 ${
                         isCurrent
                           ? 'border-[#4A3525] bg-[#FFF3D6]'
                           : 'border-[#EADBC8] bg-white'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <span
-                            className="inline-block h-3.5 w-3.5 rounded-full border border-[#4A3525]"
+                            className="inline-block h-3 w-3 shrink-0 rounded-full border border-[#4A3525]"
                             style={{ backgroundColor: w.biomeGroundHex }}
                           />
-                          <span className="truncate text-sm font-black">
+                          <span className="truncate text-[13px] font-black">
                             {lang === 'vi'
                               ? w.viTitle
                               : `Tier ${w.tierIndex + 1}: ${getWorldTitle(lang, w.minLevel, w.viTitle)}`}
                           </span>
                         </div>
-                        <p className="text-xs text-[#9B7E66] truncate mt-0.5">
+                        <p className="text-[11px] text-[#9B7E66] truncate mt-0.5">
                           {lang === 'vi'
                             ? `${w.maxLevelLabel} • ${w.viSubtitle}`
                             : `Starts at Level ${w.minLevel}`}
@@ -437,7 +441,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                           onJumpToLevel(w.minLevel);
                           onClose();
                         }}
-                        className="cozy-btn shrink-0 rounded-xl bg-[#FFD166] px-3 py-2 text-xs font-black text-[#4A3525]"
+                        className="cozy-btn shrink-0 rounded-xl bg-[#FFD166] px-3 py-1.5 text-xs font-black text-[#4A3525]"
                       >
                         {tr(lang, `Lv ${w.minLevel}`, `Màn ${w.minLevel}`)}
                       </button>

@@ -33,6 +33,7 @@ import {
   openExternalUrl
 } from './services/nativeBridge';
 import { AgeGateModal } from './ui/AgeGateModal';
+import { SplashLoadingScreen } from './ui/SplashLoadingScreen';
 import {
   findBestHintCartId,
   generateEndlessLevelState
@@ -195,6 +196,8 @@ export const App: React.FC = () => {
   const [lang, setLang] = useState<AppLanguage>(() => detectInitialLanguage());
   const langRef = useRef<AppLanguage>(lang);
   langRef.current = lang;
+
+  const [splashDone, setSplashDone] = useState(false);
 
   const [ageProfile, setAgeProfile] = useState<PlayerAgeProfile | null>(() => loadAgeProfile());
   const [adBusy, setAdBusy] = useState(false);
@@ -1142,48 +1145,48 @@ export const App: React.FC = () => {
       )}
 
       {/* =====================================================================
-          1. CAT SNACK BAR CREAM-PASTEL GAMEPLAY TOP HUD
+          1. CAT SNACK BAR CREAM-PASTEL GAMEPLAY TOP HUD (Fluid 320px–430px Mobile Fit!)
          ===================================================================== */}
       {viewMode === 'playing' && (
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-3 safe-top sm:px-4">
-          {/* Left: Cute Pastel Settings Gear + Cream-White Level & Progress Pill */}
-          <div className="pointer-events-auto flex items-center gap-2 min-w-0">
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 mx-auto flex w-full max-w-md items-center justify-between gap-1.5 px-2.5 safe-top sm:max-w-lg sm:gap-2 sm:px-4">
+          {/* Left: Cute Pastel Settings Gear + Compact Level & Progress Pill */}
+          <div className="pointer-events-auto flex items-center gap-1.5 min-w-0">
             <button
               onClick={() => {
                 setCameraDrawerOpen(false);
                 setPauseOpen(true);
               }}
               aria-label="Mở cài đặt & tạm dừng"
-              className="game-medallion flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFF6D6]"
+              className="game-medallion flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF6D6] sm:h-11 sm:w-11"
             >
-              <GearSettingsIcon className="h-7 w-7" />
+              <GearSettingsIcon className="h-6 w-6 sm:h-7 sm:w-7" />
             </button>
 
-            <div className="game-meter flex h-11 items-center gap-2.5 px-3.5 min-w-0">
-              <div className="leading-none">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[13px] font-black text-[#5C3B28] whitespace-nowrap">
+            <div className="game-meter flex h-10 items-center px-2.5 min-w-0 sm:h-11 sm:px-3.5">
+              <div className="leading-none min-w-0">
+                <div className="flex items-center gap-1">
+                  <span className="text-[12px] font-black text-[#5C3B28] whitespace-nowrap sm:text-[13px]">
                     {tr(lang, `Lv ${sim.levelNumber}`, `Màn ${sim.levelNumber}`)}
                   </span>
                   {sim.difficultyTag === 'hard' && (
-                    <span className="rounded-md bg-[#FF6B8B] px-1.5 py-0.5 text-[9px] font-black text-white">
+                    <span className="rounded-md bg-[#FF6B8B] px-1 py-0.5 text-[8.5px] font-black text-white">
                       {tr(lang, 'HARD', 'KHÓ')}
                     </span>
                   )}
                   {sim.difficultyTag === 'boss' && (
-                    <span className="rounded-md bg-[#9C6BFF] px-1.5 py-0.5 text-[9px] font-black text-white">
+                    <span className="rounded-md bg-[#9C6BFF] px-1 py-0.5 text-[8.5px] font-black text-white">
                       BOSS
                     </span>
                   )}
                 </div>
                 <div className="mt-1 flex items-center gap-1.5">
-                  <div className="h-2 w-14 overflow-hidden rounded-full bg-[#F2E3CE] border border-[#CEB393] sm:w-24">
+                  <div className="h-1.5 w-11 overflow-hidden rounded-full bg-[#F2E3CE] border border-[#CEB393] sm:h-2 sm:w-20">
                     <div
                       className="h-full rounded-full bg-[#4CD97B] transition-all duration-300"
                       style={{ width: `${Math.max(8, progressPct)}%` }}
                     />
                   </div>
-                  <span className="text-[11px] font-black text-[#C26E11] whitespace-nowrap">
+                  <span className="text-[10.5px] font-black text-[#C26E11] whitespace-nowrap sm:text-[11px]">
                     {sim.queue.length}
                   </span>
                 </div>
@@ -1197,11 +1200,11 @@ export const App: React.FC = () => {
               onClick={onToggleHighContrast}
               aria-label="Chế độ tương phản cao"
               title="Tương phản cao: tắt màu cảnh & hiệu ứng để tập trung xe và thỏ"
-              className={`game-medallion flex h-11 w-11 items-center justify-center rounded-2xl transition-colors ${
+              className={`game-medallion flex h-10 w-10 items-center justify-center rounded-2xl transition-colors sm:h-11 sm:w-11 ${
                 highContrastMode ? '!bg-[#2B2B2B] ring-2 ring-[#FFFDF8]' : 'bg-[#FFFDF8]'
               }`}
             >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true">
                 <circle
                   cx="12"
                   cy="12"
@@ -1220,11 +1223,11 @@ export const App: React.FC = () => {
             <button
               onClick={onCycleSeason}
               title={`Thời tiết: ${activeSeason.viName} (chạm để đổi thử 5 mùa!)`}
-              className={`game-medallion flex h-11 items-center gap-1.5 rounded-2xl px-2.5 ${
+              className={`game-medallion flex h-10 w-10 items-center justify-center gap-1.5 rounded-2xl sm:h-11 sm:w-auto sm:px-2.5 ${
                 highContrastMode ? 'bg-[#EAEAE6] opacity-75' : 'bg-[#EBF7FF]'
               }`}
             >
-              <WeatherArtIcon season={activeSeason.id} className="h-6 w-6 shrink-0" />
+              <WeatherArtIcon season={activeSeason.id} className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" />
               <span className="hidden text-xs font-black text-[#5C3B28] sm:inline">
                 {lang === 'vi' ? activeSeason.shortLabel : SEASON_EN_LABELS[activeSeason.id].shortLabel}
               </span>
@@ -1233,10 +1236,10 @@ export const App: React.FC = () => {
             <button
               onClick={() => setShowroomOpen(true)}
               aria-label="Xu Cà Rốt"
-              className="game-meter relative flex h-10 items-center pl-8 pr-3 active:scale-95 transition-transform"
+              className="game-meter relative flex h-9 items-center pl-6 pr-2.5 active:scale-95 transition-transform sm:h-10 sm:pl-8 sm:pr-3"
             >
-              <CarrotCoinIcon className="absolute -left-2 h-8 w-8" />
-              <span className="text-sm font-black text-[#C26E11]">{meta.coins}</span>
+              <CarrotCoinIcon className="absolute -left-1.5 h-7 w-7 sm:-left-2 sm:h-8 sm:w-8" />
+              <span className="text-[13px] font-black text-[#C26E11] sm:text-sm">{meta.coins}</span>
             </button>
           </div>
         </header>
@@ -1246,16 +1249,16 @@ export const App: React.FC = () => {
           2. CAT SNACK BAR CREAM-PASTEL BOOSTER DOCK & FLOATING ACTION PILLS
          ===================================================================== */}
       {viewMode === 'playing' && (
-        <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-md flex-col gap-2 px-3 safe-bottom sm:px-4">
+        <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-md flex-col gap-1.5 px-2.5 safe-bottom sm:gap-2 sm:px-4">
           {/* Active Booster Targeting Banner or Transient Toast */}
           {sim.targetingBooster ? (
-            <div className="pointer-events-auto mx-auto flex items-center gap-2 rounded-2xl border-2 border-[#5C3B28] bg-[#FFF6D6] px-3.5 py-2 text-xs font-black text-[#5C3B28] shadow-[0_4px_0_#D9A01C]">
-              <span>
+            <div className="pointer-events-auto mx-auto flex max-w-full items-center gap-2 rounded-2xl border-2 border-[#5C3B28] bg-[#FFF6D6] px-3 py-1.5 text-[11.5px] font-black text-[#5C3B28] shadow-[0_3px_0_#D9A01C]">
+              <span className="leading-snug">
                 {sim.targetingBooster === 'vip'
                   ? tr(
                       lang,
                       'Tap any car to lift it into the VIP Bay!',
-                      'Chạm 1 xe bất kỳ để Khinh Khí Cầu nhấc vào Ô VIP!'
+                      'Chạm 1 xe bất kỳ để nhấc vào Ô VIP!'
                     )
                   : tr(
                       lang,
@@ -1268,52 +1271,52 @@ export const App: React.FC = () => {
                   sim.targetingBooster = null;
                   forceHudSync();
                 }}
-                className="rounded-xl bg-[#FF6B8B] px-2.5 py-1 text-[11px] font-black text-white"
+                className="shrink-0 rounded-xl bg-[#FF6B8B] px-2.5 py-1 text-[11px] font-black text-white"
               >
                 {tr(lang, 'Cancel', 'Hủy')}
               </button>
             </div>
           ) : toastMsg && !cameraDrawerOpen ? (
-            <div className="mx-auto max-w-full truncate rounded-full border-2 border-[#5C3B28] bg-[#FFFDF8] px-4 py-1.5 text-xs font-black text-[#5C3B28] shadow-[0_3px_0_#DFC6A8]">
+            <div className="mx-auto max-w-[94%] rounded-2xl border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#DFC6A8]">
               {toastMsg}
             </div>
           ) : null}
 
           {/* Clean Pastel Medallions Row (Undo · Hint | Soi Thỏ · Camera) */}
-          <div className="flex items-end justify-between px-1">
-            <div className="pointer-events-auto flex items-center gap-2">
+          <div className="flex items-end justify-between px-0.5">
+            <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={onUseUndo}
                 aria-label="Hoàn tác"
                 title="Hoàn tác xe vừa bấm"
-                className="game-medallion flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF8]"
+                className="game-medallion flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFFDF8] sm:h-11 sm:w-11"
               >
-                <UndoWoodIcon className="h-6 w-6" />
+                <UndoWoodIcon className="h-5 w-5 sm:h-6 sm:w-6" />
               </button>
 
               <button
                 onClick={onUseHint}
                 aria-label="Gợi ý nước đi"
                 title="Gợi ý nước đi"
-                className="game-medallion flex h-11 items-center gap-1 rounded-2xl bg-[#FFE680] px-3"
+                className="game-medallion flex h-10 items-center gap-1 rounded-2xl bg-[#FFE680] px-2.5 sm:h-11 sm:px-3"
               >
-                <HintLanternIcon className="h-6 w-6" />
-                <span className="text-xs font-black text-[#5C3B28]">
+                <HintLanternIcon className="h-5 w-5 sm:h-6 sm:w-6" />
+                <span className="text-[11.5px] font-black text-[#5C3B28] sm:text-xs">
                   {tr(lang, 'Hint', 'Gợi ý')}
                 </span>
               </button>
             </div>
 
-            <div className="pointer-events-auto relative flex items-center gap-2">
+            <div className="pointer-events-auto relative flex items-center gap-1.5 sm:gap-2">
               {cameraDrawerOpen && (
-                <div className="game-wood-tray animate-sheet-up absolute bottom-[56px] right-0 z-30 flex flex-col items-center gap-1.5 p-1.5 rounded-2xl">
+                <div className="game-wood-tray animate-sheet-up absolute bottom-[52px] right-0 z-30 flex flex-col items-center gap-1.5 p-1.5 rounded-2xl">
                   <button
                     onClick={() => {
                       sceneControllerRef.current?.zoomBy(0.76);
                       forceHudSync();
                     }}
                     aria-label="Phóng to"
-                    className="game-tile-btn flex h-11 w-11 items-center justify-center rounded-xl text-[#5C3B28]"
+                    className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#5C3B28]"
                   >
                     <ZoomIn className="h-5 w-5" strokeWidth={2.75} />
                   </button>
@@ -1323,7 +1326,7 @@ export const App: React.FC = () => {
                       forceHudSync();
                     }}
                     aria-label="Thu nhỏ"
-                    className="game-tile-btn flex h-11 w-11 items-center justify-center rounded-xl text-[#5C3B28]"
+                    className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#5C3B28]"
                   >
                     <ZoomOut className="h-5 w-5" strokeWidth={2.75} />
                   </button>
@@ -1335,7 +1338,7 @@ export const App: React.FC = () => {
                       forceHudSync();
                     }}
                     aria-label="Đổi góc nghiêng"
-                    className="game-tile-btn flex h-11 w-11 items-center justify-center rounded-xl text-[#2D8BC9]"
+                    className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#2D8BC9]"
                   >
                     <Compass className="h-5 w-5" strokeWidth={2.75} />
                   </button>
@@ -1346,7 +1349,7 @@ export const App: React.FC = () => {
                       forceHudSync();
                     }}
                     aria-label="Căn lại camera"
-                    className="game-tile-btn flex h-11 w-11 items-center justify-center rounded-xl text-[#5C3B28]"
+                    className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#5C3B28]"
                   >
                     <Target className="h-5 w-5" strokeWidth={2.75} />
                   </button>
@@ -1361,7 +1364,7 @@ export const App: React.FC = () => {
                   forceHudSync();
                 }}
                 aria-label="Soi cận cảnh đàn thỏ"
-                className={`game-medallion flex h-11 items-center gap-1.5 rounded-2xl px-2.5 ${
+                className={`game-medallion flex h-10 items-center gap-1 rounded-2xl px-2.5 sm:h-11 sm:gap-1.5 ${
                   isCloseup
                     ? 'bg-[#FF8BA7] text-white'
                     : 'bg-[#FFFDF8] text-[#5C3B28]'
@@ -1370,9 +1373,9 @@ export const App: React.FC = () => {
                 <img
                   src="/assets/sprites/bunny_yellow.png"
                   alt=""
-                  className="h-6 w-6 object-contain"
+                  className="h-5 w-5 object-contain sm:h-6 sm:w-6"
                 />
-                <span className="text-xs font-black">
+                <span className="text-[11.5px] font-black whitespace-nowrap sm:text-xs">
                   {isCloseup ? tr(lang, 'Overview', 'Toàn sân') : tr(lang, 'Bunnies', 'Soi thỏ')}
                 </span>
               </button>
@@ -1380,7 +1383,7 @@ export const App: React.FC = () => {
               <button
                 onClick={() => setCameraDrawerOpen(v => !v)}
                 aria-label="Mở công cụ góc nhìn Camera"
-                className={`game-medallion flex h-11 w-11 items-center justify-center rounded-2xl ${
+                className={`game-medallion flex h-10 w-10 items-center justify-center rounded-2xl sm:h-11 sm:w-11 ${
                   cameraDrawerOpen
                     ? 'bg-[#FF8BA7] text-white'
                     : 'bg-[#FFFDF8]'
@@ -1389,67 +1392,67 @@ export const App: React.FC = () => {
                 {cameraDrawerOpen ? (
                   <X className="h-5 w-5" strokeWidth={3} />
                 ) : (
-                  <ToyCameraIcon className="h-6 w-6" />
+                  <ToyCameraIcon className="h-5 w-5 sm:h-6 sm:w-6" />
                 )}
               </button>
             </div>
           </div>
 
           {/* CAT SNACK BAR CREAM-PASTEL 4-BOOSTER DOCK */}
-          <div className="pointer-events-auto game-wood-tray p-2">
-            <div className="grid grid-cols-4 gap-2">
+          <div className="pointer-events-auto game-wood-tray p-1.5 sm:p-2">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
               <button
                 onClick={onToggleVIP}
-                className={`game-tile-btn relative flex min-h-[62px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 !bg-[#FFF2F6] ${
+                className={`game-tile-btn relative flex min-h-[56px] flex-col items-center justify-center rounded-2xl px-1 py-1 !bg-[#FFF2F6] sm:min-h-[62px] sm:py-1.5 ${
                   sim.targetingBooster === 'vip' ? 'ring-4 ring-[#FFD84D] !bg-[#FFF3BD]' : ''
                 }`}
               >
-                <BalloonVipIcon className="h-8 w-8" />
-                <span className="mt-0.5 text-[11px] font-black leading-none text-[#5C3B28]">
+                <BalloonVipIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#5C3B28] whitespace-nowrap sm:text-[11px]">
                   VIP
                 </span>
-                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[22px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B] px-1 text-[10px] font-black text-white">
+                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B] px-1 text-[9.5px] font-black text-white">
                   {meta.boosters.vip > 0 ? meta.boosters.vip : '60'}
                 </span>
               </button>
 
               <button
                 onClick={onUseArrange}
-                className="game-tile-btn relative flex min-h-[62px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 !bg-[#EEF8FF]"
+                className="game-tile-btn relative flex min-h-[56px] flex-col items-center justify-center rounded-2xl px-1 py-1 !bg-[#EEF8FF] sm:min-h-[62px] sm:py-1.5"
               >
-                <HornArrangeIcon className="h-8 w-8" />
-                <span className="mt-0.5 text-[11px] font-black leading-none text-[#5C3B28]">
+                <HornArrangeIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#5C3B28] whitespace-nowrap sm:text-[11px]">
                   {tr(lang, 'Sort', 'Xếp hàng')}
                 </span>
-                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[22px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#4AAEE8] px-1 text-[10px] font-black text-white">
+                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#4AAEE8] px-1 text-[9.5px] font-black text-white">
                   {meta.boosters.arrange > 0 ? meta.boosters.arrange : '50'}
                 </span>
               </button>
 
               <button
                 onClick={onUseJumble}
-                className="game-tile-btn relative flex min-h-[62px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 !bg-[#F6F0FF]"
+                className="game-tile-btn relative flex min-h-[56px] flex-col items-center justify-center rounded-2xl px-1 py-1 !bg-[#F6F0FF] sm:min-h-[62px] sm:py-1.5"
               >
-                <MagicOrbJumbleIcon className="h-8 w-8" />
-                <span className="mt-0.5 text-[11px] font-black leading-none text-[#5C3B28]">
+                <MagicOrbJumbleIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#5C3B28] whitespace-nowrap sm:text-[11px]">
                   {tr(lang, 'Shuffle', 'Tráo màu')}
                 </span>
-                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[22px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#9B72F2] px-1 text-[10px] font-black text-white">
+                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#9B72F2] px-1 text-[9.5px] font-black text-white">
                   {meta.boosters.jumble > 0 ? meta.boosters.jumble : '50'}
                 </span>
               </button>
 
               <button
                 onClick={onToggleMagnet}
-                className={`game-tile-btn relative flex min-h-[62px] flex-col items-center justify-center rounded-2xl px-1 py-1.5 !bg-[#EEFCF3] ${
+                className={`game-tile-btn relative flex min-h-[56px] flex-col items-center justify-center rounded-2xl px-1 py-1 !bg-[#EEFCF3] sm:min-h-[62px] sm:py-1.5 ${
                   sim.targetingBooster === 'magnet' ? 'ring-4 ring-[#FFD84D] !bg-[#FFF3BD]' : ''
                 }`}
               >
-                <MagnetBoostIcon className="h-8 w-8" />
-                <span className="mt-0.5 text-[11px] font-black leading-none text-[#5C3B28]">
+                <MagnetBoostIcon className="h-7 w-7 sm:h-8 sm:w-8" />
+                <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#5C3B28] whitespace-nowrap sm:text-[11px]">
                   {tr(lang, 'Magnet', 'Hút đầy')}
                 </span>
-                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[22px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#4CD97B] px-1 text-[10px] font-black text-white">
+                <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#4CD97B] px-1 text-[9.5px] font-black text-white">
                   {meta.boosters.magnet > 0 ? meta.boosters.magnet : '75'}
                 </span>
               </button>
@@ -1466,9 +1469,9 @@ export const App: React.FC = () => {
           c => c.state === 'lot' && c.isEmergency && (c.emergencyMovesLeft ?? 0) === 0
         );
         return (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3224]/45 p-4">
-          <div className="game-parchment-panel animate-sheet-up w-full max-w-sm rounded-[28px] p-5 text-center">
-            <div className="game-wood-ribbon -mt-9 mx-auto mb-3 w-fit rounded-2xl px-6 py-2 text-base font-black">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3224]/45 p-3.5 safe-top safe-bottom">
+          <div className="game-parchment-panel animate-sheet-up max-h-[88dvh] w-full max-w-sm overflow-y-auto no-scrollbar rounded-[26px] p-4 pt-3 text-center">
+            <div className="game-wood-ribbon mx-auto mb-3 w-fit rounded-2xl px-5 py-1.5 text-[15px] font-black">
               {failedByEmergency
                 ? tr(lang, '🚨 Emergency Timer Out!', '🚨 Hết giờ xe khẩn cấp!')
                 : tr(lang, 'Plaza Jammed!', 'Kẹt bến mất rồi!')}
@@ -1559,9 +1562,9 @@ export const App: React.FC = () => {
           4. VICTORY 3-STAR CELEBRATION (Puffy Gold Stars + Wood Ribbon!)
          ===================================================================== */}
       {viewMode === 'playing' && sim.phase === 'won' && !departingEast && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3224]/45 p-4">
-          <div className="game-parchment-panel animate-sheet-up w-full max-w-sm rounded-[28px] p-5 text-center">
-            <div className="game-wood-ribbon -mt-9 mx-auto mb-3 w-fit rounded-2xl px-7 py-2 text-lg font-black">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3224]/45 p-3.5 safe-top safe-bottom">
+          <div className="game-parchment-panel animate-sheet-up max-h-[88dvh] w-full max-w-sm overflow-y-auto no-scrollbar rounded-[26px] p-4 pt-3 text-center">
+            <div className="game-wood-ribbon mx-auto mb-2.5 w-fit rounded-2xl px-6 py-1.5 text-base font-black">
               {tr(lang, `LEVEL ${sim.levelNumber} CLEARED!`, `THẮNG MÀN ${sim.levelNumber}!`)}
             </div>
 
@@ -1722,24 +1725,24 @@ export const App: React.FC = () => {
          ===================================================================== */}
       {pauseOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#4A3224]/45 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#4A3224]/45 p-3.5 safe-top safe-bottom"
           onClick={() => setPauseOpen(false)}
         >
           <div
-            className="game-parchment-panel animate-sheet-up w-full max-w-xs rounded-[28px] p-5"
+            className="game-parchment-panel animate-sheet-up max-h-[88dvh] w-full max-w-xs overflow-y-auto no-scrollbar rounded-[26px] p-4 pt-3"
             onClick={e => e.stopPropagation()}
           >
-            <div className="game-wood-ribbon -mt-9 mx-auto mb-4 w-fit rounded-2xl px-6 py-2 text-base font-black">
+            <div className="game-wood-ribbon mx-auto mb-3.5 w-fit rounded-2xl px-5 py-1.5 text-[15px] font-black">
               {tr(lang, `Paused • Level ${sim.levelNumber}`, `Tạm Dừng • Màn ${sim.levelNumber}`)}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => setMeta(prev => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
-                className="game-tile-btn flex h-12 items-center justify-center gap-2 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
+                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
-                <SoundWoodIcon muted={!meta.soundEnabled} className="h-6 w-6" />
-                <span>
+                <SoundWoodIcon muted={!meta.soundEnabled} className="h-5 w-5 shrink-0" />
+                <span className="truncate">
                   {meta.soundEnabled ? tr(lang, 'Sound: On', 'Âm: Bật') : tr(lang, 'Sound: Off', 'Âm: Tắt')}
                 </span>
               </button>
@@ -1748,10 +1751,10 @@ export const App: React.FC = () => {
                 onClick={() =>
                   setMeta(prev => ({ ...prev, hapticsEnabled: !prev.hapticsEnabled }))
                 }
-                className="game-tile-btn flex h-12 items-center justify-center gap-2 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
+                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
-                <GearSettingsIcon className="h-6 w-6" />
-                <span>
+                <GearSettingsIcon className="h-5 w-5 shrink-0" />
+                <span className="truncate">
                   {meta.hapticsEnabled
                     ? tr(lang, 'Haptics: On', 'Rung: Bật')
                     : tr(lang, 'Haptics: Off', 'Rung: Tắt')}
@@ -1760,10 +1763,10 @@ export const App: React.FC = () => {
 
               <button
                 onClick={() => setGraphicsQuality(q => (q === 'high' ? 'smooth' : 'high'))}
-                className="game-tile-btn flex h-12 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
+                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
-                <GoldStarIcon filled className="h-5 w-5" />
-                <span>
+                <GoldStarIcon filled className="h-5 w-5 shrink-0" />
+                <span className="truncate">
                   {graphicsQuality === 'high'
                     ? tr(lang, 'GFX: High', 'Ảnh: Đẹp')
                     : tr(lang, 'GFX: Smooth', 'Ảnh: Mượt')}
@@ -1772,25 +1775,25 @@ export const App: React.FC = () => {
 
               <button
                 onClick={handleToggleLanguage}
-                className="game-tile-btn flex h-12 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
+                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
-                <span>{lang === 'vi' ? 'VN: Tiếng Việt' : 'EN: English'}</span>
+                <span className="truncate">{lang === 'vi' ? 'Tiếng Việt' : 'English'}</span>
               </button>
             </div>
 
             <button
               onClick={onToggleHighContrast}
-              className="game-tile-btn mt-2.5 flex h-12 w-full items-center justify-between rounded-2xl px-3.5 text-xs font-black text-[#4A2812]"
+              className="game-tile-btn mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-2xl px-3 text-xs font-black text-[#4A2812]"
             >
-              <span className="flex items-center gap-2">
+              <span className="flex min-w-0 items-center gap-2">
                 <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
                   <circle cx="12" cy="12" r="9.2" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.3" />
                   <path d="M12 2.8A9.2 9.2 0 0 1 12 21.2Z" fill="#5C3B28" />
                 </svg>
-                <span>{tr(lang, 'High-Contrast Focus', 'Tương phản cao (tập trung xe & thỏ)')}</span>
+                <span className="truncate">{tr(lang, 'Focus Mode', 'Tương phản cao')}</span>
               </span>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
+                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
                   highContrastMode ? 'bg-[#2B2B2B]' : 'bg-[#A68B73]'
                 }`}
               >
@@ -1958,7 +1961,14 @@ export const App: React.FC = () => {
         />
       )}
       <CloudTransitionOverlay lang={lang} transition={cloudTransition} />
-      {isNativeMobilePlatform() && ageProfile === null && (
+      {!splashDone && (
+        <SplashLoadingScreen
+          lang={lang}
+          onToggleLanguage={handleToggleLanguage}
+          onReady={() => setSplashDone(true)}
+        />
+      )}
+      {splashDone && isNativeMobilePlatform() && ageProfile === null && (
         <AgeGateModal lang={lang} onConfirmBirthYear={handleConfirmBirthYear} />
       )}
     </div>

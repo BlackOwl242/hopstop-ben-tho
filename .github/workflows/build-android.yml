@@ -49,6 +49,8 @@ jobs:
 
       - name: Build web bundle & sync Capacitor Android
         env:
+          VITE_APP_VERSION: ${{ inputs.version_name }}
+          VITE_APP_BUILD_CODE: ${{ inputs.version_code }}
           VITE_ADMOB_ENV: ${{ inputs.admob_env }}
           VITE_ADMOB_ANDROID_REWARDED_ID: ${{ secrets.VITE_ADMOB_ANDROID_REWARDED_ID }}
           VITE_ADMOB_ANDROID_INTERSTITIAL_ID: ${{ secrets.VITE_ADMOB_ANDROID_INTERSTITIAL_ID }}

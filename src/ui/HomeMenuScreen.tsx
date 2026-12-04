@@ -106,7 +106,7 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
 
       {/* 1. TOP CURRENCY CAPSULES & SETTINGS */}
       <header className="pointer-events-auto relative z-10 flex items-center justify-between gap-2 px-3 safe-top sm:mx-auto sm:w-full sm:max-w-md sm:px-4">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={meta.hearts < MAX_HEARTS ? onRefillHearts : () => onOpenTab('map')}
             title={
@@ -118,14 +118,14 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
                   )
                 : tr(lang, 'Hearts Full', 'Tim đã đầy')
             }
-            className="game-meter relative flex h-10 items-center pl-8 pr-3 active:scale-95 transition-transform"
+            className="game-meter relative flex h-9 items-center pl-7 pr-2.5 active:scale-95 transition-transform sm:h-10 sm:pl-8 sm:pr-3"
           >
-            <RubyHeartIcon className="absolute -left-2 h-9 w-9" />
-            <span className="text-sm font-black tracking-tight text-[#5C3B28]">
+            <RubyHeartIcon className="absolute -left-1.5 h-8 w-8 sm:-left-2 sm:h-9 sm:w-9" />
+            <span className="text-[13px] font-black tracking-tight text-[#5C3B28] whitespace-nowrap sm:text-sm">
               {meta.hearts}/{MAX_HEARTS}
             </span>
             {meta.hearts < MAX_HEARTS && (
-              <span className="ml-1.5 text-[10px] font-extrabold text-[#D95B7A]">
+              <span className="ml-1 text-[10px] font-extrabold text-[#D95B7A] whitespace-nowrap">
                 {formatCountdownMMSS(nextHeartInSec)}
               </span>
             )}
@@ -134,10 +134,10 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
           <button
             onClick={() => onOpenTab('showroom')}
             title={tr(lang, 'Carrot Coins', 'Xu Cà Rốt')}
-            className="game-meter relative flex h-10 items-center pl-8 pr-3.5 active:scale-95 transition-transform"
+            className="game-meter relative flex h-9 items-center pl-7 pr-3 active:scale-95 transition-transform sm:h-10 sm:pl-8 sm:pr-3.5"
           >
-            <CarrotCoinIcon className="absolute -left-2 h-9 w-9" />
-            <span className="text-sm font-black tracking-tight text-[#C26E11]">
+            <CarrotCoinIcon className="absolute -left-1.5 h-8 w-8 sm:-left-2 sm:h-9 sm:w-9" />
+            <span className="text-[13px] font-black tracking-tight text-[#C26E11] whitespace-nowrap sm:text-sm">
               {meta.coins}
             </span>
           </button>
@@ -146,22 +146,22 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
         <button
           onClick={() => setSettingsOpen(true)}
           aria-label={tr(lang, 'Game Settings', 'Cài đặt game')}
-          className="game-medallion flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFF6D6]"
+          className="game-medallion flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFF6D6] sm:h-11 sm:w-11"
         >
-          <GearSettingsIcon className="h-7 w-7" />
+          <GearSettingsIcon className="h-6 w-6 sm:h-7 sm:w-7" />
         </button>
       </header>
 
       {/* 2. LOGO + SIDE PILLOWS + PLAY CTA */}
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-between px-3 py-1.5 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="pointer-events-auto flex flex-col items-center pt-0.5">
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-between px-3 py-1 sm:mx-auto sm:w-full sm:max-w-md sm:py-1.5">
+        <div className="pointer-events-auto flex flex-col items-center">
           <img
             src={lang === 'vi' ? '/assets/ui/hopstop-logo.png' : '/assets/ui/hopstop-logo-en.png'}
             alt={tr(lang, 'Hopstop: Bunny Jam', 'Hopstop: Bến Thỏ')}
-            className="w-[278px] max-w-[82vw] select-none object-contain"
+            className="w-[min(260px,74vw)] max-h-[22dvh] select-none object-contain"
             draggable={false}
           />
-          <div className="-mt-1.5 inline-flex items-center gap-1.5 rounded-full border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3.5 py-0.5 text-[11px] font-black text-[#5C3B28] shadow-[0_3px_0_rgba(92,59,40,0.22)]">
+          <div className="-mt-1 inline-flex items-center gap-1.5 rounded-full border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3 py-0.5 text-[11px] font-black text-[#5C3B28] shadow-[0_3px_0_rgba(92,59,40,0.22)]">
             <span>{seasonName}</span>
             <span className="text-[#FF7D9B]">•</span>
             <span>{tr(lang, `Level ${playLv}`, `Màn ${playLv}`)}</span>
@@ -173,15 +173,15 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             onClick={onOpenDailyTreat}
             className="pointer-events-auto flex flex-col items-center active:scale-95 transition-transform"
           >
-            <div className="game-medallion relative flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFF3C4]">
-              <GiftBoxIcon className="h-9 w-9" />
+            <div className="game-medallion relative flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF3C4] sm:h-14 sm:w-14">
+              <GiftBoxIcon className="h-8 w-8 sm:h-9 sm:w-9" />
               {dailyReady && (
                 <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B] text-[10px] font-black text-white">
                   !
                 </span>
               )}
             </div>
-            <span className="mt-1 rounded-full bg-[#FFFDF8]/90 px-2 py-0.5 text-[10px] font-black text-[#5C3B28] border border-[#5C3B28]/30">
+            <span className="mt-1 rounded-full bg-[#FFFDF8] px-2 py-0.5 text-[10px] font-black text-[#5C3B28] border border-[#5C3B28]/45 shadow-sm whitespace-nowrap">
               {tr(lang, 'Daily Gift', 'Quà 7 ngày')}
             </span>
           </button>
@@ -190,23 +190,23 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             onClick={onCycleWeatherPreview}
             className="pointer-events-auto flex flex-col items-center active:scale-95 transition-transform"
           >
-            <div className="game-medallion flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF7FF]">
-              <WeatherArtIcon season={activeSeason.id} className="h-9 w-9" />
+            <div className="game-medallion flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EBF7FF] sm:h-14 sm:w-14">
+              <WeatherArtIcon season={activeSeason.id} className="h-8 w-8 sm:h-9 sm:w-9" />
             </div>
-            <span className="mt-1 rounded-full bg-[#FFFDF8]/90 px-2 py-0.5 text-[10px] font-black text-[#5C3B28] border border-[#5C3B28]/30">
+            <span className="mt-1 rounded-full bg-[#FFFDF8] px-2 py-0.5 text-[10px] font-black text-[#5C3B28] border border-[#5C3B28]/45 shadow-sm whitespace-nowrap">
               {seasonShort}
             </span>
           </button>
         </div>
 
-        <div className="pointer-events-auto w-full space-y-2.5 pb-1.5">
-          <div className="flex items-center justify-between gap-2 px-1">
+        <div className="pointer-events-auto w-full space-y-2 pb-1">
+          <div className="flex items-center justify-between gap-1.5 px-0.5">
             <button
               onClick={() => onOpenTab('map')}
-              className="game-meter flex h-9 flex-1 items-center gap-2 px-2.5 active:scale-95 transition-transform"
+              className="game-meter flex h-9 flex-1 min-w-0 items-center gap-2 px-2.5 active:scale-95 transition-transform"
             >
-              <TreasureChestIcon className="h-6 w-6 shrink-0" />
-              <div className="flex-1 h-2.5 overflow-hidden rounded-full bg-[#F2E3CE] border border-[#C9AF8E]">
+              <TreasureChestIcon className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" />
+              <div className="flex-1 h-2 overflow-hidden rounded-full bg-[#F2E3CE] border border-[#C9AF8E]">
                 <div
                   className="h-full rounded-full bg-[#4CD97B]"
                   style={{
@@ -219,14 +219,14 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
               </span>
             </button>
 
-            <div className="game-meter flex h-9 items-center gap-1 px-2.5">
-              <GoldStarIcon className="h-5 w-5" />
+            <div className="game-meter flex h-9 shrink-0 items-center gap-1 px-2.5">
+              <GoldStarIcon className="h-4 w-4 sm:h-5 sm:w-5" />
               <span className="text-xs font-black text-[#C26E11]">{totalStars}</span>
             </div>
 
             {meta.winStreak > 0 && (
-              <div className="game-meter flex h-9 items-center gap-1 px-2.5">
-                <StreakBadgeIcon crowned={streakInfo.tier >= 3} className="h-5 w-5" />
+              <div className="game-meter flex h-9 shrink-0 items-center gap-1 px-2.5">
+                <StreakBadgeIcon crowned={streakInfo.tier >= 3} className="h-4 w-4 sm:h-5 sm:w-5" />
                 <span className="text-xs font-black text-[#D95B7A]">x{meta.winStreak}</span>
               </div>
             )}
@@ -234,9 +234,9 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
 
           <button
             onClick={onPlayNow}
-            className="game-cta-green flex h-[62px] w-full items-center justify-center gap-3 text-[21px] font-black tracking-wide"
+            className="game-cta-green flex h-[56px] w-full items-center justify-center gap-2.5 text-[19px] font-black tracking-wide sm:h-[60px] sm:text-[21px]"
           >
-            <svg viewBox="0 0 24 24" className="h-7 w-7 fill-white" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="h-6 w-6 fill-white sm:h-7 sm:w-7" aria-hidden="true">
               <path d="M6 4.5v15l13-7.5-13-7.5Z" stroke="#268F4A" strokeWidth="1.8" strokeLinejoin="round" />
             </svg>
             <span>{tr(lang, `PLAY · LEVEL ${playLv}`, `CHƠI · MÀN ${playLv}`)}</span>
@@ -247,12 +247,12 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
       {/* 3. BOTTOM 4-TAB NAVIGATION */}
       <nav
         aria-label={tr(lang, 'Game Navigation', 'Thanh điều hướng game')}
-        className="pointer-events-auto relative z-10 border-t-[3px] border-[#5C3B28] bg-[#FFFDF8] px-2 pt-2 safe-bottom shadow-[0_-4px_16px_rgba(92,59,40,0.14)] sm:mx-auto sm:mb-2 sm:w-full sm:max-w-md sm:rounded-3xl sm:border-[3px]"
+        className="pointer-events-auto relative z-10 border-t-[3px] border-[#5C3B28] bg-[#FFFDF8] px-2 pt-1.5 safe-bottom shadow-[0_-4px_16px_rgba(92,59,40,0.14)] sm:mx-auto sm:mb-2 sm:w-full sm:max-w-md sm:rounded-3xl sm:border-[3px]"
       >
         <div className="grid grid-cols-4 gap-1.5">
-          <button className="-mt-3 flex flex-col items-center justify-center rounded-2xl border-[2.5px] border-[#5C3B28] bg-[#FFE680] py-1.5 shadow-[0_4px_0_#D9A01C]">
-            <CottageHomeIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#5C3B28]">
+          <button className="-mt-2 flex flex-col items-center justify-center rounded-2xl border-[2.5px] border-[#5C3B28] bg-[#FFE680] py-1.5 shadow-[0_3.5px_0_#D9A01C]">
+            <CottageHomeIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+            <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#5C3B28] whitespace-nowrap sm:text-[11px]">
               {tr(lang, 'Home', 'Trang chủ')}
             </span>
           </button>
@@ -261,12 +261,12 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             onClick={() => onOpenTab('map')}
             className="relative flex flex-col items-center justify-center rounded-2xl bg-[#FFF4E2] py-1.5 border-2 border-[#E6D0B3] active:scale-95 transition-transform"
           >
-            <SagaMapIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#6E4934]">
+            <SagaMapIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+            <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#6E4934] whitespace-nowrap sm:text-[11px]">
               {tr(lang, 'Map', 'Bản đồ')}
             </span>
             {hasUnclaimedChest && (
-              <span className="absolute right-2.5 top-1 h-3 w-3 rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B]" />
+              <span className="absolute right-2 top-1 h-2.5 w-2.5 rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B]" />
             )}
           </button>
 
@@ -274,8 +274,8 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             onClick={() => onOpenTab('sanctuary')}
             className="flex flex-col items-center justify-center rounded-2xl bg-[#EEFBF2] py-1.5 border-2 border-[#C6EBD2] active:scale-95 transition-transform"
           >
-            <GardenPatchIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#3B6E4C]">
+            <GardenPatchIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+            <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#3B6E4C] whitespace-nowrap sm:text-[11px]">
               {tr(lang, 'Garden', 'Khu vườn')}
             </span>
           </button>
@@ -284,8 +284,8 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             onClick={() => onOpenTab('showroom')}
             className="flex flex-col items-center justify-center rounded-2xl bg-[#FFF0F4] py-1.5 border-2 border-[#F5C6D4] active:scale-95 transition-transform"
           >
-            <WoodCartIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#8A4458]">
+            <WoodCartIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+            <span className="mt-0.5 text-[10.5px] font-black leading-none text-[#8A4458] whitespace-nowrap sm:text-[11px]">
               {tr(lang, '3D Garage', 'Xưởng 3D')}
             </span>
           </button>
@@ -295,14 +295,14 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
       {/* 4. SETTINGS POPUP (Includes Language, Privacy Policy & GDPR Ad Options) */}
       {settingsOpen && (
         <div
-          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#4A3224]/45 p-4"
+          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#4A3224]/45 p-3.5 safe-top safe-bottom"
           onClick={() => setSettingsOpen(false)}
         >
           <div
-            className="game-parchment-panel animate-sheet-up max-h-[88dvh] w-full max-w-xs overflow-y-auto rounded-[28px] p-5"
+            className="game-parchment-panel animate-sheet-up max-h-[86dvh] w-full max-w-xs overflow-y-auto no-scrollbar rounded-[26px] p-4 pt-3"
             onClick={e => e.stopPropagation()}
           >
-            <div className="game-wood-ribbon -mt-2 mx-auto mb-4 w-fit rounded-2xl px-6 py-2 text-center text-base font-black">
+            <div className="game-wood-ribbon mx-auto mb-3.5 w-fit rounded-2xl px-6 py-1.5 text-center text-[15px] font-black">
               {tr(lang, 'Settings', 'Cài Đặt')}
             </div>
 

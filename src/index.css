@@ -24,9 +24,12 @@ body,
 #root {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
   font-family: 'Nunito', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   color: var(--ink-cocoa);
   -webkit-font-smoothing: antialiased;
@@ -37,7 +40,19 @@ body,
 }
 
 .safe-bottom {
-  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+/* Native-feeling mobile sheet scrolling without desktop scrollbar chrome eating horizontal space */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* =====================================================================
@@ -361,6 +376,147 @@ body,
   animation: cloudBunnyRide 900ms ease-in-out infinite;
 }
 
+/* =====================================================================
+   SUBWAY SURFERS-INSPIRED SPLASH LOADING & GITHUB SYNC BAR ANIMATIONS
+   ===================================================================== */
+@keyframes subwayStripeSlide {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 44px 0;
+  }
+}
+
+@keyframes logoHeroFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) scale(1.015);
+  }
+}
+
+@keyframes bunnyRunStride {
+  0%,
+  100% {
+    transform: translate3d(-50%, 1px, 0) rotate(-3deg) scaleY(0.95) scaleX(1.04);
+  }
+  45% {
+    transform: translate3d(-50%, -9px, 0) rotate(5deg) scaleY(1.05) scaleX(0.97);
+  }
+}
+
+@keyframes bunnyEarWave {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes bunnyFrontLegKick {
+  0%,
+  100% {
+    transform: rotate(-22deg);
+  }
+  50% {
+    transform: rotate(24deg);
+  }
+}
+
+@keyframes bunnyBackLegKick {
+  0%,
+  100% {
+    transform: rotate(26deg);
+  }
+  50% {
+    transform: rotate(-20deg);
+  }
+}
+
+@keyframes bunnyDustPuff {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0) scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-14px, -4px, 0) scale(1.25);
+  }
+}
+
+@keyframes splashKeyartBreathe {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.035);
+  }
+}
+
+.subway-progress-stripes {
+  background-image: repeating-linear-gradient(
+    -55deg,
+    rgba(255, 255, 255, 0.28) 0px,
+    rgba(255, 255, 255, 0.28) 10px,
+    rgba(255, 255, 255, 0) 10px,
+    rgba(255, 255, 255, 0) 22px
+  );
+  background-size: 44px 44px;
+  animation: subwayStripeSlide 720ms linear infinite;
+}
+
+.splash-logo-float {
+  animation: logoHeroFloat 2.8s ease-in-out infinite;
+}
+
+.splash-bunny-runner {
+  animation: bunnyRunStride 460ms cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.bunny-ear-wave {
+  transform-box: fill-box;
+  transform-origin: 75% 25%;
+  animation: bunnyEarWave 460ms ease-in-out infinite;
+}
+
+.bunny-front-leg {
+  transform-box: fill-box;
+  transform-origin: 25% 20%;
+  animation: bunnyFrontLegKick 460ms ease-in-out infinite;
+}
+
+.bunny-back-leg {
+  transform-box: fill-box;
+  transform-origin: 70% 25%;
+  animation: bunnyBackLegKick 460ms ease-in-out infinite;
+}
+
+.bunny-dust-1 {
+  animation: bunnyDustPuff 520ms ease-out infinite;
+}
+
+.bunny-dust-2 {
+  animation: bunnyDustPuff 520ms ease-out 240ms infinite;
+}
+
+.splash-keyart-motion {
+  animation: splashKeyartBreathe 10s ease-out forwards;
+}
+
+.splash-text-stroke {
+  text-shadow:
+    0 2px 0 #4a2812,
+    0 -1px 0 #4a2812,
+    1px 0 0 #4a2812,
+    -1px 0 0 #4a2812,
+    0 4px 10px rgba(74, 40, 18, 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-up,
   .animate-star-pop,
@@ -370,7 +526,16 @@ body,
   .cloud-bank-out-fast,
   .cloud-banner-in,
   .cloud-banner-out,
-  .cloud-bunny-ride {
+  .cloud-bunny-ride,
+  .subway-progress-stripes,
+  .splash-logo-float,
+  .splash-bunny-runner,
+  .bunny-ear-wave,
+  .bunny-front-leg,
+  .bunny-back-leg,
+  .bunny-dust-1,
+  .bunny-dust-2,
+  .splash-keyart-motion {
     animation: none;
   }
 }

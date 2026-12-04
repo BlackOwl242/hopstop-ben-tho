@@ -8,10 +8,20 @@ import {
 import { ALL_FORMATIONS } from '../src/core/formations';
 import { ALL_SEASON_IDS } from '../src/themes/WorldThemeRegistry';
 import { adMobService } from '../src/services/adMobService';
+import { compareSemver, isUpdateAvailable } from '../src/services/githubUpdateService';
 
 describe('Mobile Store Compliance & Global i18n Invariants', () => {
   it('defaults AdMob strictly to test mode when VITE_ADMOB_ENV is not production', () => {
     expect(adMobService.isTestingMode()).toBe(true);
+  });
+
+  it('accurately compares GitHub SemVer tags and build codes for OTA update detection', () => {
+    expect(compareSemver('v1.1.0', '1.0.0')).toBeGreaterThan(0);
+    expect(compareSemver('1.0.0', 'v1.0.0')).toBe(0);
+    expect(compareSemver('1.0.2', '1.0.10')).toBeLessThan(0);
+    expect(isUpdateAvailable('1.0.0', 1, '1.0.1', 1)).toBe(true);
+    expect(isUpdateAvailable('1.0.0', 1, '1.0.0', 2)).toBe(true);
+    expect(isUpdateAvailable('1.1.0', 3, '1.0.9', 5)).toBe(false);
   });
 
   it('provides complete English labels for all 8 formations and all 5 weather seasons', () => {

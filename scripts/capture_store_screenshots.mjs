@@ -108,7 +108,9 @@ async function main() {
 
     const page = await context.newPage();
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
-    await page.waitForTimeout(2600);
+    // Wait until the Subway Surfers splash loading finishes & Home Menu Play button is visible
+    await page.getByRole('button', { name: /PLAY · LEVEL/i }).waitFor({ state: 'visible', timeout: 12000 });
+    await page.waitForTimeout(900);
 
     // 1. Home Menu (1080x1920)
     await page.screenshot({ path: path.join(OUT_DIR, '01_home_menu_1080x1920.png') });

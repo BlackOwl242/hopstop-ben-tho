@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_APP_VERSION?: string;
+  readonly VITE_APP_BUILD_CODE?: string;
   readonly VITE_ADMOB_ENV?: 'test' | 'production';
   readonly VITE_ADMOB_ANDROID_REWARDED_ID?: string;
   readonly VITE_ADMOB_ANDROID_INTERSTITIAL_ID?: string;

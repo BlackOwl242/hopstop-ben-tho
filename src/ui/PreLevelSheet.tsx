@@ -79,29 +79,29 @@ export const PreLevelSheet: React.FC<PreLevelSheetProps> = ({
       onClick={onClose}
     >
       <div
-        className="game-parchment-panel animate-sheet-up w-full max-w-md rounded-t-[28px] p-5 pb-4 safe-bottom sm:rounded-[28px]"
+        className="game-parchment-panel animate-sheet-up max-h-[90dvh] w-full max-w-md overflow-y-auto no-scrollbar rounded-t-[26px] p-4 pb-4 safe-bottom sm:rounded-[28px]"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-[#EBD8B7]">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[#592C10] bg-gradient-to-b from-[#FFFFFF] to-[#F2E4CB]">
-              <WeatherArtIcon season={season.id} className="h-8 w-8" />
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b-2 border-[#EBD8B7]">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 border-[#592C10] bg-gradient-to-b from-[#FFFFFF] to-[#F2E4CB]">
+              <WeatherArtIcon season={season.id} className="h-7 w-7" />
             </div>
-            <div>
-              <h2 className="text-xl font-black text-[#4A2812] leading-tight">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-lg font-black text-[#4A2812] leading-tight sm:text-xl">
                 {tr(lang, `Level ${levelNumber}`, `Màn ${levelNumber}`)}
                 {previewSim.difficultyTag === 'hard' && (
-                  <span className="ml-2 rounded-lg bg-[#E12D56] px-2 py-0.5 text-[11px] font-black text-white align-middle">
+                  <span className="ml-1.5 rounded-lg bg-[#E12D56] px-1.5 py-0.5 text-[10px] font-black text-white align-middle">
                     {tr(lang, 'HARD', 'KHÓ')}
                   </span>
                 )}
                 {previewSim.difficultyTag === 'boss' && (
-                  <span className="ml-2 rounded-lg bg-[#7C3AED] px-2 py-0.5 text-[11px] font-black text-white align-middle">
+                  <span className="ml-1.5 rounded-lg bg-[#7C3AED] px-1.5 py-0.5 text-[10px] font-black text-white align-middle">
                     BOSS
                   </span>
                 )}
               </h2>
-              <p className="text-xs font-bold text-[#7A5434]">
+              <p className="truncate text-[11.5px] font-bold text-[#7A5434]">
                 {getWorldTitle(lang, levelNumber, world.viTitle)} • {formationName}
               </p>
             </div>
@@ -110,7 +110,7 @@ export const PreLevelSheet: React.FC<PreLevelSheetProps> = ({
           <button
             onClick={onClose}
             aria-label={tr(lang, 'Close', 'Đóng')}
-            className="game-medallion flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FF869E] to-[#E03A5D] text-white"
+            className="game-medallion flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FF869E] to-[#E03A5D] text-white"
           >
             <X className="h-5 w-5" strokeWidth={3} />
           </button>

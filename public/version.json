@@ -1,0 +1,30 @@
+{
+  "version": "1.0.0",
+  "buildCode": 1,
+  "minSupportedVersion": "1.0.0",
+  "releaseDate": "2026-12-04",
+  "channel": "stable",
+  "githubRepo": "BlackOwl242/hopstop-ben-tho",
+  "updateKind": "ota",
+  "patchSizeLabel": "2.4 MB",
+  "releaseNotes": {
+    "en": [
+      "5,000+ verified solvable 3D bunny parking puzzles",
+      "9 sculpted rabbit breeds & 5 rotating weather seasons",
+      "Global English & Vietnamese instant language toggle"
+    ],
+    "vi": [
+      "Hơn 5.000 màn giải đố xếp xe 3D đảm bảo 100% giải được",
+      "9 giống thỏ tai cụp & 5 mùa thời tiết thay đổi mỗi 5 màn",
+      "Chuyển đổi tức thì song ngữ Anh – Việt"
+    ]
+  },
+  "ota": {
+    "patchId": "1.0.0-b1",
+    "webAppUrl": "https://hopstop-ben-tho.vercel.app"
+  },
+  "storeUrls": {
+    "android": "https://play.google.com/store/apps/details?id=com.hopstop.bunnyjam",
+    "githubReleases": "https://github.com/BlackOwl242/hopstop-ben-tho/releases/latest"
+  }
+}

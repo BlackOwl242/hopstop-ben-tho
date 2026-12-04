@@ -163,36 +163,36 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="game-parchment-panel animate-sheet-up flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[28px] overflow-hidden text-[#5C3B28] sm:rounded-[28px]"
+        className="game-parchment-panel animate-sheet-up flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-[26px] overflow-hidden text-[#5C3B28] sm:max-w-lg sm:rounded-[28px]"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b-[3px] border-[#5C3B28] bg-[#64D98B] px-4 py-3 text-white">
-          <div>
-            <h2 className="text-lg font-black leading-tight game-text-outline">
+        <div className="flex items-center justify-between gap-2 border-b-[3px] border-[#5C3B28] bg-[#64D98B] px-3.5 py-2.5 text-white">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[16px] font-black leading-tight game-text-outline sm:text-lg">
               {tr(lang, 'Bunny Sanctuary', 'Sân vườn Bến Thỏ')}
             </h2>
-            <p className="text-[11px] font-extrabold text-[#F2FFF6]">
+            <p className="truncate text-[11px] font-extrabold text-[#F2FFF6]">
               {tr(
                 lang,
-                `Coins: ${meta.coins} • Rescued: ${meta.totalBunniesRescued ?? 0} • Garden: ★${totalZoneStars}/18`,
-                `Xu: ${meta.coins} • Đã đón: ${meta.totalBunniesRescued ?? 0} thỏ • Cấp vườn: ★${totalZoneStars}/18`
+                `Coins: ${meta.coins} • ★${totalZoneStars}/18 • ${meta.totalBunniesRescued ?? 0} bunnies`,
+                `Xu: ${meta.coins} • ★${totalZoneStars}/18 • ${meta.totalBunniesRescued ?? 0} thỏ`
               )}
             </p>
           </div>
           <button
             onClick={onClose}
             aria-label={tr(lang, 'Close Garden', 'Đóng khu vườn')}
-            className="game-medallion flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF8] text-[#5C3B28]"
+            className="game-medallion flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF8] text-[#5C3B28]"
           >
             <X className="h-5 w-5" strokeWidth={3} />
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col overflow-hidden p-4 pb-5 safe-bottom">
-          <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-[#D4B48C] bg-[#EFE0C6] p-1 text-xs font-black">
+        <div className="flex flex-1 flex-col overflow-hidden px-3.5 pt-3 pb-3 safe-bottom">
+          <div className="mb-2.5 grid grid-cols-2 gap-1 rounded-2xl border-2 border-[#D4B48C] bg-[#EFE0C6] p-1 text-[11.5px] font-black sm:text-xs">
             <button
               onClick={() => setTab('sanctuary')}
-              className={`min-h-[40px] rounded-xl py-2 transition ${
+              className={`min-h-[38px] rounded-xl py-1.5 whitespace-nowrap transition ${
                 tab === 'sanctuary'
                   ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
                   : 'text-[#6E462A]'
@@ -202,7 +202,7 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
             </button>
             <button
               onClick={() => setTab('quests')}
-              className={`min-h-[40px] rounded-xl py-2 transition ${
+              className={`min-h-[38px] rounded-xl py-1.5 whitespace-nowrap transition ${
                 tab === 'quests'
                   ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
                   : 'text-[#6E462A]'
@@ -212,7 +212,7 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto pr-1 space-y-2.5">
+          <div className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 pb-1">
             {tab === 'sanctuary' ? (
               <>
                 <Turntable3DPreview lang={lang} mode="bunny" bunnyColor={selectedMascot} />
@@ -226,50 +226,58 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
                     <div
                       key={z.id}
                       onClick={() => setSelectedMascot(z.mascotColor)}
-                      className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border-2 p-3 transition ${
+                      className={`cursor-pointer rounded-2xl border-2 p-2.5 transition ${
                         selectedMascot === z.mascotColor
                           ? 'border-[#4A3525] bg-[#FFF8E8]'
                           : 'border-[#EADBC8] bg-white'
                       }`}
                     >
-                      <img
-                        src={`/assets/sprites/bunny_${z.mascotColor}.png`}
-                        alt={zTitle}
-                        className="h-14 w-12 shrink-0 object-contain"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-black">{zTitle}</div>
-                        <p className="text-xs text-[#7D5E46]">{zDesc}</p>
-                        <div className="mt-1 text-xs font-black text-[#F59E0B]">
-                          {'★'.repeat(lv)}
-                          <span className="text-[#D6C7B6]">{'★'.repeat(3 - lv)}</span>
-                          <span className="ml-1.5 text-[#8C6D53]">
-                            {lv === 0
-                              ? tr(lang, 'Locked', 'Chưa mở khóa')
-                              : tr(lang, `Level ${lv}/3`, `Cấp ${lv}/3`)}
-                          </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <img
+                            src={`/assets/sprites/bunny_${z.mascotColor}.png`}
+                            alt={zTitle}
+                            className="h-11 w-10 shrink-0 object-contain"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[13px] font-black">{zTitle}</div>
+                            <div className="mt-0.5 text-[11.5px] font-black text-[#F59E0B]">
+                              {'★'.repeat(lv)}
+                              <span className="text-[#D6C7B6]">{'★'.repeat(3 - lv)}</span>
+                              <span className="ml-1.5 text-[11px] text-[#8C6D53]">
+                                {lv === 0
+                                  ? tr(lang, 'Locked', 'Chưa mở')
+                                  : tr(lang, `Lv ${lv}/3`, `Cấp ${lv}/3`)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                      </div>
 
-                      {lv < 3 ? (
-                        <button
-                          disabled={!canAfford}
-                          onClick={e => {
-                            e.stopPropagation();
-                            onUpgradeZone(z.id, cost);
-                          }}
-                          className="cozy-btn shrink-0 rounded-xl bg-[#FFD166] px-3 py-2 text-xs font-black text-[#4A3525]"
-                        >
-                          {lv === 0
-                            ? tr(lang, 'Build', 'Xây Ngay')
-                            : tr(lang, `Upgrade ★${lv + 1}`, `Nâng ★${lv + 1}`)}
-                          <div className="text-[11px]">🥕 {cost}</div>
-                        </button>
-                      ) : (
-                        <span className="shrink-0 rounded-xl bg-[#D8F3DC] px-2.5 py-1.5 text-xs font-black text-[#2D6A4F]">
-                          {tr(lang, 'MAX ★3', 'Hoàn Mỹ ★3')}
-                        </span>
-                      )}
+                        {lv < 3 ? (
+                          <button
+                            disabled={!canAfford}
+                            onClick={e => {
+                              e.stopPropagation();
+                              onUpgradeZone(z.id, cost);
+                            }}
+                            className="cozy-btn shrink-0 rounded-xl bg-[#FFD166] px-2.5 py-1.5 text-[11px] font-black leading-tight text-[#4A3525]"
+                          >
+                            <div>
+                              {lv === 0
+                                ? tr(lang, 'Build', 'Xây Ngay')
+                                : tr(lang, `Up ★${lv + 1}`, `Nâng ★${lv + 1}`)}
+                            </div>
+                            <div className="text-[10.5px]">🥕 {cost}</div>
+                          </button>
+                        ) : (
+                          <span className="shrink-0 rounded-xl bg-[#D8F3DC] px-2.5 py-1.5 text-[11px] font-black text-[#2D6A4F]">
+                            {tr(lang, 'MAX ★3', 'MAX ★3')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 border-t border-[#F2E6D6] pt-1 text-[11px] leading-snug text-[#7D5E46]">
+                        {zDesc}
+                      </p>
                     </div>
                   );
                 })}

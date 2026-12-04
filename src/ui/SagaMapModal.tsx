@@ -33,7 +33,7 @@ interface SagaMapModalProps {
   onRefillHearts: () => void;
 }
 
-const S_CURVE_OFFSETS = ['0%', '22%', '10%', '-18%', '-6%'];
+const S_CURVE_OFFSETS = ['0%', '13%', '6%', '-12%', '-4%'];
 
 export const SagaMapModal: React.FC<SagaMapModalProps> = ({
   lang,
@@ -63,44 +63,44 @@ export const SagaMapModal: React.FC<SagaMapModalProps> = ({
         className="game-parchment-panel animate-sheet-up flex h-[92dvh] w-full max-w-lg flex-col rounded-t-[28px] sm:h-[88vh] sm:rounded-[28px] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2 border-b-[3px] border-[#5C3B28] bg-[#FF94AE] px-4 py-3 text-white">
-          <div>
-            <h2 className="text-lg font-black tracking-tight game-text-outline leading-tight">
+        <div className="flex items-center justify-between gap-2 border-b-[3px] border-[#5C3B28] bg-[#FF94AE] px-3.5 py-2.5 text-white">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[16px] font-black tracking-tight game-text-outline leading-tight sm:text-lg">
               {tr(lang, 'Village Route Map', 'Bản đồ các bến')}
             </h2>
-            <p className="text-[11px] font-extrabold text-[#FFF7FA]">
+            <p className="truncate text-[11px] font-extrabold text-[#FFF7FA]">
               {tr(
                 lang,
-                'Every 5 levels brings a new weather season & treasure chest',
-                'Cứ 5 màn là đổi mùa và mở thêm một rương quà'
+                'New season & stage chest every 5 levels',
+                'Mỗi 5 màn đổi mùa và mở 1 rương quà'
               )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={onOpenDailyTreat}
               aria-label={tr(lang, 'Daily Rewards', 'Quà điểm danh hằng ngày')}
-              className="game-medallion relative flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFF3C4]"
+              className="game-medallion relative flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF3C4]"
             >
-              <GiftBoxIcon className="h-7 w-7" />
+              <GiftBoxIcon className="h-6 w-6" />
               {dailyReady && (
-                <span className="absolute -right-1 -top-1 h-4 w-4 rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B]" />
+                <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B]" />
               )}
             </button>
             <button
               onClick={onClose}
               aria-label={tr(lang, 'Close Map', 'Đóng bản đồ')}
-              className="game-medallion flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFFDF8] text-[#5C3B28]"
+              className="game-medallion flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFFDF8] text-[#5C3B28]"
             >
               <X className="h-5 w-5" strokeWidth={3} />
             </button>
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 bg-[#FFF4E0] px-4 py-2.5 border-b-2 border-[#E6D0B3]">
+        <div className="flex items-center justify-between gap-1.5 bg-[#FFF4E0] px-3 py-2 border-b-2 border-[#E6D0B3]">
           <button
             onClick={meta.hearts < MAX_HEARTS ? onRefillHearts : undefined}
-            className="game-meter relative flex h-9 flex-1 items-center justify-center pl-6 pr-2"
+            className="game-meter relative flex h-8 flex-1 min-w-0 items-center justify-center pl-6 pr-1.5"
             title={
               meta.hearts < MAX_HEARTS
                 ? tr(
@@ -111,33 +111,33 @@ export const SagaMapModal: React.FC<SagaMapModalProps> = ({
                 : tr(lang, 'Hearts Full', 'Tim đã đầy')
             }
           >
-            <RubyHeartIcon className="absolute left-1 h-6 w-6" />
-            <span className="text-xs font-black text-[#5C3B28]">
+            <RubyHeartIcon className="absolute left-1 h-5 w-5" />
+            <span className="text-[11px] font-black text-[#5C3B28] whitespace-nowrap">
               {meta.hearts}/{MAX_HEARTS}
             </span>
             {meta.hearts < MAX_HEARTS && (
-              <span className="ml-1 text-[10px] font-bold text-[#D95B7A]">
+              <span className="ml-1 text-[9.5px] font-bold text-[#D95B7A] whitespace-nowrap">
                 {formatCountdownMMSS(nextHeartInSec)}
               </span>
             )}
           </button>
 
-          <div className="game-meter relative flex h-9 flex-1 items-center justify-center pl-6 pr-2">
-            <GoldStarIcon className="absolute left-1 h-6 w-6" />
-            <span className="text-xs font-black text-[#C26E11]">
+          <div className="game-meter relative flex h-8 flex-1 min-w-0 items-center justify-center pl-6 pr-1.5">
+            <GoldStarIcon className="absolute left-1 h-5 w-5" />
+            <span className="text-[11px] font-black text-[#C26E11] whitespace-nowrap">
               {tr(lang, `${totalStars} Stars`, `${totalStars} Sao`)}
             </span>
           </div>
 
-          <div className="game-meter relative flex h-9 flex-1 items-center justify-center pl-6 pr-2">
-            <StreakBadgeIcon crowned={streakInfo.tier >= 3} className="absolute left-1 h-6 w-6" />
-            <span className="text-xs font-black text-[#D95B7A]">
+          <div className="game-meter relative flex h-8 flex-1 min-w-0 items-center justify-center pl-6 pr-1.5">
+            <StreakBadgeIcon crowned={streakInfo.tier >= 3} className="absolute left-1 h-5 w-5" />
+            <span className="text-[11px] font-black text-[#D95B7A] whitespace-nowrap">
               {tr(lang, `Streak x${meta.winStreak}`, `Chuỗi x${meta.winStreak}`)}
             </span>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5 bg-[#FFF9EF]">
+        <div className="flex-1 overflow-y-auto no-scrollbar px-3.5 py-3.5 space-y-4 bg-[#FFF9EF]">
           {episodes.map(epIdx => {
             const startLv = epIdx * EPISODE_SIZE + 1;
             const endLv = startLv + EPISODE_SIZE - 1;
@@ -278,11 +278,11 @@ export const SagaMapModal: React.FC<SagaMapModalProps> = ({
                       </div>
                       <div className="flex items-center gap-1 text-[11px] font-extrabold text-[#9A5B0C]">
                         <CarrotCoinIcon className="h-4 w-4 shrink-0" />
-                        <span>
+                        <span className="truncate">
                           {tr(
                             lang,
-                            `+${chestReward.coins} Coins & +1 Booster`,
-                            `+${chestReward.coins} Xu & +1 Vật phẩm`
+                            `+${chestReward.coins} Coins · +1 Item`,
+                            `+${chestReward.coins} Xu · +1 Quà`
                           )}
                         </span>
                       </div>
