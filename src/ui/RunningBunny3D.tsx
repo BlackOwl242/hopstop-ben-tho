@@ -6,6 +6,7 @@ import {
   ensureBlenderRabbitModelsLoaded,
   rabbitSoulUniforms
 } from '../render/models/RabbitFactory';
+import { getSoftContactShadowMaterial } from '../render/shaders/CozyToyMaterial';
 
 interface RunningBunny3DProps {
   className?: string;
@@ -14,7 +15,7 @@ interface RunningBunny3DProps {
 /**
  * Renders the EXACT in-game sculpted 3D Blender rabbit model (`holland_lop`, cream-yellow)
  * with RoomEnvironment studio lighting, real GPU skeletal "tai bay" ear flutter + galloping paws,
- * hopping right along the top edge of the loading progress bar!
+ * hopping cleanly right along the top rim of the loading progress bar.
  */
 export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -23,8 +24,8 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
     const host = hostRef.current;
     if (!host) return;
 
-    const w = 96;
-    const h = 84;
+    const w = 112;
+    const h = 104;
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -43,17 +44,26 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.6;
+    scene.environmentIntensity = 0.58;
     pmrem.dispose();
 
+    // Generous framing so the crown, floppy ears, and peak hop NEVER clip the viewport
     const camera = new THREE.PerspectiveCamera(26, w / h, 0.1, 20);
-    camera.position.set(0.0, 1.05, 2.85);
-    camera.lookAt(0.0, 0.42, 0);
+    camera.position.set(0.0, 1.28, 3.65);
+    camera.lookAt(0.0, 0.56, 0);
 
-    const hemi = new THREE.HemisphereLight(0xfffdf8, 0xcba880, 1.15);
-    const dir = new THREE.DirectionalLight(0xfff3d8, 1.55);
-    dir.position.set(3.2, 6.8, 5.0);
+    const hemi = new THREE.HemisphereLight(0xfffdf8, 0xcba880, 1.12);
+    const dir = new THREE.DirectionalLight(0xfff3d8, 1.58);
+    dir.position.set(3.2, 6.8, 5.2);
     scene.add(hemi, dir);
+
+    // Subtle soft contact shadow grounded on the progress bar top rim (shrinks mid-hop)
+    const shadowDisc = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.82, 0.56).rotateX(-Math.PI * 0.5),
+      getSoftContactShadowMaterial()
+    );
+    shadowDisc.position.set(0, -0.04, 0);
+    scene.add(shadowDisc);
 
     const runnerPivot = new THREE.Group();
     scene.add(runnerPivot);
@@ -65,11 +75,11 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
       }
       // Exact in-game Blender GLB rabbit ('holland_lop' cream-yellow with strawberry crown)
       activeBunny = createBunnyMesh3D('yellow', 0, {
-        scale: 1.28,
+        scale: 1.12,
         species: 'holland_lop'
       });
-      // Model faces +X natively; -0.68 yaw gives an adorable 3/4 rightward running angle showing both eyes & lop ears!
-      activeBunny.rotation.y = -0.68;
+      // Model faces +X natively; -0.94 yaw gives an unmistakable 3/4 rightward running angle showing both glossy eyes & floppy ears!
+      activeBunny.rotation.y = -0.94;
       runnerPivot.add(activeBunny);
     };
 
@@ -79,7 +89,7 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
     });
 
     let raf = 0;
-    let clockSec = 0.22;
+    let clockSec = 0.24;
     let lastMs = performance.now();
 
     const tick = (nowMs: number) => {
@@ -87,21 +97,24 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
       lastMs = nowMs;
       clockSec += dt;
 
-      // Drive the exact in-game GPU skeletal vertex shader (galloping paws + flapping lop ears + blink!)
+      // Drive the exact in-game GPU skeletal vertex shader (galloping paws + flapping lop ears + blink)
       rabbitSoulUniforms.uTime.value = clockSec * 1.45;
 
-      // Energetic parabolic bunny sprint hop anchored tightly to the top of the progress bar
-      const cycle = clockSec * 7.4;
+      // Energetic parabolic bunny sprint hop cleanly above the progress bar rim
+      const cycle = clockSec * 7.2;
       const sinWave = Math.sin(cycle);
       const hop = Math.abs(sinWave);
       const velocity = Math.cos(cycle) * (sinWave >= 0 ? 1 : -1);
 
-      runnerPivot.position.y = -0.10 + hop * 0.24;
-      runnerPivot.rotation.z = -0.06 - velocity * 0.14;
+      runnerPivot.position.y = -0.04 + hop * 0.21;
+      runnerPivot.rotation.z = -0.05 - velocity * 0.12;
 
-      const stretchY = 0.91 + hop * 0.16;
-      const squashXZ = 1.0 + (1.0 - hop) * 0.09 - hop * 0.04;
+      const stretchY = 0.92 + hop * 0.14;
+      const squashXZ = 1.0 + (1.0 - hop) * 0.08 - hop * 0.03;
       runnerPivot.scale.set(squashXZ, stretchY, squashXZ);
+
+      const shadowScale = 1.0 - hop * 0.34;
+      shadowDisc.scale.set(shadowScale, 1, shadowScale);
 
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
@@ -120,30 +133,13 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
   }, []);
 
   return (
-    <div className={`relative h-[84px] w-[96px] ${className ?? ''}`} aria-hidden="true">
-      {/* Cozy dust puffs trailing behind the 3D bunny's kicking paws */}
-      <svg
-        viewBox="0 0 36 28"
-        className="bunny-dust-1 pointer-events-none absolute bottom-1 left-0 h-7 w-9"
-        fill="none"
-      >
-        <circle cx="14" cy="18" r="5.5" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.4" />
-        <circle cx="22" cy="20" r="3.8" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.2" />
-      </svg>
-      <svg
-        viewBox="0 0 28 24"
-        className="bunny-dust-2 pointer-events-none absolute bottom-3 -left-2 h-6 w-7"
-        fill="none"
-      >
-        <circle cx="10" cy="14" r="3.4" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.1" />
-        <path d="M12 6H22" stroke="#FFFDF8" strokeWidth="2.8" strokeLinecap="round" />
-      </svg>
+    <div className={`relative h-[104px] w-[112px] ${className ?? ''}`} aria-hidden="true">
       <div
         ref={hostRef}
         className="h-full w-full"
         style={{
           filter:
-            'drop-shadow(1.4px 0 0 #4A2812) drop-shadow(-1.4px 0 0 #4A2812) drop-shadow(0 1.4px 0 #4A2812) drop-shadow(0 -1.4px 0 #4A2812) drop-shadow(0 4px 4px rgba(74,40,18,0.45))'
+            'drop-shadow(1.3px 0 0 #4A2812) drop-shadow(-1.3px 0 0 #4A2812) drop-shadow(0 1.3px 0 #4A2812) drop-shadow(0 -1.3px 0 #4A2812) drop-shadow(0 3px 4px rgba(74,40,18,0.42))'
         }}
       />
     </div>

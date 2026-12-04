@@ -370,10 +370,10 @@ export const SplashLoadingScreen: React.FC<SplashLoadingScreenProps> = ({
         {phase !== 'update_prompt' && (
           <div className="w-full space-y-1.5 pb-3">
             {/* Chunky 3D Candy-Stripe Progress Bar with EXACT In-Game 3D Running Bunny Model! */}
-            <div className="relative pt-9">
-              {/* Live 3D Blender Rabbit sprinting right along the progress bar top edge */}
+            <div className="relative pt-14">
+              {/* Live 3D Blender Rabbit sprinting right along the progress bar top rim */}
               <div
-                className="pointer-events-none absolute -top-2 z-20 -translate-x-1/2 transition-[left] duration-150"
+                className="pointer-events-none absolute bottom-[12px] z-20 -translate-x-1/2 transition-[left] duration-150"
                 style={{ left: `${Math.max(12, Math.min(89, clampedPct))}%` }}
               >
                 <RunningBunny3D />
