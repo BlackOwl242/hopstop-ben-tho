@@ -32,6 +32,7 @@ export const rabbitSoulUniforms = {
  */
 const RABBIT_VERTEX_ANIM_DECLARATIONS = `
 uniform float uTime;
+attribute vec4 aEarRig;
 #ifdef USE_INSTANCING
   attribute vec4 aBunnyAnim;
 #endif
@@ -41,56 +42,92 @@ const RABBIT_VERTEX_ANIM_BODY = `
   #ifdef USE_INSTANCING
     vec4 bAnim = aBunnyAnim;
   #else
-    vec4 bAnim = vec4(0.35, 0.26, 0.95, 0.90);
+    // Studio 3D Showroom turntable pose: lively airy lop-ear flutter + gentle curious head look!
+    vec4 bAnim = vec4(0.35, 0.36, 1.0, 0.68);
   #endif
   float bPhase = bAnim.x;
   float bStride = bAnim.y;
   float bEarEnergy = bAnim.z;
   float bLook = bAnim.w;
 
-  // Ultra-fast shared mobile trig waves (3 sin/cos total instead of 12 per vertex!)
-  float fastBeat = sin(uTime * 10.0 + bPhase);
-  float slowBeat = sin(uTime * 2.1 + bPhase * 1.2);
-  float earLagWave = sin(uTime * 10.0 + bPhase - 1.05);
+  // Exact Blender-baked per-vertex skeletal rigging weights (COLOR_0 -> aEarRig)!
+  // x = upright ear only (0 on skull/hat/props), y = lop ear only (0 on cheeks/mane), z = head + ears + crown props
+  float upEarW = aEarRig.x;
+  float lopEarW = aEarRig.y;
+  float headW = aEarRig.z;
 
-  // 1. Soft Cozy Breathing Belly Pulse (y in 0.12..0.40)
-  float bellyMask = smoothstep(0.08, 0.22, transformed.y) * (1.0 - smoothstep(0.34, 0.46, transformed.y));
-  transformed.xz *= 1.0 + bellyMask * slowBeat * 0.032;
+  float fastBeat = sin(uTime * 9.5 + bPhase);
+  float slowBeat = sin(uTime * 2.3 + bPhase * 1.2);
+  float earLagWave = sin(uTime * 9.5 + bPhase - 0.95);
+  float breezeWave = sin(uTime * 3.8 + bPhase * 0.7);
 
-  // 2. Crisp Alternating Gallop / Running Paws (y < 0.175)
-  float pawMask = 1.0 - smoothstep(0.08, 0.175, transformed.y);
+  // 1. TRUE HINGED FLOPPY-EAR "TAI BAY" WING ANIMATION (Strictly lop ears; 0.000mm cheek/face warp!)
+  // Applied in head-local space BEFORE head tilt so ear root stays 100% locked to the crown socket!
+  if (lopEarW > 0.001) {
+    float lopSide = position.z >= 0.0 ? 1.0 : -1.0;
+    vec3 lopHinge = vec3(0.005, 0.595, lopSide * 0.145);
+    vec3 ld = transformed - lopHinge;
+    // Outward & upward plush wing lift ("tai bay") on every hop + gentle breezy float while idle!
+    float hopLift = (0.24 + 0.28 * earLagWave) * bStride;
+    float idleFlutter = (0.10 + 0.14 * breezeWave) * bEarEnergy;
+    float wingAng = clamp(lopEarW * (hopLift + idleFlutter), -0.02, 0.58);
+    float ca = cos(wingAng);
+    float sa = sin(wingAng);
+    // Rigid length-preserving rotation in (Y, Z) outward & upward around crown hinge X-axis!
+    float ny = ld.y * ca + lopSide * ld.z * sa;
+    float nz = -lopSide * ld.y * sa + ld.z * ca;
+    // Soft backward wind-stream trail when hopping/running!
+    float windDrag = lopEarW * (0.048 * bStride + 0.022 * max(0.0, earLagWave) * bEarEnergy);
+    transformed.x = lopHinge.x + ld.x - windDrag;
+    transformed.y = lopHinge.y + ny;
+    transformed.z = lopHinge.z + nz;
+  }
+
+  // 2. TRUE HINGED UPRIGHT-EAR FLEX (Strictly upright ears; 0.000mm forehead/skull/hat warp!)
+  if (upEarW > 0.001) {
+    float upSide = position.z >= 0.0 ? 1.0 : -1.0;
+    vec3 upHinge = vec3(0.015, 0.618, upSide * 0.088);
+    vec3 ud = transformed - upHinge;
+    float backAng = upEarW * (earLagWave * (0.26 * bStride + 0.12 * bEarEnergy) + 0.10 * bStride);
+    float flareAng = upEarW * (0.06 * breezeWave * bEarEnergy + 0.06 * bStride);
+    float cb = cos(backAng);
+    float sb = sin(backAng);
+    float nx = ud.x * cb - ud.y * sb;
+    float ny = ud.x * sb + ud.y * cb;
+    transformed.x = upHinge.x + nx;
+    transformed.y = upHinge.y + ny;
+    transformed.z = upHinge.z + ud.z + upSide * flareAng * max(0.0, ud.y);
+  }
+
+  // 3. Soft Cozy Breathing Belly Pulse (strictly lower torso, never head or ears!)
+  float bodyOnly = 1.0 - headW;
+  float bellyMask = bodyOnly * smoothstep(0.08, 0.20, transformed.y) * (1.0 - smoothstep(0.32, 0.42, transformed.y));
+  transformed.xz *= 1.0 + bellyMask * slowBeat * 0.028;
+
+  // 4. Crisp Alternating Gallop / Running Paws (strictly y < 0.175 on body!)
+  float pawMask = bodyOnly * (1.0 - smoothstep(0.08, 0.175, transformed.y));
   if (pawMask > 0.001 && bStride > 0.01) {
     float frontBack = transformed.x >= 0.0 ? 1.0 : -1.0;
     float kick = fastBeat * frontBack * bStride;
-    transformed.x += pawMask * kick * 0.09;
-    transformed.y += pawMask * max(0.0, kick) * 0.058;
+    transformed.x += pawMask * kick * 0.085;
+    transformed.y += pawMask * max(0.0, kick) * 0.052;
   }
 
-  // 3. Expressive Head Nod & Curious Tilt (y > 0.33, lightweight linearized rotation!)
-  float headMask = smoothstep(0.32, 0.44, transformed.y);
-  if (headMask > 0.001) {
-    vec3 rel = transformed - vec3(0.02, 0.35, 0.0);
-    float hYaw = slowBeat * 0.24 * bLook * headMask;
-    float hPitch = fastBeat * (0.09 * bStride + 0.06 * bEarEnergy) * headMask;
-    transformed.x += (rel.z * hYaw - rel.y * hPitch);
-    transformed.y += (rel.x * hPitch);
-    transformed.z -= (rel.x * hYaw);
-  }
-
-  // 4. Follow-Through Floppy & Upright Ears (Disney Overlap!)
-  float upEarMask = smoothstep(0.51, 0.59, transformed.y);
-  if (upEarMask > 0.001) {
-    float earLen = max(0.0, transformed.y - 0.51);
-    transformed.x -= upEarMask * earLen * (earLagWave * (0.38 * bStride + 0.22 * bEarEnergy) + 0.12 * bStride);
-  }
-
-  float lopEarMask = smoothstep(0.14, 0.20, abs(transformed.z)) * smoothstep(0.16, 0.27, transformed.y) * (1.0 - smoothstep(0.54, 0.63, transformed.y));
-  if (lopEarMask > 0.001) {
-    float lopDrop = max(0.0, 0.54 - transformed.y);
-    float lopSide = transformed.z >= 0.0 ? 1.0 : -1.0;
-    float lopFlap = earLagWave * (0.24 * bStride + 0.16 * bEarEnergy) + 0.08 * bStride;
-    transformed.z += lopSide * lopEarMask * lopDrop * lopFlap * 0.85;
-    transformed.y += lopEarMask * lopDrop * max(-0.18, lopFlap) * 0.45;
+  // 5. Expressive Head Nod & Curious Tilt (rigid-preserving cos/sin around neck pivot using exact headW!)
+  if (headW > 0.001) {
+    vec3 neckPivot = vec3(0.025, 0.35, 0.0);
+    vec3 rel = transformed - neckPivot;
+    float hYaw = slowBeat * 0.18 * bLook * headW;
+    float hPitch = fastBeat * (0.07 * bStride + 0.04 * bEarEnergy) * headW;
+    float cy = cos(hYaw);
+    float sy = sin(hYaw);
+    float rx = rel.x * cy + rel.z * sy;
+    float rz = -rel.x * sy + rel.z * cy;
+    float cp = cos(hPitch);
+    float sp = sin(hPitch);
+    float fx = rx * cp - rel.y * sp;
+    float fy = rx * sp + rel.y * cp;
+    transformed = neckPivot + vec3(fx, fy, rz);
   }
 `;
 
@@ -219,14 +256,14 @@ function applyRabbitCoatTintShaderPatch(
              #if defined( USE_INSTANCING_COLOR ) || defined( USE_COLOR )
                targetCoat *= vColor;
              #endif
-             // Compensate for the 0.50 linear base grey of the fur atlas so bunny coats match car pastel hues 1-to-1!
+             // Calibrate fur micro-shading against the crisp bright 1024x1024 atlas so bunny coats match car pastel hues 1-to-1!
              float furLuma = clamp( dot( sampledDiffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.0, 1.0 );
-             float furMicroShade = mix( 0.86, 1.12, smoothstep( 0.14, 0.68, furLuma ) );
+             float furMicroShade = mix( 0.84, 1.07, smoothstep( 0.36, 0.96, furLuma ) );
              // Gentle top-to-bottom sunlit pastel gradient matching CartEvolutionFactory's lightHex -> hex enamel!
              float heightBright = smoothstep( 0.06, 0.62, vBunnyLocalPos.y );
-             vec3 sunlitCoat = mix( targetCoat * 0.94, mix( targetCoat, vec3( 1.0 ), 0.18 ), heightBright );
+             vec3 sunlitCoat = mix( targetCoat * 0.94, mix( targetCoat, vec3( 1.0 ), 0.16 ), heightBright );
              vec3 richCoat = sunlitCoat * furMicroShade;
-             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.12, richCoat, coatMask );
+             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.04, richCoat, coatMask );
 
              // Natural staggered ~3.6s eyelid blink across front eye sockets!
              float blinkCycle = fract( uTime * 0.27 + vBlinkSeed );
@@ -302,7 +339,22 @@ function buildInstantSpeciesFallback(species: RabbitSpeciesId): THREE.BufferGeom
       )
     );
   }
-  return mergeGeometries(parts, false);
+  const merged = mergeGeometries(parts, false);
+  const posAttr = merged.attributes.position;
+  const rigArr = new Float32Array(posAttr.count * 4);
+  for (let i = 0; i < posAttr.count; i++) {
+    const y = posAttr.getY(i);
+    const z = posAttr.getZ(i);
+    const headW = THREE.MathUtils.smoothstep(y, 0.30, 0.40);
+    const upW = !spec.isLopFamily ? THREE.MathUtils.smoothstep(y, 0.62, 0.80) : 0;
+    const lopW = spec.isLopFamily && Math.abs(z) > 0.19 ? THREE.MathUtils.smoothstep(0.56 - y, 0.0, 0.28) : 0;
+    rigArr[i * 4] = upW;
+    rigArr[i * 4 + 1] = lopW;
+    rigArr[i * 4 + 2] = headW;
+    rigArr[i * 4 + 3] = 0.5;
+  }
+  merged.setAttribute('aEarRig', new THREE.BufferAttribute(rigArr, 4));
+  return merged;
 }
 
 export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
@@ -337,7 +389,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       applyRabbitCoatTintShaderPatch(
         instMat,
         new THREE.Color(0xffffff),
-        'catsnack-rabbit-inst-toon-v4',
+        'catsnack-rabbit-inst-toon-v5-rigged',
         0.12
       );
       sharedInstancedCoatMat = instMat;
@@ -351,7 +403,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
         applyRabbitCoatTintShaderPatch(
           cMat,
           linearCoatColors[col],
-          'catsnack-rabbit-single-toon-v4',
+          'catsnack-rabbit-single-toon-v5-rigged',
           0.12
         );
         singleCoatMatByColor.set(col, cMat);
@@ -367,7 +419,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
 
   const gltfLoader = new GLTFLoader();
   gltfLoader.load(
-    '/assets/models/rabbits_9breeds.glb',
+    '/assets/models/rabbits_9breeds.glb?v=quad5',
     gltf => {
       gltf.scene.traverse(obj => {
         if ((obj as THREE.Mesh).isMesh) {
@@ -379,6 +431,29 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
               const geo = mesh.geometry.clone();
               mesh.updateMatrix();
               geo.applyMatrix4(mesh.matrix);
+              // Move Blender-baked RigWeights (`COLOR_0`) into dedicated `aEarRig` so Three.js NEVER treats it as diffuse vertex color!
+              const rigCol = geo.attributes.color;
+              if (rigCol) {
+                const count = rigCol.count;
+                const itemSize = rigCol.itemSize;
+                const rigArr = new Float32Array(count * 4);
+                for (let i = 0; i < count; i++) {
+                  rigArr[i * 4] = rigCol.getX(i);
+                  rigArr[i * 4 + 1] = rigCol.getY(i);
+                  rigArr[i * 4 + 2] = rigCol.getZ(i);
+                  rigArr[i * 4 + 3] = itemSize >= 4 ? rigCol.getW(i) : 0.5;
+                }
+                geo.setAttribute('aEarRig', new THREE.BufferAttribute(rigArr, 4));
+                geo.deleteAttribute('color');
+              } else {
+                const posAttr = geo.attributes.position;
+                const fallbackRig = new Float32Array(posAttr.count * 4);
+                for (let i = 0; i < posAttr.count; i++) {
+                  fallbackRig[i * 4 + 2] = THREE.MathUtils.smoothstep(posAttr.getY(i), 0.30, 0.40);
+                  fallbackRig[i * 4 + 3] = 0.5;
+                }
+                geo.setAttribute('aEarRig', new THREE.BufferAttribute(fallbackRig, 4));
+              }
               geo.computeBoundingSphere();
               speciesGeometryMap.set(sid, geo);
             }
@@ -397,7 +472,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
 
   const texLoader = new THREE.TextureLoader();
   texLoader.load(
-    '/assets/models/rabbits_9breeds_atlas.png',
+    '/assets/models/rabbits_9breeds_atlas.png?v=quad5',
     tex => {
       loadedTex = tex;
       texDone = true;
@@ -436,8 +511,8 @@ export interface BunnyMeshOptions {
 }
 
 /**
- * Standalone 3D Plush Rabbit `THREE.Group` with Warm Cocoa Storybook Ink Outline
- * & live GPU ear/head/breathing animation for the 360° Studio Turntable Modal!
+ * Standalone 3D Plush Rabbit `THREE.Group` with silky single-pass Warm Cocoa Fresnel Rim
+ * & live GPU hinged floppy-ear / upright-ear / head animation for the 360° Studio Turntable Modal!
  */
 export function createBunnyMesh3D(
   color: BunnyColor,
@@ -452,18 +527,15 @@ export function createBunnyMesh3D(
   mesh.castShadow = true;
   mesh.receiveShadow = true;
 
-  const outlineMesh = new THREE.Mesh(geo, getRabbitOutlineMaterial());
-  outlineMesh.castShadow = false;
-  outlineMesh.receiveShadow = false;
-
-  group.add(mesh, outlineMesh);
+  // Uses the silky single-pass Fresnel Warm Cocoa rim built into the velvet shader
+  // (eliminates BackSide normal-extrusion crease artifacts on lion manes & ears!).
+  group.add(mesh);
 
   if (!assetsLoaded) {
     ensureBlenderRabbitModelsLoaded(() => {
       const finalGeo = getRabbitSpeciesGeometry(species);
       mesh.geometry = finalGeo;
       mesh.material = getRabbitSingleMaterial(color);
-      outlineMesh.geometry = finalGeo;
     });
   }
 

@@ -139,7 +139,7 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
       stage.add(rig.root);
     }
 
-    let yaw = -0.65;
+    let yaw = -1.18;
     let dragging = false;
     let startX = 0;
 
