@@ -1,3 +1,5 @@
+import { triggerNativeHaptic } from '../services/nativeBridge';
+
 /**
  * Procedural Polyphonic WebAudio Synthesizer & Tactile Haptics Engine
  * Produces warm marimba/toy-pop pentatonic scales, wooden knocks, whistles, and fanfare!
@@ -33,13 +35,25 @@ class SoundJuiceEngine {
     // Throttle haptics IPC so rapid 15-bunny boarding bursts never stall the Android main thread!
     if (now - this.lastVibrateMs < 95) return;
     this.lastVibrateMs = now;
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      try {
-        navigator.vibrate(pattern);
-      } catch {
-        // Ignore on unsupported browsers
+
+    // Prefer native Capacitor Haptics on iOS/Android (real Taptic Engine / Android VibrationEffect)
+    const style = Array.isArray(pattern)
+      ? pattern[0] >= 16
+        ? 'warning'
+        : 'medium'
+      : pattern >= 14
+      ? 'medium'
+      : 'light';
+    void triggerNativeHaptic(style).then(usedNative => {
+      if (usedNative) return;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(pattern);
+        } catch {
+          // Ignore on unsupported browsers
+        }
       }
-    }
+    });
   }
 
   private playTone(

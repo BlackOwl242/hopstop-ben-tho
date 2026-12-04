@@ -1,11 +1,45 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+/**
+ * Hopstop: Bunny Jam — Capacitor Native Configuration (Android & iOS)
+ *
+ * IMPORTANT BEFORE FIRST GOOGLE PLAY UPLOAD:
+ * Once uploaded to Google Play Console, `appId` can NEVER be changed.
+ * Change `com.hopstop.bunnyjam` below if you prefer your own reverse-domain ID
+ * (and update `android/app/build.gradle` applicationId to match).
+ */
 const config: CapacitorConfig = {
-  appId: 'com.cozytoy.bunnycartjam',
-  appName: 'Bunny Cart Jam',
+  appId: 'com.hopstop.bunnyjam',
+  appName: 'Hopstop: Bunny Jam',
   webDir: 'dist',
   server: {
-    androidScheme: 'https'
+    androidScheme: 'https',
+    iosScheme: 'capacitor'
+  },
+  android: {
+    backgroundColor: '#FBF6EE',
+    allowMixedContent: false,
+    captureInput: true,
+    webContentsDebuggingEnabled: false
+  },
+  ios: {
+    backgroundColor: '#FBF6EE',
+    contentInset: 'never',
+    limitsNavigationsToAppBoundDomains: true
+  },
+  plugins: {
+    SplashScreen: {
+      launchShowDuration: 900,
+      launchAutoHide: true,
+      backgroundColor: '#FFFBF5',
+      androidScaleType: 'CENTER_CROP',
+      showSpinner: false
+    },
+    StatusBar: {
+      style: 'DARK',
+      overlaysWebView: true,
+      backgroundColor: '#FFFBF5'
+    }
   }
 };
 

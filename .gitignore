@@ -14,10 +14,22 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 
-# Environment
+# Environment & Signing Secrets
 .env
 .env.local
 .env.*.local
+*.keystore
+*.jks
+keystore.base64.txt
+
+# Android build caches & synced web bundle (re-generated cleanly by `npx cap sync android`)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
 
 # Unused legacy 3D models (runtime uses rabbits_9breeds.glb + rabbits_9breeds_atlas.png)
 public/assets/models/rabbits_6breeds.glb

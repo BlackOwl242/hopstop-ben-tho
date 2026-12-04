@@ -1,4 +1,5 @@
 import React from 'react';
+import { AppLanguage, SEASON_EN_LABELS, getWorldTitle, tr } from '../i18n/locale';
 import {
   resolveSeasonForLevel,
   resolveWorldThemeForLevel,
@@ -13,6 +14,7 @@ export interface CloudTransitionState {
 }
 
 interface CloudTransitionOverlayProps {
+  lang?: AppLanguage;
   transition: CloudTransitionState | null;
 }
 
@@ -50,6 +52,7 @@ const FRONT_CUMULUS_PLUMES: SoftPlumeSpec[] = [
  * (zero hard vector strokes or flat geometric bubbles — pure feathered atmospheric light!).
  */
 export const CloudTransitionOverlay: React.FC<CloudTransitionOverlayProps> = ({
+  lang = 'en',
   transition
 }) => {
   if (!transition) return null;
@@ -57,7 +60,7 @@ export const CloudTransitionOverlay: React.FC<CloudTransitionOverlayProps> = ({
   const { phase, targetLevel, seasonOverride } = transition;
   const destTheme = resolveWorldThemeForLevel(targetLevel);
   const destSeason = seasonOverride ?? resolveSeasonForLevel(targetLevel);
-  const cleanWorldName = destTheme.viTitle.replace(/^Tầng \d+:\s*/, '');
+  const cleanWorldName = getWorldTitle(lang, targetLevel, destTheme.viTitle);
 
   const isEntering = phase === 'entering';
   const isHolding = phase === 'holding';
@@ -81,7 +84,7 @@ export const CloudTransitionOverlay: React.FC<CloudTransitionOverlayProps> = ({
     <div
       className="pointer-events-auto fixed inset-0 z-50 overflow-hidden select-none"
       aria-live="polite"
-      aria-label={`Đang lái xe sang Màn ${targetLevel}`}
+      aria-label={tr(lang, `Driving to Level ${targetLevel}`, `Đang lái xe sang Màn ${targetLevel}`)}
     >
       {/* 1. Soft Luminous Atmospheric Sky Wash */}
       <div
@@ -137,7 +140,7 @@ export const CloudTransitionOverlay: React.FC<CloudTransitionOverlayProps> = ({
           className={`game-parchment-panel flex w-full max-w-[310px] flex-col items-center rounded-[28px] px-5 py-5 text-center ${cardAnim}`}
         >
           <div className="game-wood-ribbon -mt-9 mb-3 rounded-2xl px-6 py-1.5 text-sm font-black tracking-wide">
-            LÁI SANG MÀN {targetLevel}
+            {tr(lang, `HEADING TO LEVEL ${targetLevel}`, `LÁI SANG MÀN ${targetLevel}`)}
           </div>
 
           {/* Animated Hopping Bunny & Caravan Road Track */}
@@ -161,7 +164,7 @@ export const CloudTransitionOverlay: React.FC<CloudTransitionOverlayProps> = ({
 
           <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border-2 border-[#DFC49B] bg-[#FFF5E2] px-3 py-1 text-xs font-black text-[#6E462A]">
             <WeatherArtIcon season={destSeason.id} className="h-5 w-5" />
-            <span>{destSeason.viName}</span>
+            <span>{lang === 'vi' ? destSeason.viName : SEASON_EN_LABELS[destSeason.id].name}</span>
           </div>
         </div>
       </div>

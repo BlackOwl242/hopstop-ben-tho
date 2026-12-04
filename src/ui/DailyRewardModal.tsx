@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, X } from 'lucide-react';
 import { DAILY_TREAT_CALENDAR, canClaimDailyTreat } from '../core/sagaSystem';
 import { PlayerMetaProgress } from '../core/types';
+import { AppLanguage, getDailyTreatTitle, tr } from '../i18n/locale';
 import {
   BalloonVipIcon,
   CarrotCoinIcon,
@@ -14,12 +15,14 @@ import {
 } from './GameIcons';
 
 interface DailyRewardModalProps {
+  lang: AppLanguage;
   meta: PlayerMetaProgress;
   onClose: () => void;
   onClaimToday: () => void;
 }
 
 export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
+  lang,
   meta,
   onClose,
   onClaimToday
@@ -41,16 +44,20 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
             <GiftBoxIcon className="h-10 w-10 shrink-0" />
             <div>
               <h2 className="text-lg font-black text-[#4A2812] leading-tight">
-                Quà điểm danh 7 ngày
+                {tr(lang, '7-Day Daily Rewards', 'Quà điểm danh 7 ngày')}
               </h2>
               <p className="text-xs font-bold text-[#7A5434]">
-                Ghé bến mỗi ngày để mở hộp quà lớn ngày thứ 7.
+                {tr(
+                  lang,
+                  'Check in daily to unlock the Day 7 Grand Chest.',
+                  'Ghé bến mỗi ngày để mở hộp quà lớn ngày thứ 7.'
+                )}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            aria-label="Đóng"
+            aria-label={tr(lang, 'Close', 'Đóng')}
             className="game-medallion flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FF869E] to-[#E03A5D] text-white"
           >
             <X className="h-5 w-5" strokeWidth={3} />
@@ -92,9 +99,11 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                     {renderRewardArt()}
                   </div>
                   <div className={isGrand ? '' : 'mt-1'}>
-                    <div className="text-[11px] font-black text-[#9A6326]">Ngày {item.day}</div>
+                    <div className="text-[11px] font-black text-[#9A6326]">
+                      {tr(lang, `Day ${item.day}`, `Ngày ${item.day}`)}
+                    </div>
                     <div className="text-xs font-black leading-tight text-[#4A2812]">
-                      {item.title}
+                      {getDailyTreatTitle(lang, item.day, item.title)}
                     </div>
                   </div>
                 </div>
@@ -116,14 +125,16 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
               onClick={onClaimToday}
               className="game-cta-green flex h-[54px] w-full items-center justify-center gap-2 text-base font-black"
             >
-              <span>NHẬN QUÀ NGÀY {currentDayIndex + 1}</span>
+              <span>
+                {tr(lang, `CLAIM DAY ${currentDayIndex + 1}`, `NHẬN QUÀ NGÀY ${currentDayIndex + 1}`)}
+              </span>
             </button>
           ) : (
             <button
               onClick={onClose}
               className="game-tile-btn flex h-12 w-full items-center justify-center rounded-2xl text-sm font-black text-[#5E3818]"
             >
-              Hôm nay bạn nhận rồi, mai ghé lại nhé.
+              {tr(lang, 'Claimed for today — see you tomorrow!', 'Hôm nay bạn nhận rồi, mai ghé lại nhé.')}
             </button>
           )}
         </div>

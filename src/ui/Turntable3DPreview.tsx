@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getCartDimensions } from '../core/formations';
 import { BunnyColor, CartClass, CartEntity } from '../core/types';
+import { AppLanguage, tr } from '../i18n/locale';
 import { createCartVisualRig, syncCartSeatedBunnies } from '../render/models/CartEvolutionFactory';
 import {
   RabbitSpeciesId,
@@ -16,6 +17,7 @@ import {
 } from '../render/shaders/CozyToyMaterial';
 
 interface Turntable3DPreviewProps {
+  lang?: AppLanguage;
   mode: 'bunny' | 'cart';
   bunnyColor: BunnyColor;
   rabbitSpecies?: RabbitSpeciesId;
@@ -29,6 +31,7 @@ interface Turntable3DPreviewProps {
  * every sculpted 3D Rabbit Species (9 Famous Breeds × 6 Coat Colors) and 3D Wooden Cart up close!
  */
 export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
+  lang = 'en',
   mode,
   bunnyColor,
   rabbitSpecies = 'holland_lop',
@@ -202,7 +205,7 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
     <div className="relative w-full overflow-hidden rounded-2xl border-2 border-[#EADBC8] bg-gradient-to-b from-[#FFFDF9] to-[#F5E9D6]">
       <div ref={hostRef} className="h-[196px] w-full cursor-grab active:cursor-grabbing" />
       <div className="pointer-events-none absolute bottom-2 right-3 rounded-full bg-[#4A3525]/80 px-2.5 py-0.5 text-[11px] font-bold text-[#FFFBF5]">
-        🔄 Kéo ngang để xoay 360° Model 3D
+        {tr(lang, '🔄 Drag to rotate 360° 3D Model', '🔄 Kéo ngang để xoay 360° Model 3D')}
       </div>
     </div>
   );

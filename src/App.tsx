@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Compass,
+  Play,
   RotateCcw,
   Target,
   X,
@@ -8,6 +9,30 @@ import {
   ZoomOut
 } from 'lucide-react';
 import { soundJuice } from './audio/SoundJuiceEngine';
+import {
+  AppLanguage,
+  BUNNY_COLOR_EN_NAMES,
+  SEASON_EN_LABELS,
+  detectInitialLanguage,
+  getWorldTitle,
+  localizeSimMessage,
+  saveLanguage,
+  tr
+} from './i18n/locale';
+import {
+  PlayerAgeProfile,
+  adMobService,
+  loadAgeProfile,
+  saveAgeProfile
+} from './services/adMobService';
+import {
+  PRIVACY_POLICY_URL,
+  initNativeShell,
+  isLowMemoryMobileDevice,
+  isNativeMobilePlatform,
+  openExternalUrl
+} from './services/nativeBridge';
+import { AgeGateModal } from './ui/AgeGateModal';
 import {
   findBestHintCartId,
   generateEndlessLevelState
@@ -167,9 +192,20 @@ export const App: React.FC = () => {
   const [preLevelTarget, setPreLevelTarget] = useState<number | null>(null);
   const [cameraDrawerOpen, setCameraDrawerOpen] = useState(false);
   const [seasonOverride, setSeasonOverride] = useState<SeasonId | null>(null);
+  const [lang, setLang] = useState<AppLanguage>(() => detectInitialLanguage());
+  const langRef = useRef<AppLanguage>(lang);
+  langRef.current = lang;
+
+  const [ageProfile, setAgeProfile] = useState<PlayerAgeProfile | null>(() => loadAgeProfile());
+  const [adBusy, setAdBusy] = useState(false);
+  const [doubledWinCoins, setDoubledWinCoins] = useState(false);
+  const [privacyOptionsReady, setPrivacyOptionsReady] = useState(false);
+
   const [lastEarnedStars, setLastEarnedStars] = useState<1 | 2 | 3>(3);
   const [lastWinBreakdown, setLastWinBreakdown] = useState<VictoryStarCriterion[]>([]);
-  const [graphicsQuality, setGraphicsQuality] = useState<'high' | 'smooth'>('high');
+  const [graphicsQuality, setGraphicsQuality] = useState<'high' | 'smooth'>(() =>
+    isLowMemoryMobileDevice() ? 'smooth' : 'high'
+  );
   const [showFpsHud, setShowFpsHud] = useState(false);
   const [highContrastMode, setHighContrastMode] = useState(false);
   const [nextHeartInSec, setNextHeartInSec] = useState(0);
@@ -188,7 +224,7 @@ export const App: React.FC = () => {
   }, []);
 
   const showToast = useCallback((msg: string, durationMs = 2800) => {
-    setToastMsg(msg);
+    setToastMsg(localizeSimMessage(langRef.current, msg));
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
@@ -205,6 +241,87 @@ export const App: React.FC = () => {
       transitionTimersRef.current = [];
     };
   }, []);
+
+  // Initialize AdMob + UMP + ATT once age profile is confirmed (or immediately on web)
+  useEffect(() => {
+    if (ageProfile) {
+      void adMobService.initialize(ageProfile).then(() => {
+        setPrivacyOptionsReady(adMobService.isPrivacyOptionsAvailable());
+      });
+    } else if (!isNativeMobilePlatform()) {
+      void adMobService.initialize({
+        birthYear: new Date().getFullYear() - 20,
+        isChildDirected: false,
+        isUnderConsentAge: false,
+        recordedAt: Date.now()
+      });
+    }
+  }, [ageProfile]);
+
+  const handleConfirmBirthYear = useCallback((birthYear: number) => {
+    const profile = saveAgeProfile(birthYear);
+    setAgeProfile(profile);
+  }, []);
+
+  const handleToggleLanguage = useCallback(() => {
+    setLang(prev => {
+      const next: AppLanguage = prev === 'en' ? 'vi' : 'en';
+      saveLanguage(next);
+      return next;
+    });
+  }, []);
+
+  const handleOpenPrivacyOptions = useCallback(async () => {
+    const opened = await adMobService.openPrivacyOptions();
+    if (!opened) {
+      openExternalUrl(PRIVACY_POLICY_URL);
+    }
+  }, []);
+
+  // Native Android Hardware Back Button + StatusBar + SplashScreen lifecycle
+  useEffect(() => {
+    let dispose: (() => void) | null = null;
+    void initNativeShell(() => {
+      if (preLevelTarget !== null) {
+        setPreLevelTarget(null);
+        return true;
+      }
+      if (dailyModalOpen) {
+        setDailyModalOpen(false);
+        return true;
+      }
+      if (showroomOpen) {
+        setShowroomOpen(false);
+        return true;
+      }
+      if (sanctuaryOpen) {
+        setSanctuaryOpen(false);
+        return true;
+      }
+      if (sagaMapOpen) {
+        setSagaMapOpen(false);
+        return true;
+      }
+      if (pauseOpen) {
+        setPauseOpen(false);
+        return true;
+      }
+      if (cameraDrawerOpen) {
+        setCameraDrawerOpen(false);
+        return true;
+      }
+      if (viewModeRef.current === 'playing') {
+        setPauseOpen(true);
+        return true;
+      }
+      return false;
+    }).then(fn => {
+      dispose = fn;
+    });
+    return () => {
+      dispose?.();
+    };
+  }, [preLevelTarget, dailyModalOpen, showroomOpen, sanctuaryOpen, sagaMapOpen, pauseOpen, cameraDrawerOpen]);
 
   useEffect(() => {
     const tickHearts = () => {
@@ -246,6 +363,7 @@ export const App: React.FC = () => {
       options?: PreLevelLaunchOptions
     ) => {
       usedReviveRef.current = false;
+      setDoubledWinCoins(false);
       const nextSim = generateEndlessLevelState(levelNum, failStreak, winStreak);
 
       if (options?.useStarterExtraBay && nextSim.unlockedPlusBays < 3) {
@@ -291,10 +409,11 @@ export const App: React.FC = () => {
   const onToggleHighContrast = useCallback(() => {
     setHighContrastMode(prev => {
       const next = !prev;
+      const curLang = langRef.current;
       showToast(
         next
-          ? 'Tương phản cao: BẬT (tập trung xe & thỏ)'
-          : 'Tương phản cao: TẮT (hiện lại cảnh vật)',
+          ? tr(curLang, 'Focus Mode: ON (highlight cars & bunnies)', 'Tương phản cao: BẬT (tập trung xe & thỏ)')
+          : tr(curLang, 'Focus Mode: OFF (full village scenery)', 'Tương phản cao: TẮT (hiện lại cảnh vật)'),
         2400
       );
       return next;
@@ -360,10 +479,24 @@ export const App: React.FC = () => {
             setMeta(prev => ({ ...prev, coins: prev.coins - cost }));
             unlockExtraPlusBay(sim);
             soundJuice.playBoosterActivate();
-            showToast(`Đã mở thêm Ô Đón Phụ #${4 + sim.unlockedPlusBays}!`, 2400);
+            showToast(
+              tr(
+                langRef.current,
+                `Unlocked Extra Bay #${4 + sim.unlockedPlusBays}!`,
+                `Đã mở thêm Ô Đón Phụ #${4 + sim.unlockedPlusBays}!`
+              ),
+              2400
+            );
             forceHudSync();
           } else {
-            showToast(`Cần ${cost} Xu Cà Rốt để mở thêm Ô Đón Phụ!`, 2600);
+            showToast(
+              tr(
+                langRef.current,
+                `Need ${cost} Carrot Coins to unlock an Extra Bay!`,
+                `Cần ${cost} Xu Cà Rốt để mở thêm Ô Đón Phụ!`
+              ),
+              2600
+            );
             soundJuice.playBlockedBump();
             forceHudSync();
           }
@@ -483,11 +616,17 @@ export const App: React.FC = () => {
   const onToggleVIP = () => {
     if (sim.phase !== 'playing') return;
     if (sim.vipBay !== null) {
-      showToast('Ô VIP đang đón thỏ! Hãy chờ xe VIP xuất bến.');
+      showToast(
+        tr(
+          lang,
+          'VIP Bay is boarding! Wait for the VIP car to depart.',
+          'Ô VIP đang đón thỏ! Hãy chờ xe VIP xuất bến.'
+        )
+      );
       return;
     }
     if (meta.boosters.vip <= 0 && meta.coins < 60) {
-      showToast('Cần 60 Xu để gọi Khinh Khí Cầu VIP!');
+      showToast(tr(lang, 'Need 60 Coins to call the VIP Balloon!', 'Cần 60 Xu để gọi Khinh Khí Cầu VIP!'));
       soundJuice.playBlockedBump();
       return;
     }
@@ -499,7 +638,7 @@ export const App: React.FC = () => {
       }));
     }
     sim.targetingBooster = sim.targetingBooster === 'vip' ? null : 'vip';
-    if (!sim.targetingBooster) showToast('Đã hủy chọn VIP.', 1600);
+    if (!sim.targetingBooster) showToast(tr(lang, 'VIP selection cancelled.', 'Đã hủy chọn VIP.'), 1600);
     forceHudSync();
   };
 
@@ -509,7 +648,7 @@ export const App: React.FC = () => {
       if (meta.coins >= 50) {
         setMeta(prev => ({ ...prev, coins: prev.coins - 50 }));
       } else {
-        showToast('Cần 50 Xu để dùng Còi Xếp Hàng!');
+        showToast(tr(lang, 'Need 50 Coins to use Queue Sort!', 'Cần 50 Xu để dùng Còi Xếp Hàng!'));
         soundJuice.playBlockedBump();
         return;
       }
@@ -521,7 +660,9 @@ export const App: React.FC = () => {
     }
     if (applyArrangeBooster(sim)) {
       soundJuice.playBoosterActivate();
-      showToast('Đã gọi đàn thỏ trùng màu lên sát cổng!');
+      showToast(
+        tr(lang, 'Called matching bunnies straight to the gate!', 'Đã gọi đàn thỏ trùng màu lên sát cổng!')
+      );
       forceHudSync();
     }
   };
@@ -532,7 +673,7 @@ export const App: React.FC = () => {
       if (meta.coins >= 50) {
         setMeta(prev => ({ ...prev, coins: prev.coins - 50 }));
       } else {
-        showToast('Cần 50 Xu để dùng Cầu Tráo Màu!');
+        showToast(tr(lang, 'Need 50 Coins to use Color Shuffle!', 'Cần 50 Xu để dùng Cầu Tráo Màu!'));
         soundJuice.playBlockedBump();
         return;
       }
@@ -544,7 +685,9 @@ export const App: React.FC = () => {
     }
     if (applyJumbleBooster(sim)) {
       soundJuice.playBoosterActivate();
-      showToast('Đã tráo màu toàn bộ xe trên sân!');
+      showToast(
+        tr(lang, 'Shuffled plaza vehicle colors!', 'Đã tráo màu toàn bộ xe trên sân!')
+      );
       forceHudSync();
     }
   };
@@ -552,7 +695,7 @@ export const App: React.FC = () => {
   const onToggleMagnet = () => {
     if (sim.phase !== 'playing') return;
     if (meta.boosters.magnet <= 0 && meta.coins < 75) {
-      showToast('Cần 75 Xu để dùng Nam Châm Hút Đầy!');
+      showToast(tr(lang, 'Need 75 Coins to use Carrot Magnet!', 'Cần 75 Xu để dùng Nam Châm Hút Đầy!'));
       soundJuice.playBlockedBump();
       return;
     }
@@ -564,14 +707,16 @@ export const App: React.FC = () => {
       }));
     }
     sim.targetingBooster = sim.targetingBooster === 'magnet' ? null : 'magnet';
-    if (!sim.targetingBooster) showToast('Đã hủy chọn Nam Châm.', 1600);
+    if (!sim.targetingBooster) {
+      showToast(tr(lang, 'Magnet selection cancelled.', 'Đã hủy chọn Nam Châm.'), 1600);
+    }
     forceHudSync();
   };
 
   const onUseUndo = () => {
     if (applyUndoMove(sim)) {
       soundJuice.playDispatchCart();
-      showToast('Đã hoàn tác xe vừa bấm!', 1800);
+      showToast(tr(lang, 'Undid last dispatched car!', 'Đã hoàn tác xe vừa bấm!'), 1800);
       forceHudSync();
     } else {
       soundJuice.playBlockedBump();
@@ -585,15 +730,31 @@ export const App: React.FC = () => {
     sim.hintCartId = bestId;
     if (bestId !== null) {
       const c = sim.carts.find(x => x.id === bestId);
+      const colorLabel = c
+        ? lang === 'vi'
+          ? BUNNY_BREEDS[c.color].viName
+          : BUNNY_COLOR_EN_NAMES[c.color]
+        : '';
       showToast(
         c
-          ? `Gợi ý: Chạm xe ${BUNNY_BREEDS[c.color].viName} đang sáng vòng vàng!`
-          : 'Đợi thỏ nhảy lên xe nhé!',
+          ? tr(
+              lang,
+              `Hint: Tap the highlighted ${colorLabel} car!`,
+              `Gợi ý: Chạm xe ${colorLabel} đang sáng vòng vàng!`
+            )
+          : tr(lang, 'Wait for the bunnies to hop on board!', 'Đợi thỏ nhảy lên xe nhé!'),
         2800
       );
       soundJuice.playDispatchCart();
     } else {
-      showToast('Chưa thấy xe nào thoáng, thử gọi VIP hoặc dùng còi xếp hàng xem.', 2800);
+      showToast(
+        tr(
+          lang,
+          'No open car found — try VIP Balloon or Queue Sort!',
+          'Chưa thấy xe nào thoáng, thử gọi VIP hoặc dùng còi xếp hàng xem.'
+        ),
+        2800
+      );
       soundJuice.playBlockedBump();
     }
     forceHudSync();
@@ -601,7 +762,13 @@ export const App: React.FC = () => {
 
   const onRefillHearts = () => {
     if (meta.coins < HEART_REFILL_COST_COINS) {
-      showToast(`Cần ${HEART_REFILL_COST_COINS} Xu để hồi đầy ${MAX_HEARTS} Tim!`);
+      showToast(
+        tr(
+          lang,
+          `Need ${HEART_REFILL_COST_COINS} Coins to refill ${MAX_HEARTS} Hearts!`,
+          `Cần ${HEART_REFILL_COST_COINS} Xu để hồi đầy ${MAX_HEARTS} Tim!`
+        )
+      );
       soundJuice.playBlockedBump();
       return;
     }
@@ -612,7 +779,7 @@ export const App: React.FC = () => {
       lastHeartRegenAt: Date.now()
     }));
     soundJuice.playLevelVictory();
-    showToast(`Đã hồi đầy ${MAX_HEARTS} Tim!`);
+    showToast(tr(lang, `Refilled all ${MAX_HEARTS} Hearts!`, `Đã hồi đầy ${MAX_HEARTS} Tim!`));
   };
 
   const onRetryAfterFail = () => {
@@ -631,14 +798,26 @@ export const App: React.FC = () => {
       setPreLevelTarget(sim.levelNumber);
     } else {
       startLevel(sim.levelNumber, nextFailStreak, 0);
-      showToast(`Bắt đầu lại Màn ${sim.levelNumber} (còn ${nextHearts}/${MAX_HEARTS} Tim)`);
+      showToast(
+        tr(
+          lang,
+          `Restarted Level ${sim.levelNumber} (${nextHearts}/${MAX_HEARTS} Hearts left)`,
+          `Bắt đầu lại Màn ${sim.levelNumber} (còn ${nextHearts}/${MAX_HEARTS} Tim)`
+        )
+      );
     }
   };
 
   const onReviveNow = () => {
     const reviveCost = 60;
     if (meta.coins < reviveCost) {
-      showToast(`Cần ${reviveCost} Xu để Cứu Nguy giữ Chuỗi Thắng!`);
+      showToast(
+        tr(
+          lang,
+          `Need ${reviveCost} Coins to Revive (or watch a free ad)!`,
+          `Cần ${reviveCost} Xu để Cứu Nguy giữ Chuỗi Thắng!`
+        )
+      );
       soundJuice.playBlockedBump();
       return;
     }
@@ -646,8 +825,95 @@ export const App: React.FC = () => {
     setMeta(prev => ({ ...prev, coins: prev.coins - reviveCost }));
     applySecondChanceRevive(sim);
     soundJuice.playBoosterActivate();
-    showToast('Đã Cứu Nguy! Giữ nguyên Tim & Chuỗi Thắng!');
+    showToast(
+      tr(lang, 'Revived! Hearts & Win Streak saved!', 'Đã Cứu Nguy! Giữ nguyên Tim & Chuỗi Thắng!')
+    );
     forceHudSync();
+  };
+
+  const onReviveWithAd = async () => {
+    if (adBusy) return;
+    setAdBusy(true);
+    try {
+      const outcome = await adMobService.showRewardedAd();
+      if (outcome.rewarded) {
+        usedReviveRef.current = true;
+        applySecondChanceRevive(sim);
+        soundJuice.playBoosterActivate();
+        showToast(
+          tr(
+            lang,
+            'Free Ad Revive! Hearts & Win Streak saved!',
+            'Cứu Nguy Miễn Phí thành công! Giữ nguyên Tim & Chuỗi Thắng!'
+          )
+        );
+        forceHudSync();
+      } else if (outcome.reason === 'offline') {
+        showToast(
+          tr(lang, 'Connect to the internet to watch a rewarded ad.', 'Cần kết nối mạng để xem quảng cáo thưởng.')
+        );
+      } else {
+        showToast(
+          tr(lang, 'Ad unavailable right now. Try again shortly.', 'Quảng cáo chưa sẵn sàng, hãy thử lại sau ít giây.')
+        );
+      }
+    } finally {
+      setAdBusy(false);
+    }
+  };
+
+  const onWatchAdForHearts = async () => {
+    if (adBusy) return;
+    setAdBusy(true);
+    try {
+      const outcome = await adMobService.showRewardedAd();
+      if (outcome.rewarded) {
+        setMeta(prev => ({
+          ...prev,
+          hearts: Math.min(MAX_HEARTS, prev.hearts + 2),
+          lastHeartRegenAt: Date.now()
+        }));
+        soundJuice.playLevelVictory();
+        showToast(tr(lang, '+2 Free Hearts added!', 'Đã tặng +2 Tim Miễn Phí!'));
+      } else if (outcome.reason === 'offline') {
+        showToast(
+          tr(lang, 'Connect to the internet to watch a rewarded ad.', 'Cần kết nối mạng để xem quảng cáo thưởng.')
+        );
+      } else {
+        showToast(
+          tr(lang, 'Ad unavailable right now. Try again shortly.', 'Quảng cáo chưa sẵn sàng, hãy thử lại sau ít giây.')
+        );
+      }
+    } finally {
+      setAdBusy(false);
+    }
+  };
+
+  const onDoubleVictoryCoinsWithAd = async () => {
+    if (adBusy || doubledWinCoins) return;
+    setAdBusy(true);
+    try {
+      const outcome = await adMobService.showRewardedAd();
+      if (outcome.rewarded) {
+        const bonus = Math.max(10, sim.coinsEarnedInLevel);
+        setDoubledWinCoins(true);
+        setMeta(prev => ({ ...prev, coins: prev.coins + bonus }));
+        soundJuice.playLevelVictory();
+        showToast(
+          tr(lang, `Bonus +${bonus} Carrot Coins!`, `Nhận thưởng gấp đôi +${bonus} Xu Cà Rốt!`)
+        );
+      } else if (outcome.reason === 'offline') {
+        showToast(
+          tr(lang, 'Connect to the internet to watch a rewarded ad.', 'Cần kết nối mạng để xem quảng cáo thưởng.')
+        );
+      } else {
+        showToast(
+          tr(lang, 'Ad unavailable right now. Try again shortly.', 'Quảng cáo chưa sẵn sàng, hãy thử lại sau ít giây.')
+        );
+      }
+    } finally {
+      setAdBusy(false);
+    }
   };
 
   const triggerEastMapTransition = useCallback(
@@ -705,8 +971,10 @@ export const App: React.FC = () => {
     [seasonOverride, startLevel]
   );
 
-  const onAdvanceNextLevel = () => {
-    const nextLv = sim.levelNumber + 1;
+  const onAdvanceNextLevel = async () => {
+    const completedLv = sim.levelNumber;
+    const nextLv = completedLv + 1;
+    await adMobService.maybeShowNaturalBreakInterstitial(completedLv);
     triggerEastMapTransition(nextLv, 0, metaRef.current.winStreak);
   };
 
@@ -755,7 +1023,14 @@ export const App: React.FC = () => {
       claimedChestLevels: [...(prev.claimedChestLevels ?? []), milestoneLevel]
     }));
     soundJuice.playLevelVictory();
-    showToast(`Mở Rương Màn ${milestoneLevel}: +${reward.coins} Xu & +1 Vật phẩm!`, 3200);
+    showToast(
+      tr(
+        lang,
+        `Stage Chest Lv ${milestoneLevel}: +${reward.coins} Coins & +1 Booster!`,
+        `Mở Rương Màn ${milestoneLevel}: +${reward.coins} Xu & +1 Vật phẩm!`
+      ),
+      3200
+    );
   };
 
   const onClaimDailyToday = () => {
@@ -778,7 +1053,14 @@ export const App: React.FC = () => {
     }));
     soundJuice.playLevelVictory();
     setDailyModalOpen(false);
-    showToast(`Đã nhận Quà Ngày ${dayIdx + 1}: ${reward.title}!`, 3200);
+    showToast(
+      tr(
+        lang,
+        `Claimed Day ${dayIdx + 1} Reward (+${reward.coins} Coins)!`,
+        `Đã nhận Quà Ngày ${dayIdx + 1}: ${reward.title}!`
+      ),
+      3200
+    );
   };
 
   const onCycleSeason = () => {
@@ -796,10 +1078,16 @@ export const App: React.FC = () => {
     const applied =
       sceneControllerRef.current?.setSeasonOverride(nextOverride) ??
       (nextOverride ? SEASON_CONFIGS[nextOverride] : resolveSeasonForLevel(sim.levelNumber));
+    const appliedName = lang === 'vi' ? applied.viName : SEASON_EN_LABELS[applied.id].name;
+    const appliedDesc = lang === 'vi' ? applied.viDesc : SEASON_EN_LABELS[applied.id].desc;
     showToast(
       nextOverride
-        ? `${applied.viName}: ${applied.viDesc}`
-        : `Tự động đổi 5 thời tiết mỗi 5 màn (${applied.viName})`,
+        ? `${appliedName}: ${appliedDesc}`
+        : tr(
+            lang,
+            `Auto-rotating 5 seasons every 5 levels (${appliedName})`,
+            `Tự động đổi 5 thời tiết mỗi 5 màn (${applied.viName})`
+          ),
       3200
     );
     forceHudSync();
@@ -823,10 +1111,12 @@ export const App: React.FC = () => {
          ===================================================================== */}
       {viewMode === 'menu' && (
         <HomeMenuScreen
+          lang={lang}
           meta={meta}
           activeSeason={activeSeason}
           nextHeartInSec={nextHeartInSec}
           hasUnclaimedChest={hasUnclaimedChest}
+          showPrivacyOptionsBtn={privacyOptionsReady}
           onPlayNow={onPlayFromMenu}
           onOpenTab={tab => {
             if (tab === 'map') setSagaMapOpen(true);
@@ -844,6 +1134,10 @@ export const App: React.FC = () => {
           onToggleGraphics={() => setGraphicsQuality(q => (q === 'high' ? 'smooth' : 'high'))}
           onToggleFpsHud={() => setShowFpsHud(v => !v)}
           onToggleHighContrast={onToggleHighContrast}
+          onToggleLanguage={handleToggleLanguage}
+          onOpenPrivacyOptions={() => {
+            void handleOpenPrivacyOptions();
+          }}
         />
       )}
 
@@ -869,11 +1163,11 @@ export const App: React.FC = () => {
               <div className="leading-none">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[13px] font-black text-[#5C3B28] whitespace-nowrap">
-                    Màn {sim.levelNumber}
+                    {tr(lang, `Lv ${sim.levelNumber}`, `Màn ${sim.levelNumber}`)}
                   </span>
                   {sim.difficultyTag === 'hard' && (
                     <span className="rounded-md bg-[#FF6B8B] px-1.5 py-0.5 text-[9px] font-black text-white">
-                      KHÓ
+                      {tr(lang, 'HARD', 'KHÓ')}
                     </span>
                   )}
                   {sim.difficultyTag === 'boss' && (
@@ -932,7 +1226,7 @@ export const App: React.FC = () => {
             >
               <WeatherArtIcon season={activeSeason.id} className="h-6 w-6 shrink-0" />
               <span className="hidden text-xs font-black text-[#5C3B28] sm:inline">
-                {activeSeason.shortLabel}
+                {lang === 'vi' ? activeSeason.shortLabel : SEASON_EN_LABELS[activeSeason.id].shortLabel}
               </span>
             </button>
 
@@ -958,8 +1252,16 @@ export const App: React.FC = () => {
             <div className="pointer-events-auto mx-auto flex items-center gap-2 rounded-2xl border-2 border-[#5C3B28] bg-[#FFF6D6] px-3.5 py-2 text-xs font-black text-[#5C3B28] shadow-[0_4px_0_#D9A01C]">
               <span>
                 {sim.targetingBooster === 'vip'
-                  ? 'Chạm 1 xe bất kỳ để Khinh Khí Cầu nhấc vào Ô VIP!'
-                  : 'Chạm 1 xe để Nam Châm hút đầy thỏ ngay!'}
+                  ? tr(
+                      lang,
+                      'Tap any car to lift it into the VIP Bay!',
+                      'Chạm 1 xe bất kỳ để Khinh Khí Cầu nhấc vào Ô VIP!'
+                    )
+                  : tr(
+                      lang,
+                      'Tap any car to fill it instantly with Magnet!',
+                      'Chạm 1 xe để Nam Châm hút đầy thỏ ngay!'
+                    )}
               </span>
               <button
                 onClick={() => {
@@ -968,7 +1270,7 @@ export const App: React.FC = () => {
                 }}
                 className="rounded-xl bg-[#FF6B8B] px-2.5 py-1 text-[11px] font-black text-white"
               >
-                Hủy
+                {tr(lang, 'Cancel', 'Hủy')}
               </button>
             </div>
           ) : toastMsg && !cameraDrawerOpen ? (
@@ -996,7 +1298,9 @@ export const App: React.FC = () => {
                 className="game-medallion flex h-11 items-center gap-1 rounded-2xl bg-[#FFE680] px-3"
               >
                 <HintLanternIcon className="h-6 w-6" />
-                <span className="text-xs font-black text-[#5C3B28]">Gợi ý</span>
+                <span className="text-xs font-black text-[#5C3B28]">
+                  {tr(lang, 'Hint', 'Gợi ý')}
+                </span>
               </button>
             </div>
 
@@ -1068,7 +1372,9 @@ export const App: React.FC = () => {
                   alt=""
                   className="h-6 w-6 object-contain"
                 />
-                <span className="text-xs font-black">{isCloseup ? 'Toàn sân' : 'Soi thỏ'}</span>
+                <span className="text-xs font-black">
+                  {isCloseup ? tr(lang, 'Overview', 'Toàn sân') : tr(lang, 'Bunnies', 'Soi thỏ')}
+                </span>
               </button>
 
               <button
@@ -1113,7 +1419,7 @@ export const App: React.FC = () => {
               >
                 <HornArrangeIcon className="h-8 w-8" />
                 <span className="mt-0.5 text-[11px] font-black leading-none text-[#5C3B28]">
-                  Xếp hàng
+                  {tr(lang, 'Sort', 'Xếp hàng')}
                 </span>
                 <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[22px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#4AAEE8] px-1 text-[10px] font-black text-white">
                   {meta.boosters.arrange > 0 ? meta.boosters.arrange : '50'}
@@ -1126,7 +1432,7 @@ export const App: React.FC = () => {
               >
                 <MagicOrbJumbleIcon className="h-8 w-8" />
                 <span className="mt-0.5 text-[11px] font-black leading-none text-[#5C3B28]">
-                  Tráo màu
+                  {tr(lang, 'Shuffle', 'Tráo màu')}
                 </span>
                 <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[22px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#9B72F2] px-1 text-[10px] font-black text-white">
                   {meta.boosters.jumble > 0 ? meta.boosters.jumble : '50'}
@@ -1141,7 +1447,7 @@ export const App: React.FC = () => {
               >
                 <MagnetBoostIcon className="h-8 w-8" />
                 <span className="mt-0.5 text-[11px] font-black leading-none text-[#5C3B28]">
-                  Hút đầy
+                  {tr(lang, 'Magnet', 'Hút đầy')}
                 </span>
                 <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[22px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#4CD97B] px-1 text-[10px] font-black text-white">
                   {meta.boosters.magnet > 0 ? meta.boosters.magnet : '75'}
@@ -1163,25 +1469,40 @@ export const App: React.FC = () => {
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3224]/45 p-4">
           <div className="game-parchment-panel animate-sheet-up w-full max-w-sm rounded-[28px] p-5 text-center">
             <div className="game-wood-ribbon -mt-9 mx-auto mb-3 w-fit rounded-2xl px-6 py-2 text-base font-black">
-              {failedByEmergency ? '🚨 Hết giờ xe khẩn cấp!' : 'Kẹt bến mất rồi!'}
+              {failedByEmergency
+                ? tr(lang, '🚨 Emergency Timer Out!', '🚨 Hết giờ xe khẩn cấp!')
+                : tr(lang, 'Plaza Jammed!', 'Kẹt bến mất rồi!')}
             </div>
 
             <img
               src="/assets/sprites/bunny_red.png"
-              alt="Thỏ tai cụp"
+              alt="Hopstop bunny"
               className="mx-auto h-16 w-16 object-contain"
             />
             <p className="mt-1 text-sm font-extrabold text-[#5E3818]">
               {failedByEmergency ? (
-                <>
-                  Xe khẩn cấp đã hết lượt chờ. Cứu nguy sẽ cấp thêm{' '}
-                  <span className="font-black text-[#D90429]">+8 lượt</span> và dọn thoáng ô đón!
-                </>
-              ) : (
+                lang === 'vi' ? (
+                  <>
+                    Xe khẩn cấp đã hết lượt chờ. Cứu nguy sẽ cấp thêm{' '}
+                    <span className="font-black text-[#D90429]">+8 lượt</span> và dọn thoáng ô đón!
+                  </>
+                ) : (
+                  <>
+                    The emergency car ran out of turns. Revive grants{' '}
+                    <span className="font-black text-[#D90429]">+8 turns</span> and clears room at the bay!
+                  </>
+                )
+              ) : lang === 'vi' ? (
                 <>
                   Chỉ còn đúng{' '}
                   <span className="font-black text-[#D97406]">{sim.queue.length} bạn thỏ</span> nữa
                   là xong màn này.
+                </>
+              ) : (
+                <>
+                  Only{' '}
+                  <span className="font-black text-[#D97406]">{sim.queue.length} bunnies</span> left
+                  to clear this level!
                 </>
               )}
             </p>
@@ -1189,30 +1510,44 @@ export const App: React.FC = () => {
             <div className="mt-3 flex items-center justify-center gap-3 rounded-2xl border-2 border-[#F5B7C5] bg-[#FFF0F4] px-3 py-2 text-xs font-black text-[#B81642]">
               <span className="inline-flex items-center gap-1">
                 <RubyHeartIcon className="h-5 w-5" />
-                Chơi lại mất 1 Tim
+                {tr(lang, 'Retry costs 1 Heart', 'Chơi lại mất 1 Tim')}
               </span>
               {meta.winStreak > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <StreakBadgeIcon className="h-5 w-5" />
-                  Mất chuỗi x{meta.winStreak}
+                  {tr(lang, `Lose x${meta.winStreak} streak`, `Mất chuỗi x${meta.winStreak}`)}
                 </span>
               )}
             </div>
 
             <div className="mt-4 space-y-2.5">
               <button
-                onClick={onReviveNow}
+                onClick={() => {
+                  void onReviveWithAd();
+                }}
+                disabled={adBusy}
                 className="game-cta-green flex h-[54px] w-full items-center justify-center gap-2 text-base font-black"
               >
-                <CarrotCoinIcon className="h-6 w-6" />
-                <span>Cứu Nguy & Giữ Chuỗi (60)</span>
+                <Play className="h-5 w-5 fill-white" />
+                <span>
+                  {adBusy
+                    ? tr(lang, 'Loading Ad...', 'Đang tải quảng cáo...')
+                    : tr(lang, 'Watch Ad · Free Revive', 'Xem QC · Cứu Nguy Miễn Phí')}
+                </span>
+              </button>
+              <button
+                onClick={onReviveNow}
+                className="game-cta-gold flex h-[48px] w-full items-center justify-center gap-2 text-sm font-black"
+              >
+                <CarrotCoinIcon className="h-5 w-5" />
+                <span>{tr(lang, 'Revive with Coins (60)', 'Cứu Nguy bằng Xu (60)')}</span>
               </button>
               <button
                 onClick={onRetryAfterFail}
-                className="game-tile-btn flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl text-xs font-black text-[#5E3818]"
+                className="game-tile-btn flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl text-xs font-black text-[#5E3818]"
               >
                 <RotateCcw className="h-4 w-4" strokeWidth={2.5} />
-                <span>Chơi Lại Màn {sim.levelNumber}</span>
+                <span>{tr(lang, `Retry Level ${sim.levelNumber}`, `Chơi Lại Màn ${sim.levelNumber}`)}</span>
               </button>
             </div>
           </div>
@@ -1227,7 +1562,7 @@ export const App: React.FC = () => {
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3224]/45 p-4">
           <div className="game-parchment-panel animate-sheet-up w-full max-w-sm rounded-[28px] p-5 text-center">
             <div className="game-wood-ribbon -mt-9 mx-auto mb-3 w-fit rounded-2xl px-7 py-2 text-lg font-black">
-              THẮNG MÀN {sim.levelNumber}!
+              {tr(lang, `LEVEL ${sim.levelNumber} CLEARED!`, `THẮNG MÀN ${sim.levelNumber}!`)}
             </div>
 
             {/* 3 Chunky Puffy Game Stars */}
@@ -1247,16 +1582,29 @@ export const App: React.FC = () => {
             </div>
 
             <p className="mt-1 text-xs font-extrabold text-[#7A5434]">
-              {theme.viTitle.replace(/^Tầng \d+:\s*/, '')} • {activeSeason.viName}
+              {getWorldTitle(lang, sim.levelNumber, theme.viTitle)} •{' '}
+              {lang === 'vi' ? activeSeason.viName : SEASON_EN_LABELS[activeSeason.id].name}
             </p>
 
             {/* Crystal-Clear 3-Star Criteria Breakdown */}
             {lastWinBreakdown.length > 0 && (
               <div className="mt-3 space-y-1.5 rounded-2xl border-2 border-[#E6D2B5] bg-[#FFFDF8] px-3 py-2 text-left">
-                {lastWinBreakdown.map(item => (
+                {lastWinBreakdown.map(item => {
+                  const enLabel =
+                    item.star === 1
+                      ? 'Board every bunny'
+                      : item.star === 2
+                      ? 'No Revive used'
+                      : 'Max 2 extra bays';
+                  const enDetail = item.met
+                    ? 'Done'
+                    : item.star === 2
+                    ? 'Revived'
+                    : '3 bays used';
+                  return (
                   <div key={item.star} className="flex items-center justify-between gap-2 text-[11px]">
                     <span className={`font-extrabold ${item.met ? 'text-[#2D6A4F]' : 'text-[#A6634B]'}`}>
-                      {item.met ? '✓' : '✕'} ★{item.star}: {item.label}
+                      {item.met ? '✓' : '✕'} ★{item.star}: {lang === 'vi' ? item.label : enLabel}
                     </span>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${
@@ -1265,30 +1613,59 @@ export const App: React.FC = () => {
                           : 'bg-[#FFF0EB] text-[#C84B31]'
                       }`}
                     >
-                      {item.detail}
+                      {lang === 'vi' ? item.detail : enDetail}
                     </span>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
             {/* Harvest Rewards & Episode Chest Track */}
             <div className="my-4 space-y-2.5 rounded-2xl border-2 border-[#DFC49B] bg-[#FFF5E2] p-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-[#7A5434]">Thu hoạch</span>
+                <span className="text-xs font-extrabold text-[#7A5434]">
+                  {tr(lang, 'Harvest Reward', 'Thu hoạch')}
+                </span>
                 <span className="inline-flex items-center gap-1 text-lg font-black text-[#C96F06]">
-                  <CarrotCoinIcon className="h-6 w-6" />+{sim.coinsEarnedInLevel}
+                  <CarrotCoinIcon className="h-6 w-6" />+
+                  {doubledWinCoins ? sim.coinsEarnedInLevel * 2 : sim.coinsEarnedInLevel}
                 </span>
               </div>
+
+              {!doubledWinCoins && (
+                <button
+                  onClick={() => {
+                    void onDoubleVictoryCoinsWithAd();
+                  }}
+                  disabled={adBusy}
+                  className="game-cta-gold flex h-10 w-full items-center justify-center gap-1.5 text-xs font-black"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>
+                    {adBusy
+                      ? tr(lang, 'Loading Ad...', 'Đang tải quảng cáo...')
+                      : tr(
+                          lang,
+                          `Watch Ad · 2x Coins (+${sim.coinsEarnedInLevel})`,
+                          `Xem QC · Nhân Đôi Xu (+${sim.coinsEarnedInLevel})`
+                        )}
+                  </span>
+                </button>
+              )}
 
               <div className="flex items-center justify-between text-xs font-black">
                 <span className="inline-flex items-center gap-1 text-[#1F8A4C]">
                   <StreakBadgeIcon crowned={meta.winStreak >= 3} className="h-5 w-5" />
-                  Chuỗi x{meta.winStreak}
+                  {tr(lang, `Streak x${meta.winStreak}`, `Chuỗi x${meta.winStreak}`)}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[#7A5434]">
                   <TreasureChestIcon className="h-5 w-5" />
-                  Chặng {episodeNumber}: {stepInEpisode}/{EPISODE_SIZE}
+                  {tr(
+                    lang,
+                    `Stage ${episodeNumber}: ${stepInEpisode}/${EPISODE_SIZE}`,
+                    `Chặng ${episodeNumber}: ${stepInEpisode}/${EPISODE_SIZE}`
+                  )}
                 </span>
               </div>
 
@@ -1305,7 +1682,9 @@ export const App: React.FC = () => {
                   className="game-cta-gold mt-1 flex h-11 w-full items-center justify-center gap-2 text-xs font-black"
                 >
                   <TreasureChestIcon className="h-6 w-6" />
-                  <span>MỞ RƯƠNG CHẶNG {episodeNumber}</span>
+                  <span>
+                    {tr(lang, `OPEN STAGE ${episodeNumber} CHEST`, `MỞ RƯƠNG CHẶNG ${episodeNumber}`)}
+                  </span>
                 </button>
               )}
             </div>
@@ -1314,22 +1693,24 @@ export const App: React.FC = () => {
               <button
                 onClick={() => setViewMode('menu')}
                 className="game-tile-btn flex h-[54px] w-14 shrink-0 items-center justify-center rounded-2xl"
-                aria-label="Về Menu chính"
+                aria-label={tr(lang, 'Home Menu', 'Về Menu chính')}
               >
                 <CottageHomeIcon className="h-7 w-7" />
               </button>
               <button
                 onClick={() => setSagaMapOpen(true)}
                 className="game-tile-btn flex h-[54px] w-14 shrink-0 items-center justify-center rounded-2xl"
-                aria-label="Mở Bản Đồ"
+                aria-label={tr(lang, 'Open Map', 'Mở Bản Đồ')}
               >
                 <SagaMapIcon className="h-7 w-7" />
               </button>
               <button
-                onClick={onAdvanceNextLevel}
+                onClick={() => {
+                  void onAdvanceNextLevel();
+                }}
                 className="game-cta-green flex h-[54px] flex-1 items-center justify-center text-base font-black"
               >
-                MÀN {sim.levelNumber + 1} ➔
+                {tr(lang, `LEVEL ${sim.levelNumber + 1} ➔`, `MÀN ${sim.levelNumber + 1} ➔`)}
               </button>
             </div>
           </div>
@@ -1349,7 +1730,7 @@ export const App: React.FC = () => {
             onClick={e => e.stopPropagation()}
           >
             <div className="game-wood-ribbon -mt-9 mx-auto mb-4 w-fit rounded-2xl px-6 py-2 text-base font-black">
-              Tạm Dừng • Màn {sim.levelNumber}
+              {tr(lang, `Paused • Level ${sim.levelNumber}`, `Tạm Dừng • Màn ${sim.levelNumber}`)}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -1358,7 +1739,9 @@ export const App: React.FC = () => {
                 className="game-tile-btn flex h-12 items-center justify-center gap-2 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
                 <SoundWoodIcon muted={!meta.soundEnabled} className="h-6 w-6" />
-                <span>{meta.soundEnabled ? 'Âm: Bật' : 'Âm: Tắt'}</span>
+                <span>
+                  {meta.soundEnabled ? tr(lang, 'Sound: On', 'Âm: Bật') : tr(lang, 'Sound: Off', 'Âm: Tắt')}
+                </span>
               </button>
 
               <button
@@ -1368,7 +1751,11 @@ export const App: React.FC = () => {
                 className="game-tile-btn flex h-12 items-center justify-center gap-2 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
                 <GearSettingsIcon className="h-6 w-6" />
-                <span>{meta.hapticsEnabled ? 'Rung: Bật' : 'Rung: Tắt'}</span>
+                <span>
+                  {meta.hapticsEnabled
+                    ? tr(lang, 'Haptics: On', 'Rung: Bật')
+                    : tr(lang, 'Haptics: Off', 'Rung: Tắt')}
+                </span>
               </button>
 
               <button
@@ -1376,15 +1763,18 @@ export const App: React.FC = () => {
                 className="game-tile-btn flex h-12 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
                 <GoldStarIcon filled className="h-5 w-5" />
-                <span>{graphicsQuality === 'high' ? 'Ảnh: Đẹp' : 'Ảnh: Mượt'}</span>
+                <span>
+                  {graphicsQuality === 'high'
+                    ? tr(lang, 'GFX: High', 'Ảnh: Đẹp')
+                    : tr(lang, 'GFX: Smooth', 'Ảnh: Mượt')}
+                </span>
               </button>
 
               <button
-                onClick={() => setShowFpsHud(v => !v)}
+                onClick={handleToggleLanguage}
                 className="game-tile-btn flex h-12 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
               >
-                <StreakBadgeIcon crowned={false} className="h-5 w-5" />
-                <span>{showFpsHud ? 'FPS: Bật' : 'FPS: Tắt'}</span>
+                <span>{lang === 'vi' ? 'VN: Tiếng Việt' : 'EN: English'}</span>
               </button>
             </div>
 
@@ -1397,14 +1787,14 @@ export const App: React.FC = () => {
                   <circle cx="12" cy="12" r="9.2" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.3" />
                   <path d="M12 2.8A9.2 9.2 0 0 1 12 21.2Z" fill="#5C3B28" />
                 </svg>
-                <span>Tương phản cao (tập trung xe & thỏ)</span>
+                <span>{tr(lang, 'High-Contrast Focus', 'Tương phản cao (tập trung xe & thỏ)')}</span>
               </span>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[10px] font-black text-white ${
                   highContrastMode ? 'bg-[#2B2B2B]' : 'bg-[#A68B73]'
                 }`}
               >
-                {highContrastMode ? 'BẬT' : 'TẮT'}
+                {highContrastMode ? tr(lang, 'ON', 'BẬT') : tr(lang, 'OFF', 'TẮT')}
               </span>
             </button>
 
@@ -1413,7 +1803,7 @@ export const App: React.FC = () => {
                 onClick={() => setPauseOpen(false)}
                 className="game-cta-green flex h-[52px] w-full items-center justify-center text-base font-black"
               >
-                TIẾP TỤC CHƠI
+                {tr(lang, 'RESUME', 'TIẾP TỤC CHƠI')}
               </button>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -1425,19 +1815,21 @@ export const App: React.FC = () => {
                   className="game-tile-btn flex h-12 items-center justify-center gap-1.5 rounded-2xl text-xs font-black text-[#4A2812]"
                 >
                   <SagaMapIcon className="h-6 w-6" />
-                  <span>Bản Đồ</span>
+                  <span>{tr(lang, 'Map', 'Bản Đồ')}</span>
                 </button>
 
                 <button
                   onClick={() => {
                     setPauseOpen(false);
                     startLevel(sim.levelNumber, meta.failStreakOnCurrent, meta.winStreak);
-                    showToast(`Đã làm mới Màn ${sim.levelNumber}!`);
+                    showToast(
+                      tr(lang, `Restarted Level ${sim.levelNumber}!`, `Đã làm mới Màn ${sim.levelNumber}!`)
+                    );
                   }}
                   className="game-tile-btn flex h-12 items-center justify-center gap-1.5 rounded-2xl text-xs font-black text-[#4A2812]"
                 >
                   <UndoWoodIcon className="h-6 w-6" />
-                  <span>Chơi lại</span>
+                  <span>{tr(lang, 'Restart', 'Chơi lại')}</span>
                 </button>
               </div>
 
@@ -1450,7 +1842,7 @@ export const App: React.FC = () => {
                 className="game-tile-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl !bg-[#FFF0F4] text-xs font-black text-[#B81642]"
               >
                 <CottageHomeIcon className="h-6 w-6" />
-                <span>Về Màn Hình Menu Chính</span>
+                <span>{tr(lang, 'Back to Home Menu', 'Về Màn Hình Menu Chính')}</span>
               </button>
             </div>
           </div>
@@ -1462,6 +1854,7 @@ export const App: React.FC = () => {
          ===================================================================== */}
       {sagaMapOpen && (
         <SagaMapModal
+          lang={lang}
           meta={meta}
           nextHeartInSec={nextHeartInSec}
           onClose={() => setSagaMapOpen(false)}
@@ -1477,16 +1870,22 @@ export const App: React.FC = () => {
 
       {preLevelTarget !== null && (
         <PreLevelSheet
+          lang={lang}
           levelNumber={preLevelTarget}
           meta={meta}
+          adBusy={adBusy}
           onClose={() => setPreLevelTarget(null)}
           onLaunchLevel={onLaunchFromPreLevel}
           onRefillHearts={onRefillHearts}
+          onWatchAdForHearts={() => {
+            void onWatchAdForHearts();
+          }}
         />
       )}
 
       {dailyModalOpen && (
         <DailyRewardModal
+          lang={lang}
           meta={meta}
           onClose={() => setDailyModalOpen(false)}
           onClaimToday={onClaimDailyToday}
@@ -1495,6 +1894,7 @@ export const App: React.FC = () => {
 
       {showroomOpen && (
         <ShowroomModal
+          lang={lang}
           meta={meta}
           onClose={() => setShowroomOpen(false)}
           onJumpToLevel={(lv: number) => {
@@ -1523,6 +1923,7 @@ export const App: React.FC = () => {
 
       {sanctuaryOpen && (
         <SanctuaryModal
+          lang={lang}
           meta={meta}
           onClose={() => setSanctuaryOpen(false)}
           onUpgradeZone={(zoneId: string, cost: number) => {
@@ -1556,7 +1957,10 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      <CloudTransitionOverlay transition={cloudTransition} />
+      <CloudTransitionOverlay lang={lang} transition={cloudTransition} />
+      {isNativeMobilePlatform() && ageProfile === null && (
+        <AgeGateModal lang={lang} onConfirmBirthYear={handleConfirmBirthYear} />
+      )}
     </div>
   );
 };

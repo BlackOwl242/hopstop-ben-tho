@@ -1,0 +1,5 @@
+# Authorized Sellers for Apps (app-ads.txt) — Hopstop: Bunny Jam
+# Replace pub-0000000000000000 with your real Google AdMob Publisher ID
+# (found in AdMob Console -> Settings -> Account information -> Publisher ID)
+# Keep f08c47fec0942fa0 unchanged (Google's official TAG Certification ID).
+google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0

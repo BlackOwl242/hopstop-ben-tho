@@ -1,13 +1,13 @@
 {
-  "name": "Hopstop: Bến Thỏ",
+  "name": "Hopstop: Bunny Jam",
   "short_name": "Hopstop",
-  "description": "Xếp đúng chuyến, đón đủ thỏ. Game giải đố kẹt xe 3D ở một bến làng nhỏ với 9 giống thỏ tai cụp, xe cổ điển và 5 kiểu thời tiết đổi mỗi 5 màn.",
+  "description": "Cozy 3D bunny parking puzzle! Clear the village plaza, match pastel vehicles to 9 sculpted rabbit breeds, and guide every flock safely on board across 5,000+ solvable levels.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#FFFBF5",
   "theme_color": "#FF94AE",
-  "lang": "vi",
+  "lang": "en",
   "icons": [
     {
       "src": "/icons/hopstop-play-icon-192.png",

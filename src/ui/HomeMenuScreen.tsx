@@ -8,6 +8,8 @@ import {
   getWinStreakTierInfo
 } from '../core/sagaSystem';
 import { PlayerMetaProgress } from '../core/types';
+import { AppLanguage, SEASON_EN_LABELS, tr } from '../i18n/locale';
+import { PRIVACY_POLICY_URL, SUPPORT_URL, openExternalUrl } from '../services/nativeBridge';
 import { SeasonConfig } from '../themes/WorldThemeRegistry';
 import {
   CarrotCoinIcon,
@@ -28,10 +30,12 @@ import {
 export type MenuTabId = 'home' | 'map' | 'sanctuary' | 'showroom';
 
 interface HomeMenuScreenProps {
+  lang: AppLanguage;
   meta: PlayerMetaProgress;
   activeSeason: SeasonConfig;
   nextHeartInSec: number;
   hasUnclaimedChest: boolean;
+  showPrivacyOptionsBtn: boolean;
   onPlayNow: () => void;
   onOpenTab: (tab: Exclude<MenuTabId, 'home'>) => void;
   onOpenDailyTreat: () => void;
@@ -45,13 +49,17 @@ interface HomeMenuScreenProps {
   onToggleGraphics: () => void;
   onToggleFpsHud: () => void;
   onToggleHighContrast: () => void;
+  onToggleLanguage: () => void;
+  onOpenPrivacyOptions: () => void;
 }
 
 export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
+  lang,
   meta,
   activeSeason,
   nextHeartInSec,
   hasUnclaimedChest,
+  showPrivacyOptionsBtn,
   onPlayNow,
   onOpenTab,
   onOpenDailyTreat,
@@ -64,7 +72,9 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
   onToggleHaptics,
   onToggleGraphics,
   onToggleFpsHud,
-  onToggleHighContrast
+  onToggleHighContrast,
+  onToggleLanguage,
+  onOpenPrivacyOptions
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -79,9 +89,12 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
   const dailyReady = canClaimDailyTreat(meta);
   const streakInfo = getWinStreakTierInfo(meta.winStreak);
 
+  const seasonName = lang === 'vi' ? activeSeason.viName : SEASON_EN_LABELS[activeSeason.id].name;
+  const seasonShort =
+    lang === 'vi' ? activeSeason.shortLabel : SEASON_EN_LABELS[activeSeason.id].shortLabel;
+
   return (
     <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between overflow-hidden">
-      {/* Ultra-soft pastel edge tint (keeps Cat Snack Bar live village bright & cozy!) */}
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#FFF8EB]/55 to-transparent"
         aria-hidden="true"
@@ -91,18 +104,19 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
         aria-hidden="true"
       />
 
-      {/* =====================================================================
-          1. CAT SNACK BAR CREAM-WHITE PILL CURRENCY CAPSULES!
-         ===================================================================== */}
+      {/* 1. TOP CURRENCY CAPSULES & SETTINGS */}
       <header className="pointer-events-auto relative z-10 flex items-center justify-between gap-2 px-3 safe-top sm:mx-auto sm:w-full sm:max-w-md sm:px-4">
         <div className="flex items-center gap-2.5">
-          {/* Ruby Heart Pill */}
           <button
             onClick={meta.hearts < MAX_HEARTS ? onRefillHearts : () => onOpenTab('map')}
             title={
               meta.hearts < MAX_HEARTS
-                ? `Hồi đầy Tim (${HEART_REFILL_COST_COINS} Xu)`
-                : 'Tim đã đầy'
+                ? tr(
+                    lang,
+                    `Refill Hearts (${HEART_REFILL_COST_COINS} Coins)`,
+                    `Hồi đầy Tim (${HEART_REFILL_COST_COINS} Xu)`
+                  )
+                : tr(lang, 'Hearts Full', 'Tim đã đầy')
             }
             className="game-meter relative flex h-10 items-center pl-8 pr-3 active:scale-95 transition-transform"
           >
@@ -117,10 +131,9 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             )}
           </button>
 
-          {/* Golden Carrot Coin Pill */}
           <button
             onClick={() => onOpenTab('showroom')}
-            title="Xu Cà Rốt"
+            title={tr(lang, 'Carrot Coins', 'Xu Cà Rốt')}
             className="game-meter relative flex h-10 items-center pl-8 pr-3.5 active:scale-95 transition-transform"
           >
             <CarrotCoinIcon className="absolute -left-2 h-9 w-9" />
@@ -130,35 +143,31 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
           </button>
         </div>
 
-        {/* Cute Pastel Butter Settings Medallion */}
         <button
           onClick={() => setSettingsOpen(true)}
-          aria-label="Cài đặt game"
+          aria-label={tr(lang, 'Game Settings', 'Cài đặt game')}
           className="game-medallion flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FFF6D6]"
         >
           <GearSettingsIcon className="h-7 w-7" />
         </button>
       </header>
 
-      {/* =====================================================================
-          2. GOOGLE PLAY STORE-GRADE HOPSTOP GAME TITLE LOGO + 2 CLEAN SIDE PILLOWS
-         ===================================================================== */}
+      {/* 2. LOGO + SIDE PILLOWS + PLAY CTA */}
       <div className="relative z-10 flex flex-1 flex-col items-center justify-between px-3 py-1.5 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="pointer-events-auto flex flex-col items-center pt-0.5">
           <img
-            src="/assets/ui/hopstop-logo.png"
-            alt="Hopstop: Bến Thỏ"
+            src={lang === 'vi' ? '/assets/ui/hopstop-logo.png' : '/assets/ui/hopstop-logo-en.png'}
+            alt={tr(lang, 'Hopstop: Bunny Jam', 'Hopstop: Bến Thỏ')}
             className="w-[278px] max-w-[82vw] select-none object-contain"
             draggable={false}
           />
           <div className="-mt-1.5 inline-flex items-center gap-1.5 rounded-full border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3.5 py-0.5 text-[11px] font-black text-[#5C3B28] shadow-[0_3px_0_rgba(92,59,40,0.22)]">
-            <span>{activeSeason.viName}</span>
+            <span>{seasonName}</span>
             <span className="text-[#FF7D9B]">•</span>
-            <span>Màn {playLv}</span>
+            <span>{tr(lang, `Level ${playLv}`, `Màn ${playLv}`)}</span>
           </div>
         </div>
 
-        {/* 2 Clean Pastel Floating Icon Buttons */}
         <div className="flex w-full items-center justify-between px-0.5">
           <button
             onClick={onOpenDailyTreat}
@@ -173,7 +182,7 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
               )}
             </div>
             <span className="mt-1 rounded-full bg-[#FFFDF8]/90 px-2 py-0.5 text-[10px] font-black text-[#5C3B28] border border-[#5C3B28]/30">
-              Quà 7 ngày
+              {tr(lang, 'Daily Gift', 'Quà 7 ngày')}
             </span>
           </button>
 
@@ -185,12 +194,11 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
               <WeatherArtIcon season={activeSeason.id} className="h-9 w-9" />
             </div>
             <span className="mt-1 rounded-full bg-[#FFFDF8]/90 px-2 py-0.5 text-[10px] font-black text-[#5C3B28] border border-[#5C3B28]/30">
-              {activeSeason.shortLabel}
+              {seasonShort}
             </span>
           </button>
         </div>
 
-        {/* Bottom Play Block: Cream Progress Capsule + Signature Mint PLAY CTA! */}
         <div className="pointer-events-auto w-full space-y-2.5 pb-1.5">
           <div className="flex items-center justify-between gap-2 px-1">
             <button
@@ -231,23 +239,22 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             <svg viewBox="0 0 24 24" className="h-7 w-7 fill-white" aria-hidden="true">
               <path d="M6 4.5v15l13-7.5-13-7.5Z" stroke="#268F4A" strokeWidth="1.8" strokeLinejoin="round" />
             </svg>
-            <span>CHƠI · MÀN {playLv}</span>
+            <span>{tr(lang, `PLAY · LEVEL ${playLv}`, `CHƠI · MÀN ${playLv}`)}</span>
           </button>
         </div>
       </div>
 
-      {/* =====================================================================
-          3. CAT SNACK BAR AIRY CREAM-PASTEL 4-TAB BOTTOM BAR!
-         ===================================================================== */}
+      {/* 3. BOTTOM 4-TAB NAVIGATION */}
       <nav
-        aria-label="Thanh điều hướng game"
+        aria-label={tr(lang, 'Game Navigation', 'Thanh điều hướng game')}
         className="pointer-events-auto relative z-10 border-t-[3px] border-[#5C3B28] bg-[#FFFDF8] px-2 pt-2 safe-bottom shadow-[0_-4px_16px_rgba(92,59,40,0.14)] sm:mx-auto sm:mb-2 sm:w-full sm:max-w-md sm:rounded-3xl sm:border-[3px]"
       >
         <div className="grid grid-cols-4 gap-1.5">
-          {/* Active Home Tab Pops Upward in Butter Yellow! */}
           <button className="-mt-3 flex flex-col items-center justify-center rounded-2xl border-[2.5px] border-[#5C3B28] bg-[#FFE680] py-1.5 shadow-[0_4px_0_#D9A01C]">
             <CottageHomeIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#5C3B28]">Trang chủ</span>
+            <span className="mt-0.5 text-[11px] font-black text-[#5C3B28]">
+              {tr(lang, 'Home', 'Trang chủ')}
+            </span>
           </button>
 
           <button
@@ -255,7 +262,9 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             className="relative flex flex-col items-center justify-center rounded-2xl bg-[#FFF4E2] py-1.5 border-2 border-[#E6D0B3] active:scale-95 transition-transform"
           >
             <SagaMapIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#6E4934]">Bản đồ</span>
+            <span className="mt-0.5 text-[11px] font-black text-[#6E4934]">
+              {tr(lang, 'Map', 'Bản đồ')}
+            </span>
             {hasUnclaimedChest && (
               <span className="absolute right-2.5 top-1 h-3 w-3 rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B]" />
             )}
@@ -266,7 +275,9 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             className="flex flex-col items-center justify-center rounded-2xl bg-[#EEFBF2] py-1.5 border-2 border-[#C6EBD2] active:scale-95 transition-transform"
           >
             <GardenPatchIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#3B6E4C]">Khu vườn</span>
+            <span className="mt-0.5 text-[11px] font-black text-[#3B6E4C]">
+              {tr(lang, 'Garden', 'Khu vườn')}
+            </span>
           </button>
 
           <button
@@ -274,122 +285,173 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
             className="flex flex-col items-center justify-center rounded-2xl bg-[#FFF0F4] py-1.5 border-2 border-[#F5C6D4] active:scale-95 transition-transform"
           >
             <WoodCartIcon className="h-7 w-7" />
-            <span className="mt-0.5 text-[11px] font-black text-[#8A4458]">Xưởng 3D</span>
+            <span className="mt-0.5 text-[11px] font-black text-[#8A4458]">
+              {tr(lang, '3D Garage', 'Xưởng 3D')}
+            </span>
           </button>
         </div>
       </nav>
 
-      {/* =====================================================================
-          4. CAT SNACK BAR CREAM SETTINGS POPUP (No Heavy Blur!)
-         ===================================================================== */}
+      {/* 4. SETTINGS POPUP (Includes Language, Privacy Policy & GDPR Ad Options) */}
       {settingsOpen && (
         <div
           className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-[#4A3224]/45 p-4"
           onClick={() => setSettingsOpen(false)}
         >
           <div
-            className="game-parchment-panel animate-sheet-up w-full max-w-xs rounded-[28px] p-5"
+            className="game-parchment-panel animate-sheet-up max-h-[88dvh] w-full max-w-xs overflow-y-auto rounded-[28px] p-5"
             onClick={e => e.stopPropagation()}
           >
-            <div className="game-wood-ribbon -mt-9 mx-auto mb-4 w-fit rounded-2xl px-6 py-2 text-center text-base font-black">
-              Cài Đặt
+            <div className="game-wood-ribbon -mt-2 mx-auto mb-4 w-fit rounded-2xl px-6 py-2 text-center text-base font-black">
+              {tr(lang, 'Settings', 'Cài Đặt')}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
+              <button
+                onClick={onToggleLanguage}
+                className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
+              >
+                <span className="text-sm font-black text-[#4A2812]">
+                  {tr(lang, 'Language', 'Ngôn ngữ')}
+                </span>
+                <span className="rounded-full bg-[#FF8BA7] px-3 py-1 text-xs font-black text-white">
+                  {lang === 'vi' ? 'Tiếng Việt' : 'English'}
+                </span>
+              </button>
+
               <button
                 onClick={onToggleSound}
-                className="game-tile-btn flex h-[52px] w-full items-center justify-between rounded-2xl px-4 py-2.5"
+                className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
-                  <SoundWoodIcon muted={!meta.soundEnabled} className="h-7 w-7" />
-                  <span className="text-sm font-black text-[#4A2812]">Âm thanh</span>
+                  <SoundWoodIcon muted={!meta.soundEnabled} className="h-6 w-6" />
+                  <span className="text-sm font-black text-[#4A2812]">
+                    {tr(lang, 'Sound', 'Âm thanh')}
+                  </span>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-black text-white ${
                     meta.soundEnabled ? 'bg-[#2EC466]' : 'bg-[#A68B73]'
                   }`}
                 >
-                  {meta.soundEnabled ? 'BẬT' : 'TẮT'}
+                  {meta.soundEnabled ? tr(lang, 'ON', 'BẬT') : tr(lang, 'OFF', 'TẮT')}
                 </span>
               </button>
 
               <button
                 onClick={onToggleHaptics}
-                className="game-tile-btn flex h-[52px] w-full items-center justify-between rounded-2xl px-4 py-2.5"
+                className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
-                  <GearSettingsIcon className="h-7 w-7" />
-                  <span className="text-sm font-black text-[#4A2812]">Rung phản hồi</span>
+                  <GearSettingsIcon className="h-6 w-6" />
+                  <span className="text-sm font-black text-[#4A2812]">
+                    {tr(lang, 'Haptics', 'Rung phản hồi')}
+                  </span>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-black text-white ${
                     meta.hapticsEnabled ? 'bg-[#2EC466]' : 'bg-[#A68B73]'
                   }`}
                 >
-                  {meta.hapticsEnabled ? 'BẬT' : 'TẮT'}
+                  {meta.hapticsEnabled ? tr(lang, 'ON', 'BẬT') : tr(lang, 'OFF', 'TẮT')}
                 </span>
               </button>
 
               <button
                 onClick={onToggleGraphics}
-                className="game-tile-btn flex h-[52px] w-full items-center justify-between rounded-2xl px-4 py-2.5"
+                className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
                   <GoldStarIcon filled className="h-6 w-6" />
-                  <span className="text-sm font-black text-[#4A2812]">Đồ họa</span>
+                  <span className="text-sm font-black text-[#4A2812]">
+                    {tr(lang, 'Graphics', 'Đồ họa')}
+                  </span>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-black text-white ${
                     graphicsQuality === 'high' ? 'bg-[#FF8BA7]' : 'bg-[#4AAEE8]'
                   }`}
                 >
-                  {graphicsQuality === 'high' ? 'ĐẸP NHẤT' : 'SIÊU MƯỢT'}
+                  {graphicsQuality === 'high'
+                    ? tr(lang, 'HIGH', 'ĐẸP NHẤT')
+                    : tr(lang, 'SMOOTH', 'SIÊU MƯỢT')}
                 </span>
               </button>
 
               <button
                 onClick={onToggleHighContrast}
-                className="game-tile-btn flex h-[52px] w-full items-center justify-between rounded-2xl px-4 py-2.5"
+                className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
                   <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" aria-hidden="true">
                     <circle cx="12" cy="12" r="9.5" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.2" />
                     <path d="M12 2.5A9.5 9.5 0 0 1 12 21.5Z" fill="#5C3B28" />
                   </svg>
-                  <span className="text-sm font-black text-[#4A2812]">Tương phản cao</span>
+                  <span className="text-sm font-black text-[#4A2812]">
+                    {tr(lang, 'Focus Mode', 'Tương phản cao')}
+                  </span>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-black text-white ${
                     highContrastMode ? 'bg-[#2B2B2B]' : 'bg-[#A68B73]'
                   }`}
                 >
-                  {highContrastMode ? 'BẬT' : 'TẮT'}
+                  {highContrastMode ? tr(lang, 'ON', 'BẬT') : tr(lang, 'OFF', 'TẮT')}
                 </span>
               </button>
 
               <button
                 onClick={onToggleFpsHud}
-                className="game-tile-btn flex h-[52px] w-full items-center justify-between rounded-2xl px-4 py-2.5"
+                className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
                   <StreakBadgeIcon crowned={false} className="h-6 w-6" />
-                  <span className="text-sm font-black text-[#4A2812]">Hiện FPS thực</span>
+                  <span className="text-sm font-black text-[#4A2812]">
+                    {tr(lang, 'Show FPS', 'Hiện FPS thực')}
+                  </span>
                 </div>
                 <span
                   className={`rounded-full px-3 py-1 text-xs font-black text-white ${
                     showFpsHud ? 'bg-[#2EC466]' : 'bg-[#A68B73]'
                   }`}
                 >
-                  {showFpsHud ? 'BẬT' : 'TẮT'}
+                  {showFpsHud ? tr(lang, 'ON', 'BẬT') : tr(lang, 'OFF', 'TẮT')}
                 </span>
               </button>
+
+              {showPrivacyOptionsBtn && (
+                <button
+                  onClick={onOpenPrivacyOptions}
+                  className="game-tile-btn flex h-[44px] w-full items-center justify-center rounded-2xl !bg-[#EEF8FF] px-4 text-xs font-black text-[#266999]"
+                >
+                  {tr(lang, 'Privacy & Ad Preferences', 'Tùy chọn Quyền riêng tư & Quảng cáo')}
+                </button>
+              )}
+
+              <div className="flex items-center justify-center gap-4 pt-1 text-[11px] font-extrabold text-[#8A6953]">
+                <button
+                  type="button"
+                  onClick={() => openExternalUrl(PRIVACY_POLICY_URL)}
+                  className="underline hover:text-[#4A2812]"
+                >
+                  {tr(lang, 'Privacy Policy', 'Chính sách bảo mật')}
+                </button>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={() => openExternalUrl(SUPPORT_URL)}
+                  className="underline hover:text-[#4A2812]"
+                >
+                  {tr(lang, 'Support', 'Hỗ trợ')}
+                </button>
+              </div>
             </div>
 
             <button
               onClick={() => setSettingsOpen(false)}
-              className="game-cta-green mt-5 flex h-12 w-full items-center justify-center text-base font-black"
+              className="game-cta-green mt-4 flex h-12 w-full items-center justify-center text-base font-black"
             >
-              Xong
+              {tr(lang, 'Done', 'Xong')}
             </button>
           </div>
         </div>

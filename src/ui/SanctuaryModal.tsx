@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { BoosterKind, BunnyColor, PlayerMetaProgress } from '../core/types';
+import { AppLanguage, tr } from '../i18n/locale';
 import { Turntable3DPreview } from './Turntable3DPreview';
 
 interface SanctuaryZoneDef {
   id: string;
-  title: string;
-  desc: string;
+  titleVi: string;
+  titleEn: string;
+  descVi: string;
+  descEn: string;
   mascotColor: BunnyColor;
   baseCost: number;
   bonusCoinsOnUpgrade: number;
@@ -15,48 +18,60 @@ interface SanctuaryZoneDef {
 const SANCTUARY_ZONES: SanctuaryZoneDef[] = [
   {
     id: 'berry_patch',
-    title: '1. Vườn Dâu Tây Đỏ',
-    desc: 'Luống dâu ngọt thơm cho đàn Thỏ Tai Cụp nghỉ ngơi',
+    titleVi: '1. Vườn Dâu Tây Đỏ',
+    titleEn: '1. Strawberry Patch',
+    descVi: 'Luống dâu ngọt thơm cho đàn Thỏ Tai Cụp nghỉ ngơi',
+    descEn: 'Sweet strawberry beds where Holland Lop bunnies unwind',
     mascotColor: 'red',
     baseCost: 70,
     bonusCoinsOnUpgrade: 25
   },
   {
     id: 'dutch_pond',
-    title: '2. Hồ Nước Trong Xanh',
-    desc: 'Cầu gỗ nhỏ & ghế hóng gió cho Thỏ Dutch Khăn Cổ',
+    titleVi: '2. Hồ Nước Trong Xanh',
+    titleEn: '2. Bluebell Pond',
+    descVi: 'Cầu gỗ nhỏ & ghế hóng gió cho Thỏ Dutch Khăn Cổ',
+    descEn: 'Wooden footbridge & breezy benches for Dutch bunnies',
     mascotColor: 'blue',
     baseCost: 90,
     bonusCoinsOnUpgrade: 30
   },
   {
     id: 'daisy_hill',
-    title: '3. Đồi Hoa Cúc Nắng Ấm',
-    desc: 'Thảm hoa cúc trắng rực rỡ của Thỏ Bờm Sư Tử',
+    titleVi: '3. Đồi Hoa Cúc Nắng Ấm',
+    titleEn: '3. Sunny Daisy Hill',
+    descVi: 'Thảm hoa cúc trắng rực rỡ của Thỏ Bờm Sư Tử',
+    descEn: 'Bright white daisy meadow loved by Lionhead bunnies',
     mascotColor: 'yellow',
     baseCost: 110,
     bonusCoinsOnUpgrade: 35
   },
   {
     id: 'clover_tea',
-    title: '4. Hiên Trà Mầm Non',
-    desc: 'Quán trà lá xanh mát lành của Thỏ Mầm Lá',
+    titleVi: '4. Hiên Trà Mầm Non',
+    titleEn: '4. Clover Tea Porch',
+    descVi: 'Quán trà lá xanh mát lành của Thỏ Mầm Lá',
+    descEn: 'Fresh herbal tea porch tended by Sprout bunnies',
     mascotColor: 'green',
     baseCost: 130,
     bonusCoinsOnUpgrade: 40
   },
   {
     id: 'angora_bakery',
-    title: '5. Tiệm Bánh Bông Tím',
-    desc: 'Lò nướng bánh kem ấm áp của Thỏ Bông Angora',
+    titleVi: '5. Tiệm Bánh Bông Tím',
+    titleEn: '5. Lavender Bakery',
+    descVi: 'Lò nướng bánh kem ấm áp của Thỏ Bông Angora',
+    descEn: 'Warm pastry oven run by fluffy Angora bunnies',
     mascotColor: 'purple',
     baseCost: 150,
     bonusCoinsOnUpgrade: 45
   },
   {
     id: 'harvest_barn',
-    title: '6. Kho Lúa & Đèn Lồng',
-    desc: 'Trạm bảo dưỡng xe kéo mùa vụ của Thỏ Nón Rơm',
+    titleVi: '6. Kho Lúa & Đèn Lồng',
+    titleEn: '6. Harvest Lantern Barn',
+    descVi: 'Trạm bảo dưỡng xe kéo mùa vụ của Thỏ Nón Rơm',
+    descEn: 'Cozy seasonal car depot for Harvest bunnies',
     mascotColor: 'orange',
     baseCost: 170,
     bonusCoinsOnUpgrade: 55
@@ -65,54 +80,65 @@ const SANCTUARY_ZONES: SanctuaryZoneDef[] = [
 
 interface QuestDef {
   id: string;
-  title: string;
+  titleVi: string;
+  titleEn: string;
   target: number;
   getCurrent: (m: PlayerMetaProgress) => number;
   rewardCoins: number;
   rewardBooster?: BoosterKind;
-  rewardLabel: string;
+  rewardLabelVi: string;
+  rewardLabelEn: string;
 }
 
 const QUEST_LIST: QuestDef[] = [
   {
     id: 'q_bunnies_30',
-    title: 'Đón đủ 30 bạn thỏ lên xe',
+    titleVi: 'Đón đủ 30 bạn thỏ lên xe',
+    titleEn: 'Board 30 bunnies onto cars',
     target: 30,
     getCurrent: m => m.totalBunniesRescued,
     rewardCoins: 80,
     rewardBooster: 'arrange',
-    rewardLabel: '+80 xu và 1 còi xếp hàng'
+    rewardLabelVi: '+80 xu và 1 còi xếp hàng',
+    rewardLabelEn: '+80 coins & 1 Queue Sort'
   },
   {
     id: 'q_bunnies_120',
-    title: 'Đưa 120 bạn thỏ về tới bến',
+    titleVi: 'Đưa 120 bạn thỏ về tới bến',
+    titleEn: 'Rescue 120 bunnies safely',
     target: 120,
     getCurrent: m => m.totalBunniesRescued,
     rewardCoins: 150,
     rewardBooster: 'vip',
-    rewardLabel: '+150 xu và 1 bóng VIP'
+    rewardLabelVi: '+150 xu và 1 bóng VIP',
+    rewardLabelEn: '+150 coins & 1 VIP Balloon'
   },
   {
     id: 'q_level_5',
-    title: 'Chơi tới Màn 5',
+    titleVi: 'Chơi tới Màn 5',
+    titleEn: 'Reach Level 5',
     target: 5,
     getCurrent: m => m.highestLevel,
     rewardCoins: 100,
     rewardBooster: 'jumble',
-    rewardLabel: '+100 xu và 1 lần tráo màu'
+    rewardLabelVi: '+100 xu và 1 lần tráo màu',
+    rewardLabelEn: '+100 coins & 1 Color Shuffle'
   },
   {
     id: 'q_streak_3',
-    title: 'Giữ chuỗi thắng 3 màn liền',
+    titleVi: 'Giữ chuỗi thắng 3 màn liền',
+    titleEn: 'Reach a 3-Level Win Streak',
     target: 3,
     getCurrent: m => m.winStreak,
     rewardCoins: 120,
     rewardBooster: 'magnet',
-    rewardLabel: '+120 xu và 1 nam châm'
+    rewardLabelVi: '+120 xu và 1 nam châm',
+    rewardLabelEn: '+120 coins & 1 Magnet'
   }
 ];
 
 interface SanctuaryModalProps {
+  lang: AppLanguage;
   meta: PlayerMetaProgress;
   onClose: () => void;
   onUpgradeZone: (zoneId: string, cost: number) => void;
@@ -120,6 +146,7 @@ interface SanctuaryModalProps {
 }
 
 export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
+  lang,
   meta,
   onClose,
   onUpgradeZone,
@@ -139,19 +166,22 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
         className="game-parchment-panel animate-sheet-up flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-[28px] overflow-hidden text-[#5C3B28] sm:rounded-[28px]"
         onClick={e => e.stopPropagation()}
       >
-        {/* Cat Snack Bar Mint-Garden Pastel Header */}
         <div className="flex items-center justify-between border-b-[3px] border-[#5C3B28] bg-[#64D98B] px-4 py-3 text-white">
           <div>
             <h2 className="text-lg font-black leading-tight game-text-outline">
-              Sân vườn Bến Thỏ
+              {tr(lang, 'Bunny Sanctuary', 'Sân vườn Bến Thỏ')}
             </h2>
             <p className="text-[11px] font-extrabold text-[#F2FFF6]">
-              Xu: {meta.coins} • Đã đón: {meta.totalBunniesRescued ?? 0} thỏ • Cấp vườn: ★{totalZoneStars}/18
+              {tr(
+                lang,
+                `Coins: ${meta.coins} • Rescued: ${meta.totalBunniesRescued ?? 0} • Garden: ★${totalZoneStars}/18`,
+                `Xu: ${meta.coins} • Đã đón: ${meta.totalBunniesRescued ?? 0} thỏ • Cấp vườn: ★${totalZoneStars}/18`
+              )}
             </p>
           </div>
           <button
             onClick={onClose}
-            aria-label="Đóng khu vườn"
+            aria-label={tr(lang, 'Close Garden', 'Đóng khu vườn')}
             className="game-medallion flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFDF8] text-[#5C3B28]"
           >
             <X className="h-5 w-5" strokeWidth={3} />
@@ -159,129 +189,138 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
         </div>
 
         <div className="flex flex-1 flex-col overflow-hidden p-4 pb-5 safe-bottom">
-        {/* Segmented Control */}
-        <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-[#D4B48C] bg-[#EFE0C6] p-1 text-xs font-black">
-          <button
-            onClick={() => setTab('sanctuary')}
-            className={`min-h-[40px] rounded-xl py-2 transition ${
-              tab === 'sanctuary'
-                ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
-                : 'text-[#6E462A]'
-            }`}
-          >
-            Khu Vườn (6 Khu)
-          </button>
-          <button
-            onClick={() => setTab('quests')}
-            className={`min-h-[40px] rounded-xl py-2 transition ${
-              tab === 'quests'
-                ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
-                : 'text-[#6E462A]'
-            }`}
-          >
-            Nhiệm Vụ Thưởng
-          </button>
-        </div>
+          <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-[#D4B48C] bg-[#EFE0C6] p-1 text-xs font-black">
+            <button
+              onClick={() => setTab('sanctuary')}
+              className={`min-h-[40px] rounded-xl py-2 transition ${
+                tab === 'sanctuary'
+                  ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
+                  : 'text-[#6E462A]'
+              }`}
+            >
+              {tr(lang, 'Garden (6 Zones)', 'Khu Vườn (6 Khu)')}
+            </button>
+            <button
+              onClick={() => setTab('quests')}
+              className={`min-h-[40px] rounded-xl py-2 transition ${
+                tab === 'quests'
+                  ? 'bg-gradient-to-b from-[#FFE680] to-[#F5B025] text-[#4A2812] shadow-sm border border-[#8A4D06]'
+                  : 'text-[#6E462A]'
+              }`}
+            >
+              {tr(lang, 'Reward Quests', 'Nhiệm Vụ Thưởng')}
+            </button>
+          </div>
 
-        <div className="flex-1 overflow-y-auto pr-1 space-y-2.5">
-          {tab === 'sanctuary' ? (
-            <>
-              <Turntable3DPreview mode="bunny" bunnyColor={selectedMascot} />
-              {SANCTUARY_ZONES.map(z => {
-                const lv = meta.sanctuaryZones?.[z.id] ?? 0;
-                const cost = z.baseCost + lv * 50;
-                const canAfford = meta.coins >= cost && lv < 3;
-                return (
-                  <div
-                    key={z.id}
-                    onClick={() => setSelectedMascot(z.mascotColor)}
-                    className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border-2 p-3 transition ${
-                      selectedMascot === z.mascotColor
-                        ? 'border-[#4A3525] bg-[#FFF8E8]'
-                        : 'border-[#EADBC8] bg-white'
-                    }`}
-                  >
-                    <img
-                      src={`/assets/sprites/bunny_${z.mascotColor}.png`}
-                      alt={z.title}
-                      className="h-14 w-12 shrink-0 object-contain"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-black">{z.title}</div>
-                      <p className="text-xs text-[#7D5E46]">{z.desc}</p>
-                      <div className="mt-1 text-xs font-black text-[#F59E0B]">
-                        {'★'.repeat(lv)}
-                        <span className="text-[#D6C7B6]">{'★'.repeat(3 - lv)}</span>
-                        <span className="ml-1.5 text-[#8C6D53]">
-                          {lv === 0 ? 'Chưa mở khóa' : `Cấp ${lv}/3`}
-                        </span>
+          <div className="flex-1 overflow-y-auto pr-1 space-y-2.5">
+            {tab === 'sanctuary' ? (
+              <>
+                <Turntable3DPreview lang={lang} mode="bunny" bunnyColor={selectedMascot} />
+                {SANCTUARY_ZONES.map(z => {
+                  const lv = meta.sanctuaryZones?.[z.id] ?? 0;
+                  const cost = z.baseCost + lv * 50;
+                  const canAfford = meta.coins >= cost && lv < 3;
+                  const zTitle = lang === 'vi' ? z.titleVi : z.titleEn;
+                  const zDesc = lang === 'vi' ? z.descVi : z.descEn;
+                  return (
+                    <div
+                      key={z.id}
+                      onClick={() => setSelectedMascot(z.mascotColor)}
+                      className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border-2 p-3 transition ${
+                        selectedMascot === z.mascotColor
+                          ? 'border-[#4A3525] bg-[#FFF8E8]'
+                          : 'border-[#EADBC8] bg-white'
+                      }`}
+                    >
+                      <img
+                        src={`/assets/sprites/bunny_${z.mascotColor}.png`}
+                        alt={zTitle}
+                        className="h-14 w-12 shrink-0 object-contain"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-black">{zTitle}</div>
+                        <p className="text-xs text-[#7D5E46]">{zDesc}</p>
+                        <div className="mt-1 text-xs font-black text-[#F59E0B]">
+                          {'★'.repeat(lv)}
+                          <span className="text-[#D6C7B6]">{'★'.repeat(3 - lv)}</span>
+                          <span className="ml-1.5 text-[#8C6D53]">
+                            {lv === 0
+                              ? tr(lang, 'Locked', 'Chưa mở khóa')
+                              : tr(lang, `Level ${lv}/3`, `Cấp ${lv}/3`)}
+                          </span>
+                        </div>
                       </div>
-                    </div>
 
-                    {lv < 3 ? (
-                      <button
-                        disabled={!canAfford}
-                        onClick={e => {
-                          e.stopPropagation();
-                          onUpgradeZone(z.id, cost);
-                        }}
-                        className="cozy-btn shrink-0 rounded-xl bg-[#FFD166] px-3 py-2 text-xs font-black text-[#4A3525]"
-                      >
-                        {lv === 0 ? 'Xây Ngay' : `Nâng ★${lv + 1}`}
-                        <div className="text-[11px]">🥕 {cost}</div>
-                      </button>
-                    ) : (
-                      <span className="shrink-0 rounded-xl bg-[#D8F3DC] px-2.5 py-1.5 text-xs font-black text-[#2D6A4F]">
-                        Hoàn Mỹ ★3
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          ) : (
-            <>
-              {QUEST_LIST.map(q => {
-                const cur = Math.min(q.target, q.getCurrent(meta));
-                const done = cur >= q.target;
-                const claimed = (meta.claimedQuestIds ?? []).includes(q.id);
-                const pct = Math.round((cur / q.target) * 100);
-                return (
-                  <div
-                    key={q.id}
-                    className="rounded-2xl border-2 border-[#EADBC8] bg-white p-3.5 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-sm font-black">{q.title}</div>
-                        <div className="text-xs font-bold text-[#D97706]">{q.rewardLabel}</div>
-                      </div>
-                      {claimed ? (
-                        <span className="rounded-xl bg-[#E2ECE9] px-3 py-1.5 text-xs font-black text-[#52796F]">
-                          Đã Nhận ✓
-                        </span>
-                      ) : (
+                      {lv < 3 ? (
                         <button
-                          disabled={!done}
-                          onClick={() => onClaimQuest(q.id, q.rewardCoins, q.rewardBooster)}
-                          className="cozy-btn rounded-xl bg-[#7AE582] px-3 py-2 text-xs font-black text-[#1E4620]"
+                          disabled={!canAfford}
+                          onClick={e => {
+                            e.stopPropagation();
+                            onUpgradeZone(z.id, cost);
+                          }}
+                          className="cozy-btn shrink-0 rounded-xl bg-[#FFD166] px-3 py-2 text-xs font-black text-[#4A3525]"
                         >
-                          {done ? 'Nhận Thưởng!' : `${cur}/${q.target}`}
+                          {lv === 0
+                            ? tr(lang, 'Build', 'Xây Ngay')
+                            : tr(lang, `Upgrade ★${lv + 1}`, `Nâng ★${lv + 1}`)}
+                          <div className="text-[11px]">🥕 {cost}</div>
                         </button>
+                      ) : (
+                        <span className="shrink-0 rounded-xl bg-[#D8F3DC] px-2.5 py-1.5 text-xs font-black text-[#2D6A4F]">
+                          {tr(lang, 'MAX ★3', 'Hoàn Mỹ ★3')}
+                        </span>
                       )}
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F2E6D6]">
-                      <div
-                        className="h-full rounded-full bg-[#43B581] transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                {QUEST_LIST.map(q => {
+                  const cur = Math.min(q.target, q.getCurrent(meta));
+                  const done = cur >= q.target;
+                  const claimed = (meta.claimedQuestIds ?? []).includes(q.id);
+                  const pct = Math.round((cur / q.target) * 100);
+                  return (
+                    <div
+                      key={q.id}
+                      className="rounded-2xl border-2 border-[#EADBC8] bg-white p-3.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-sm font-black">
+                            {lang === 'vi' ? q.titleVi : q.titleEn}
+                          </div>
+                          <div className="text-xs font-bold text-[#D97706]">
+                            {lang === 'vi' ? q.rewardLabelVi : q.rewardLabelEn}
+                          </div>
+                        </div>
+                        {claimed ? (
+                          <span className="rounded-xl bg-[#E2ECE9] px-3 py-1.5 text-xs font-black text-[#52796F]">
+                            {tr(lang, 'Claimed ✓', 'Đã Nhận ✓')}
+                          </span>
+                        ) : (
+                          <button
+                            disabled={!done}
+                            onClick={() => onClaimQuest(q.id, q.rewardCoins, q.rewardBooster)}
+                            className="cozy-btn rounded-xl bg-[#7AE582] px-3 py-2 text-xs font-black text-[#1E4620]"
+                          >
+                            {done ? tr(lang, 'Claim!', 'Nhận Thưởng!') : `${cur}/${q.target}`}
+                          </button>
+                        )}
+                      </div>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#F2E6D6]">
+                        <div
+                          className="h-full rounded-full bg-[#43B581] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </>
-          )}
-        </div>
+                  );
+                })}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

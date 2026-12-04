@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Hopstop: Bunny Jam</string>
+    <string name="title_activity_main">Hopstop: Bunny Jam</string>
+    <string name="package_name">com.hopstop.bunnyjam</string>
+    <string name="custom_url_scheme">com.hopstop.bunnyjam</string>
+</resources>
