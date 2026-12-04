@@ -256,14 +256,14 @@ function applyRabbitCoatTintShaderPatch(
              #if defined( USE_INSTANCING_COLOR ) || defined( USE_COLOR )
                targetCoat *= vColor;
              #endif
-             // Calibrate fur micro-shading against the crisp bright 1024x1024 atlas so bunny coats match car pastel hues 1-to-1!
+             // Sunlit, high-contrast saturated plush fur shading (bright & punchy, zero chalky bleach!)
              float furLuma = clamp( dot( sampledDiffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.0, 1.0 );
-             float furMicroShade = mix( 0.84, 1.07, smoothstep( 0.36, 0.96, furLuma ) );
-             // Gentle top-to-bottom sunlit pastel gradient matching CartEvolutionFactory's lightHex -> hex enamel!
-             float heightBright = smoothstep( 0.06, 0.62, vBunnyLocalPos.y );
-             vec3 sunlitCoat = mix( targetCoat * 0.94, mix( targetCoat, vec3( 1.0 ), 0.16 ), heightBright );
+             float furMicroShade = mix( 0.84, 1.10, smoothstep( 0.30, 0.96, furLuma ) );
+             // Pure chromatic top-to-bottom sunlit depth (matching vivid cars 1-to-1!)
+             float heightBright = smoothstep( 0.05, 0.64, vBunnyLocalPos.y );
+             vec3 sunlitCoat = mix( targetCoat * 0.92, targetCoat * 1.14, heightBright );
              vec3 richCoat = sunlitCoat * furMicroShade;
-             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.04, richCoat, coatMask );
+             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.05, richCoat, coatMask );
 
              // Natural staggered ~3.6s eyelid blink across front eye sockets!
              float blinkCycle = fract( uTime * 0.27 + vBlinkSeed );
@@ -287,10 +287,10 @@ function applyRabbitCoatTintShaderPatch(
            vec3 nView = normalize(vNormal + vec3(1e-5));
            vec3 vDir = normalize(vViewPosition + vec3(1e-5));
            float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
-           // Crisp Warm Cocoa #5C3B28 Fresnel silhouette rim (tight edge so interior fur stays bright & luminous!)
-           float inkEdge = 1.0 - smoothstep(0.11, 0.22, ndotv);
-           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.082, 0.044), inkEdge * 0.66);
-           totalEmissiveRadiance += diffuseColor.rgb * (0.20 * (1.0 - inkEdge));`
+           // Crisp Warm Cocoa #4A2812 Fresnel silhouette ink rim + cheerful sunlit bounce!
+           float inkEdge = 1.0 - smoothstep(0.13, 0.25, ndotv);
+           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.060, 0.030), inkEdge * 0.74);
+           totalEmissiveRadiance += diffuseColor.rgb * (0.15 * (1.0 - inkEdge));`
         );
   };
   mat.customProgramCacheKey = () => cacheTag;
@@ -389,7 +389,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       applyRabbitCoatTintShaderPatch(
         instMat,
         new THREE.Color(0xffffff),
-        'catsnack-rabbit-inst-toon-v5-rigged',
+        'catsnack-rabbit-inst-toon-v6-vivid',
         0.12
       );
       sharedInstancedCoatMat = instMat;
@@ -403,7 +403,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
         applyRabbitCoatTintShaderPatch(
           cMat,
           linearCoatColors[col],
-          'catsnack-rabbit-single-toon-v5-rigged',
+          'catsnack-rabbit-single-toon-v6-vivid',
           0.12
         );
         singleCoatMatByColor.set(col, cMat);
