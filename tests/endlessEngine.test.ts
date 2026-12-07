@@ -29,7 +29,7 @@ import {
   stepSimulation
 } from '../src/core/simulation';
 import { BunnyColor, CartEntity, PlayerMetaProgress } from '../src/core/types';
-import { buildLiving25DDiorama } from '../src/render/DioramaWorldBuilder';
+import { buildLiving25DDiorama, disposeDioramaGroup } from '../src/render/DioramaWorldBuilder';
 import { CartInstancedBatcher } from '../src/render/models/CartEvolutionFactory';
 import { pickRabbitSpecies } from '../src/render/models/RabbitFactory';
 import {
@@ -638,7 +638,7 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
     expect(failSim.phase).toBe('playing');
     expect(cUrgent.emergencyMovesLeft).toBeGreaterThanOrEqual(8);
 
-    // 4. Verify High-Contrast Focus Mode diorama builds cleanly across seasons with zero errors!
+    // 4. Verify High-Contrast Focus Mode diorama builds & disposes cleanly with zero errors!
     const hcGroup = new THREE.Group();
     const hcHandles = buildLiving25DDiorama(
       hcGroup,
@@ -650,5 +650,42 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
     expect(hcHandles.spotPadRings.length).toBe(1);
     expect(hcHandles.hotAirBalloons.length).toBe(0);
     expect(hcGroup.children.length).toBeGreaterThanOrEqual(8);
+    disposeDioramaGroup(hcGroup);
+    expect(hcGroup.children.length).toBe(0);
+  });
+
+  it('handles rapid consecutive multi-car dispatches & simultaneous boarding with zero lag or state drift', () => {
+    const state = generateEndlessLevelState(10, 0, 0);
+    const t0 = performance.now();
+
+    let dispatchedCount = 0;
+    for (let attempt = 0; attempt < state.carts.length && dispatchedCount < 4; attempt++) {
+      const c = state.carts[attempt];
+      if (c.state !== 'lot') continue;
+      if (!checkCartExitSweep(c, state.carts, state.moveCount).blocked) {
+        const res = handleTapCart(state, c.id);
+        if (res.accepted) {
+          dispatchedCount++;
+          // Simulate tiny 3-frame gap between rapid consecutive taps (~50ms apart)
+          stepSimulation(state, 0.016);
+          stepSimulation(state, 0.016);
+          stepSimulation(state, 0.016);
+        }
+      }
+    }
+    expect(dispatchedCount).toBeGreaterThanOrEqual(3);
+
+    // Step 240 frames of simultaneous multi-car driving + docking + multi-gate boarding
+    for (let f = 0; f < 240; f++) {
+      stepSimulation(state, 0.016);
+    }
+    const elapsedMs = performance.now() - t0;
+
+    // 4 rapid dispatches + 240 full simulation frames on 60+ car Boss level must stay well under 40ms CPU total!
+    expect(elapsedMs).toBeLessThan(40);
+    // Queue + corral + flying + boarded conservation holds 100%!
+    expect(state.boardedBunniesCount + state.flyingBunnies.length + state.queue.length).toBe(
+      state.totalBunniesInitial
+    );
   });
 });

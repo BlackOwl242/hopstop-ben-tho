@@ -80,6 +80,10 @@ import {
   CloudTransitionOverlay,
   CloudTransitionState
 } from './ui/CloudTransitionOverlay';
+import {
+  FocusModeTransitionOverlay,
+  FocusModeTransitionState
+} from './ui/FocusModeTransitionOverlay';
 import { DailyRewardModal } from './ui/DailyRewardModal';
 import {
   BalloonVipIcon,
@@ -211,6 +215,12 @@ export const App: React.FC = () => {
   );
   const [showFpsHud, setShowFpsHud] = useState(false);
   const [highContrastMode, setHighContrastMode] = useState(false);
+  const highContrastModeRef = useRef(false);
+  highContrastModeRef.current = highContrastMode;
+  const [focusTransition, setFocusTransition] = useState<FocusModeTransitionState | null>(null);
+  const focusTransitionBusyRef = useRef(false);
+  const focusTimersRef = useRef<number[]>([]);
+  const focusRafsRef = useRef<number[]>([]);
   const [nextHeartInSec, setNextHeartInSec] = useState(0);
   const [departingEast, setDepartingEast] = useState(false);
   const [cloudTransition, setCloudTransition] = useState<CloudTransitionState | null>(null);
@@ -221,9 +231,35 @@ export const App: React.FC = () => {
 
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   const sceneControllerRef = useRef<ThreeGameScene | null>(null);
+  const progressBarFillRef = useRef<HTMLDivElement | null>(null);
+  const queueCountSpanRef = useRef<HTMLSpanElement | null>(null);
 
   const forceHudSync = useCallback(() => {
     setHudTick(v => (v + 1) % 100000);
+  }, []);
+
+  /**
+   * Zero-React-re-render HUD sync for high-frequency gameplay counters (progress bar + remaining bunnies).
+   * Eliminates full-App React reconciliations during rapid consecutive car dispatches & boarding chains!
+   */
+  const syncLightweightGameplayHud = useCallback(() => {
+    const s = simRef.current;
+    const pct =
+      s.totalBunniesInitial > 0
+        ? Math.round((s.boardedBunniesCount / s.totalBunniesInitial) * 100)
+        : 100;
+    if (progressBarFillRef.current) {
+      const nextW = `${Math.max(8, pct)}%`;
+      if (progressBarFillRef.current.style.width !== nextW) {
+        progressBarFillRef.current.style.width = nextW;
+      }
+    }
+    if (queueCountSpanRef.current) {
+      const nextText = String(s.queue.length);
+      if (queueCountSpanRef.current.textContent !== nextText) {
+        queueCountSpanRef.current.textContent = nextText;
+      }
+    }
   }, []);
 
   const showToast = useCallback((msg: string, durationMs = 2800) => {
@@ -242,6 +278,10 @@ export const App: React.FC = () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       transitionTimersRef.current.forEach(id => window.clearTimeout(id));
       transitionTimersRef.current = [];
+      focusTimersRef.current.forEach(id => window.clearTimeout(id));
+      focusTimersRef.current = [];
+      focusRafsRef.current.forEach(id => cancelAnimationFrame(id));
+      focusRafsRef.current = [];
     };
   }, []);
 
@@ -405,23 +445,67 @@ export const App: React.FC = () => {
     sceneControllerRef.current?.setShowFpsHud(showFpsHud);
   }, [showFpsHud]);
 
-  useEffect(() => {
-    sceneControllerRef.current?.setHighContrastMode(highContrastMode);
-  }, [highContrastMode]);
-
   const onToggleHighContrast = useCallback(() => {
-    setHighContrastMode(prev => {
-      const next = !prev;
-      const curLang = langRef.current;
-      showToast(
-        next
-          ? tr(curLang, 'Focus Mode: ON (highlight cars & bunnies)', 'Tương phản cao: BẬT (tập trung xe & thỏ)')
-          : tr(curLang, 'Focus Mode: OFF (full village scenery)', 'Tương phản cao: TẮT (hiện lại cảnh vật)'),
-        2400
-      );
-      return next;
+    if (focusTransitionBusyRef.current) return;
+    focusTransitionBusyRef.current = true;
+
+    focusTimersRef.current.forEach(id => window.clearTimeout(id));
+    focusTimersRef.current = [];
+    focusRafsRef.current.forEach(id => cancelAnimationFrame(id));
+    focusRafsRef.current = [];
+
+    const next = !highContrastModeRef.current;
+    soundJuice.playDispatchCart();
+
+    // Phase 1: Pure GPU-composited curtain fades in smoothly (0 main-thread WebGL work!)
+    setFocusTransition({
+      phase: 'entering',
+      targetHighContrast: next,
+      progressPct: 24
     });
-  }, [showToast]);
+
+    const tCover = window.setTimeout(() => {
+      setFocusTransition({
+        phase: 'loading',
+        targetHighContrast: next,
+        progressPct: 68
+      });
+
+      // Wait 2 painted frames so the loading curtain is 100% visible on screen before touching WebGL!
+      const raf1 = requestAnimationFrame(() => {
+        const raf2 = requestAnimationFrame(() => {
+          setHighContrastMode(next);
+          sceneControllerRef.current?.setHighContrastMode(next);
+
+          setFocusTransition({
+            phase: 'loading',
+            targetHighContrast: next,
+            progressPct: 100
+          });
+
+          const tExit = window.setTimeout(() => {
+            setFocusTransition({
+              phase: 'exiting',
+              targetHighContrast: next,
+              progressPct: 100
+            });
+            const tDone = window.setTimeout(() => {
+              setFocusTransition(null);
+              focusTransitionBusyRef.current = false;
+              focusTimersRef.current = [];
+              focusRafsRef.current = [];
+            }, 230);
+            focusTimersRef.current.push(tDone);
+          }, 150);
+          focusTimersRef.current.push(tExit);
+        });
+        focusRafsRef.current.push(raf2);
+      });
+      focusRafsRef.current.push(raf1);
+    }, 220);
+
+    focusTimersRef.current.push(tCover);
+  }, []);
 
   useEffect(() => {
     const container = canvasContainerRef.current;
@@ -435,6 +519,7 @@ export const App: React.FC = () => {
         const wasTargeting = sim.targetingBooster;
         const res = handleTapCart(sim, cartId);
 
+        let needsReactHudSync = wasTargeting !== null || sim.phase !== 'playing';
         if (res.accepted) {
           if (wasTargeting === 'vip') {
             soundJuice.playBoosterActivate();
@@ -457,21 +542,24 @@ export const App: React.FC = () => {
           } else if (res.soundEvent === 'emergency_dispatch') {
             soundJuice.playEmergencySiren();
             showToast(sim.statusMessage, 3000);
-            if (metaRef.current.hapticsEnabled) sceneCtrl.addCameraTrauma(0.12);
+            if (metaRef.current.hapticsEnabled) sceneCtrl.addCameraTrauma(0.10);
           } else if (res.soundEvent === 'blocked_cart') {
             soundJuice.playBlockedBump();
             showToast(sim.statusMessage, 3200);
-            if (metaRef.current.hapticsEnabled) sceneCtrl.addCameraTrauma(0.26);
+            if (metaRef.current.hapticsEnabled) sceneCtrl.addCameraTrauma(0.24);
           } else {
+            // Normal car dispatch: zero camera-trauma badge thrash & ZERO full-App React re-render!
             soundJuice.playDispatchCart();
-            if (metaRef.current.hapticsEnabled) sceneCtrl.addCameraTrauma(0.08);
           }
         } else if (res.soundEvent !== 'none') {
           soundJuice.playBlockedBump();
           showToast(sim.statusMessage, 2400);
-          if (metaRef.current.hapticsEnabled) sceneCtrl.addCameraTrauma(0.2);
+          if (metaRef.current.hapticsEnabled) sceneCtrl.addCameraTrauma(0.18);
         }
-        forceHudSync();
+        syncLightweightGameplayHud();
+        if (needsReactHudSync) {
+          forceHudSync();
+        }
       },
       () => {
         if (viewModeRef.current !== 'playing') return;
@@ -533,7 +621,7 @@ export const App: React.FC = () => {
       }
       if (stepEv.cartDeparted) {
         soundJuice.playCartDeparted();
-        hudUrgent = true;
+        pendingHudDirty = true;
       }
       if (stepEv.levelWon) {
         soundJuice.playLevelVictory();
@@ -578,11 +666,17 @@ export const App: React.FC = () => {
       sceneCtrl.renderFrame(sim, metaRef.current.cartStars, dt);
 
       uiAccum += dt;
-      // ZERO idle React re-renders! Sync React HUD strictly when gameplay state actually changes (max 4 Hz for boarding chains).
-      if (hudUrgent || (pendingHudDirty && uiAccum >= 0.25)) {
+      // ZERO idle or boarding React re-renders! Update progress bar & queue count directly via DOM refs;
+      // only trigger React reconciliation on actual phase transitions (won / overflow_failed)!
+      if (hudUrgent) {
         uiAccum = 0;
         pendingHudDirty = false;
+        syncLightweightGameplayHud();
         forceHudSync();
+      } else if (pendingHudDirty && uiAccum >= 0.12) {
+        uiAccum = 0;
+        pendingHudDirty = false;
+        syncLightweightGameplayHud();
       }
 
       rafId = requestAnimationFrame(frame);
@@ -595,7 +689,7 @@ export const App: React.FC = () => {
       sceneCtrl.dispose();
       sceneControllerRef.current = null;
     };
-  }, [forceHudSync, showToast]);
+  }, [forceHudSync, showToast, syncLightweightGameplayHud]);
 
   const sim = simRef.current;
   const theme = resolveWorldThemeForLevel(sim.levelNumber);
@@ -982,6 +1076,7 @@ export const App: React.FC = () => {
   };
 
   const onLaunchFromPreLevel = (lv: number, options: PreLevelLaunchOptions) => {
+    soundJuice.warmUp();
     const failStreak = lv === meta.currentLevel ? meta.failStreakOnCurrent : 0;
     if (lv !== simRef.current.levelNumber) {
       triggerEastMapTransition(lv, failStreak, meta.winStreak, options);
@@ -1001,6 +1096,7 @@ export const App: React.FC = () => {
   };
 
   const onPlayFromMenu = () => {
+    soundJuice.warmUp();
     if (meta.hearts <= 0) {
       setPreLevelTarget(meta.currentLevel);
       return;
@@ -1067,8 +1163,9 @@ export const App: React.FC = () => {
   };
 
   const onCycleSeason = () => {
-    if (highContrastMode) {
+    if (highContrastModeRef.current) {
       setHighContrastMode(false);
+      sceneControllerRef.current?.setHighContrastMode(false);
     }
     const order: Array<SeasonId | null> = ['spring', 'summer', 'rain', 'autumn', 'winter', null];
     const curKey = seasonOverride ?? activeSeason.id;
@@ -1182,11 +1279,15 @@ export const App: React.FC = () => {
                 <div className="mt-1 flex items-center gap-1.5">
                   <div className="h-1.5 w-11 overflow-hidden rounded-full bg-[#F2E3CE] border border-[#CEB393] sm:h-2 sm:w-20">
                     <div
+                      ref={progressBarFillRef}
                       className="h-full rounded-full bg-[#4CD97B] transition-all duration-300"
                       style={{ width: `${Math.max(8, progressPct)}%` }}
                     />
                   </div>
-                  <span className="text-[10.5px] font-black text-[#C26E11] whitespace-nowrap sm:text-[11px]">
+                  <span
+                    ref={queueCountSpanRef}
+                    className="text-[10.5px] font-black text-[#C26E11] whitespace-nowrap sm:text-[11px]"
+                  >
                     {sim.queue.length}
                   </span>
                 </div>
@@ -1961,6 +2062,7 @@ export const App: React.FC = () => {
         />
       )}
       <CloudTransitionOverlay lang={lang} transition={cloudTransition} />
+      <FocusModeTransitionOverlay lang={lang} transition={focusTransition} />
       {!splashDone && (
         <SplashLoadingScreen
           lang={lang}

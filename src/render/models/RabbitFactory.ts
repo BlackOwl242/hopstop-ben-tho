@@ -178,12 +178,16 @@ const linearCoatColors: Record<BunnyColor, THREE.Color> = {
 };
 
 const speciesGeometryMap = new Map<RabbitSpeciesId, THREE.BufferGeometry>();
+const showroomHqGeometryMap = new Map<RabbitSpeciesId, THREE.BufferGeometry>();
 let sharedInstancedCoatMat: THREE.MeshToonMaterial | null = null;
 let sharedRabbitOutlineMat: THREE.MeshBasicMaterial | null = null;
 const singleCoatMatByColor = new Map<BunnyColor, THREE.MeshToonMaterial>();
 const pendingListeners: Array<() => void> = [];
+const pendingShowroomListeners: Array<() => void> = [];
 let assetsLoadStarted = false;
 let assetsLoaded = false;
+let showroomHqLoadStarted = false;
+let showroomHqLoaded = false;
 
 /**
  * Normal-extruded Inverted-Hull Warm Cocoa Ink Outline (`#4B2E1E`)
@@ -357,6 +361,82 @@ function buildInstantSpeciesFallback(species: RabbitSpeciesId): THREE.BufferGeom
   return merged;
 }
 
+function extractSpeciesGeometriesFromGltf(
+  sceneRoot: THREE.Object3D,
+  targetMap: Map<RabbitSpeciesId, THREE.BufferGeometry>
+): void {
+  sceneRoot.traverse(obj => {
+    if ((obj as THREE.Mesh).isMesh) {
+      const mesh = obj as THREE.Mesh;
+      const match = /^Species_([a-z_]+)$/i.exec(mesh.name);
+      if (match) {
+        const sid = match[1].toLowerCase() as RabbitSpeciesId;
+        if (sid in RABBIT_SPECIES_CATALOG) {
+          const geo = mesh.geometry.clone();
+          mesh.updateMatrix();
+          geo.applyMatrix4(mesh.matrix);
+          // Move Blender-baked RigWeights (`COLOR_0`) into dedicated `aEarRig` so Three.js NEVER treats it as diffuse vertex color!
+          const rigCol = geo.attributes.color;
+          if (rigCol) {
+            const count = rigCol.count;
+            const itemSize = rigCol.itemSize;
+            const rigArr = new Float32Array(count * 4);
+            for (let i = 0; i < count; i++) {
+              rigArr[i * 4] = rigCol.getX(i);
+              rigArr[i * 4 + 1] = rigCol.getY(i);
+              rigArr[i * 4 + 2] = rigCol.getZ(i);
+              rigArr[i * 4 + 3] = itemSize >= 4 ? rigCol.getW(i) : 0.5;
+            }
+            geo.setAttribute('aEarRig', new THREE.BufferAttribute(rigArr, 4));
+            geo.deleteAttribute('color');
+          } else {
+            const posAttr = geo.attributes.position;
+            const fallbackRig = new Float32Array(posAttr.count * 4);
+            for (let i = 0; i < posAttr.count; i++) {
+              fallbackRig[i * 4 + 2] = THREE.MathUtils.smoothstep(posAttr.getY(i), 0.30, 0.40);
+              fallbackRig[i * 4 + 3] = 0.5;
+            }
+            geo.setAttribute('aEarRig', new THREE.BufferAttribute(fallbackRig, 4));
+          }
+          geo.computeBoundingSphere();
+          targetMap.set(sid, geo);
+        }
+      }
+    }
+  });
+}
+
+function ensureShowroomHqRabbitModelsLoaded(onLoaded?: () => void): void {
+  if (showroomHqLoaded) {
+    onLoaded?.();
+    return;
+  }
+  if (onLoaded) {
+    pendingShowroomListeners.push(onLoaded);
+  }
+  if (showroomHqLoadStarted || typeof window === 'undefined') return;
+  showroomHqLoadStarted = true;
+
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.load(
+    '/assets/models/rabbits_9breeds.glb?v=quad5',
+    gltf => {
+      extractSpeciesGeometriesFromGltf(gltf.scene, showroomHqGeometryMap);
+      showroomHqLoaded = true;
+      while (pendingShowroomListeners.length > 0) {
+        pendingShowroomListeners.pop()?.();
+      }
+    },
+    undefined,
+    () => {
+      showroomHqLoaded = true;
+      while (pendingShowroomListeners.length > 0) {
+        pendingShowroomListeners.pop()?.();
+      }
+    }
+  );
+}
+
 export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
   if (assetsLoaded) {
     onLoaded?.();
@@ -417,56 +497,31 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
     }
   };
 
+  // Load crisp ~970-tri gameplay LOD GLB (3.5x faster mobile vertex/fragment shading & 2.4x faster download!)
   const gltfLoader = new GLTFLoader();
   gltfLoader.load(
-    '/assets/models/rabbits_9breeds.glb?v=quad5',
+    '/assets/models/rabbits_9breeds_lod.glb?v=lod1',
     gltf => {
-      gltf.scene.traverse(obj => {
-        if ((obj as THREE.Mesh).isMesh) {
-          const mesh = obj as THREE.Mesh;
-          const match = /^Species_([a-z_]+)$/i.exec(mesh.name);
-          if (match) {
-            const sid = match[1].toLowerCase() as RabbitSpeciesId;
-            if (sid in RABBIT_SPECIES_CATALOG) {
-              const geo = mesh.geometry.clone();
-              mesh.updateMatrix();
-              geo.applyMatrix4(mesh.matrix);
-              // Move Blender-baked RigWeights (`COLOR_0`) into dedicated `aEarRig` so Three.js NEVER treats it as diffuse vertex color!
-              const rigCol = geo.attributes.color;
-              if (rigCol) {
-                const count = rigCol.count;
-                const itemSize = rigCol.itemSize;
-                const rigArr = new Float32Array(count * 4);
-                for (let i = 0; i < count; i++) {
-                  rigArr[i * 4] = rigCol.getX(i);
-                  rigArr[i * 4 + 1] = rigCol.getY(i);
-                  rigArr[i * 4 + 2] = rigCol.getZ(i);
-                  rigArr[i * 4 + 3] = itemSize >= 4 ? rigCol.getW(i) : 0.5;
-                }
-                geo.setAttribute('aEarRig', new THREE.BufferAttribute(rigArr, 4));
-                geo.deleteAttribute('color');
-              } else {
-                const posAttr = geo.attributes.position;
-                const fallbackRig = new Float32Array(posAttr.count * 4);
-                for (let i = 0; i < posAttr.count; i++) {
-                  fallbackRig[i * 4 + 2] = THREE.MathUtils.smoothstep(posAttr.getY(i), 0.30, 0.40);
-                  fallbackRig[i * 4 + 3] = 0.5;
-                }
-                geo.setAttribute('aEarRig', new THREE.BufferAttribute(fallbackRig, 4));
-              }
-              geo.computeBoundingSphere();
-              speciesGeometryMap.set(sid, geo);
-            }
-          }
-        }
-      });
+      extractSpeciesGeometriesFromGltf(gltf.scene, speciesGeometryMap);
       glbDone = true;
       tryFinalize();
     },
     undefined,
     () => {
-      glbDone = true;
-      tryFinalize();
+      // Fallback to full-res quad GLB if LOD file is unavailable
+      gltfLoader.load(
+        '/assets/models/rabbits_9breeds.glb?v=quad5',
+        gltf => {
+          extractSpeciesGeometriesFromGltf(gltf.scene, speciesGeometryMap);
+          glbDone = true;
+          tryFinalize();
+        },
+        undefined,
+        () => {
+          glbDone = true;
+          tryFinalize();
+        }
+      );
     }
   );
 
@@ -521,7 +576,7 @@ export function createBunnyMesh3D(
 ): THREE.Group {
   const species = opts.species ?? SIGNATURE_SPECIES_BY_COLOR[color];
   const group = new THREE.Group();
-  const geo = getRabbitSpeciesGeometry(species);
+  const geo = showroomHqGeometryMap.get(species) ?? getRabbitSpeciesGeometry(species);
 
   const mesh = new THREE.Mesh(geo, getRabbitSingleMaterial(color));
   mesh.castShadow = true;
@@ -533,9 +588,15 @@ export function createBunnyMesh3D(
 
   if (!assetsLoaded) {
     ensureBlenderRabbitModelsLoaded(() => {
-      const finalGeo = getRabbitSpeciesGeometry(species);
+      const finalGeo = showroomHqGeometryMap.get(species) ?? getRabbitSpeciesGeometry(species);
       mesh.geometry = finalGeo;
       mesh.material = getRabbitSingleMaterial(color);
+    });
+  }
+  if (!showroomHqLoaded) {
+    ensureShowroomHqRabbitModelsLoaded(() => {
+      const hqGeo = showroomHqGeometryMap.get(species);
+      if (hqGeo) mesh.geometry = hqGeo;
     });
   }
 

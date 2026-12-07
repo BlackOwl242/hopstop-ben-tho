@@ -953,7 +953,8 @@ interface CartBucket {
   inst: THREE.InstancedMesh;
   count: number;
   prevCount: number;
-  dirty: boolean;
+  dirtyMin: number;
+  dirtyMax: number;
   capacity: number;
 }
 
@@ -1047,7 +1048,8 @@ export class CartInstancedBatcher {
   private prevEmergencyRedCount = -1;
   private prevEmergencyBlueCount = -1;
 
-  private shadowDirty = false;
+  private shadowDirtyMin = 999999;
+  private shadowDirtyMax = -1;
   private mysteryDirty = false;
   private iceDirty = false;
   private vineDirty = false;
@@ -1249,7 +1251,8 @@ export class CartInstancedBatcher {
   public beginFrame(): void {
     this.buckets.forEach(b => {
       b.count = 0;
-      b.dirty = false;
+      b.dirtyMin = 999999;
+      b.dirtyMax = -1;
     });
     this.shadowCount = 0;
     this.mysteryCount = 0;
@@ -1262,7 +1265,8 @@ export class CartInstancedBatcher {
     this.emergencyBarCount = 0;
     this.emergencyRedCount = 0;
     this.emergencyBlueCount = 0;
-    this.shadowDirty = false;
+    this.shadowDirtyMin = 999999;
+    this.shadowDirtyMax = -1;
     this.mysteryDirty = false;
     this.iceDirty = false;
     this.vineDirty = false;
@@ -1290,7 +1294,14 @@ export class CartInstancedBatcher {
     inst.frustumCulled = false;
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-    const bucket: CartBucket = { inst, count: 0, prevCount: -1, dirty: true, capacity };
+    const bucket: CartBucket = {
+      inst,
+      count: 0,
+      prevCount: -1,
+      dirtyMin: 0,
+      dirtyMax: -1,
+      capacity
+    };
     this.buckets.set(key, bucket);
     this.root.add(inst);
     return bucket;
@@ -1338,8 +1349,10 @@ export class CartInstancedBatcher {
       this.tmpQuat.setFromEuler(this.tmpEuler);
       this.tmpScale.setScalar(renderScale);
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      if (writeInstMatrixDirty(bucket.inst, bucket.count, this.tmpMat)) {
-        bucket.dirty = true;
+      const bIdx = bucket.count;
+      if (writeInstMatrixDirty(bucket.inst, bIdx, this.tmpMat)) {
+        if (bIdx < bucket.dirtyMin) bucket.dirtyMin = bIdx;
+        if (bIdx > bucket.dirtyMax) bucket.dirtyMax = bIdx;
       }
       bucket.count++;
     }
@@ -1351,8 +1364,10 @@ export class CartInstancedBatcher {
       this.tmpQuat.setFromEuler(this.tmpEuler);
       this.tmpScale.set(binding.canonL * renderScale * 1.32, 1, binding.canonW * renderScale * 1.34);
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      if (writeInstMatrixDirty(this.shadowInst, this.shadowCount++, this.tmpMat)) {
-        this.shadowDirty = true;
+      const sIdx = this.shadowCount++;
+      if (writeInstMatrixDirty(this.shadowInst, sIdx, this.tmpMat)) {
+        if (sIdx < this.shadowDirtyMin) this.shadowDirtyMin = sIdx;
+        if (sIdx > this.shadowDirtyMax) this.shadowDirtyMax = sIdx;
       }
     }
 
@@ -1486,12 +1501,29 @@ export class CartInstancedBatcher {
       const countChanged = b.count !== b.prevCount;
       b.prevCount = b.count;
       b.inst.count = b.count;
-      if (b.count > 0 && (b.dirty || countChanged)) {
-        b.inst.instanceMatrix.clearUpdateRanges();
-        b.inst.instanceMatrix.addUpdateRange(0, b.count * 16);
-        b.inst.instanceMatrix.needsUpdate = true;
+      if (b.count > 0 && (b.dirtyMax >= b.dirtyMin || countChanged)) {
+        const start = countChanged ? 0 : b.dirtyMin;
+        const end = countChanged ? b.count - 1 : b.dirtyMax;
+        if (end >= start) {
+          b.inst.instanceMatrix.clearUpdateRanges();
+          b.inst.instanceMatrix.addUpdateRange(start * 16, (end - start + 1) * 16);
+          b.inst.instanceMatrix.needsUpdate = true;
+        }
       }
     });
+
+    const shadowCountChanged = this.shadowCount !== this.prevShadowCount;
+    this.prevShadowCount = this.shadowCount;
+    this.shadowInst.count = this.shadowCount;
+    if (this.shadowCount > 0 && (this.shadowDirtyMax >= this.shadowDirtyMin || shadowCountChanged)) {
+      const start = shadowCountChanged ? 0 : this.shadowDirtyMin;
+      const end = shadowCountChanged ? this.shadowCount - 1 : this.shadowDirtyMax;
+      if (end >= start) {
+        this.shadowInst.instanceMatrix.clearUpdateRanges();
+        this.shadowInst.instanceMatrix.addUpdateRange(start * 16, (end - start + 1) * 16);
+        this.shadowInst.instanceMatrix.needsUpdate = true;
+      }
+    }
 
     const syncOverlay = (
       mesh: THREE.InstancedMesh,
@@ -1507,7 +1539,6 @@ export class CartInstancedBatcher {
       }
       return cnt;
     };
-    this.prevShadowCount = syncOverlay(this.shadowInst, this.shadowCount, this.prevShadowCount, this.shadowDirty);
     this.prevMysteryCount = syncOverlay(this.mysteryInst, this.mysteryCount, this.prevMysteryCount, this.mysteryDirty);
     this.prevIceCount = syncOverlay(this.iceInst, this.iceCount, this.prevIceCount, this.iceDirty);
     this.prevVineCount = syncOverlay(this.vineInst, this.vineCount, this.prevVineCount, this.vineDirty);

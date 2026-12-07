@@ -321,16 +321,22 @@ export function handleTapCart(state: LevelSimulationState, cartId: number): TapO
     return { accepted: false, soundEvent: 'bays_full' };
   }
 
-  // Save Undo snapshot before mutating (including rotator angles & emergency countdowns!)
+  // Save compact Undo snapshot in a single pass (only active mystery/rotator/emergency carts!)
+  const wasMysteryStates: Array<{ id: number; mystery: boolean }> = [];
+  const wasRotatorAngles: Array<{ id: number; angle: number }> = [];
+  const wasEmergencyTimers: Array<{ id: number; left: number }> = [];
+  for (let i = 0; i < state.carts.length; i++) {
+    const c = state.carts[i];
+    if (c.state !== 'lot') continue;
+    if (c.mystery) wasMysteryStates.push({ id: c.id, mystery: true });
+    if (c.isRotator) wasRotatorAngles.push({ id: c.id, angle: c.angle });
+    if (c.isEmergency) wasEmergencyTimers.push({ id: c.id, left: c.emergencyMovesLeft ?? 0 });
+  }
   state.undoStack.push({
     cartId: cart.id,
-    wasMysteryStates: state.carts.map(c => ({ id: c.id, mystery: c.mystery })),
-    wasRotatorAngles: state.carts
-      .filter(c => c.isRotator && c.state === 'lot')
-      .map(c => ({ id: c.id, angle: c.angle })),
-    wasEmergencyTimers: state.carts
-      .filter(c => c.isEmergency && c.state === 'lot')
-      .map(c => ({ id: c.id, left: c.emergencyMovesLeft ?? 0 })),
+    wasMysteryStates,
+    wasRotatorAngles,
+    wasEmergencyTimers,
     moveCountBefore: state.moveCount
   });
   if (state.undoStack.length > 5) state.undoStack.shift();
@@ -405,16 +411,17 @@ function triggerKeyAndMysteryReveals(state: LevelSimulationState, dispatched: Ca
   }
 
   // Reveal any Mystery '?' cart whose exit path is now clear or immediately adjacent!
-  state.carts.forEach(c => {
-    if (c.state === 'lot' && c.mystery) {
-      const near = Math.hypot(c.x - dispatched.lotX, c.z - dispatched.lotZ) < 1.65;
-      const clearNow = !checkCartExitSweep(c, state.carts, state.moveCount).blocked;
-      if (near || clearNow) {
-        c.mystery = false;
-        c.bounceY = 0.3;
-      }
+  for (let i = 0; i < state.carts.length; i++) {
+    const c = state.carts[i];
+    if (c.state !== 'lot' || !c.mystery) continue;
+    const dx = c.x - dispatched.lotX;
+    const dz = c.z - dispatched.lotZ;
+    const near = dx * dx + dz * dz < 1.65 * 1.65;
+    if (near || !checkCartExitSweep(c, state.carts, state.moveCount).blocked) {
+      c.mystery = false;
+      c.bounceY = 0.3;
     }
-  });
+  }
 }
 
 function tryFlushSpawners(state: LevelSimulationState): void {
@@ -742,6 +749,15 @@ function resolveFlockTrackForColor(state: LevelSimulationState, color: BunnyColo
   return bestTrack;
 }
 
+const ALL_BUNNY_COLORS: readonly BunnyColor[] = ['red', 'blue', 'yellow', 'green', 'purple', 'orange'];
+const _presentColorFlags = new Uint8Array(6);
+const _trackScratch: [CorralBunnyAgent[], CorralBunnyAgent[], CorralBunnyAgent[]] = [[], [], []];
+
+function compareFlockAgents(a: CorralBunnyAgent, b: CorralBunnyAgent): number {
+  if (a.color !== b.color) return a.color < b.color ? -1 : 1;
+  return a.uid - b.uid;
+}
+
 function reconcileCorralFlocks(state: LevelSimulationState): void {
   if (!state.corralFlockU) {
     state.corralFlockU = [0.06, 0.39, 0.72];
@@ -751,34 +767,35 @@ function reconcileCorralFlocks(state: LevelSimulationState): void {
   }
   const corral = state.corralBunnies ?? [];
 
-  // Release any track reservation whose species has completely boarded!
-  const presentColors = new Set<BunnyColor>();
+  // Release any track reservation whose species has completely boarded (zero heap allocations!)
+  _presentColorFlags.fill(0);
   for (let i = 0; i < corral.length; i++) {
-    presentColors.add(corral[i].color);
+    _presentColorFlags[colorSlotIndex(corral[i].color)] = 1;
   }
-  for (const col of Object.keys(state.corralFlockMap) as BunnyColor[]) {
-    if (!presentColors.has(col)) {
+  for (let c = 0; c < ALL_BUNNY_COLORS.length; c++) {
+    const col = ALL_BUNNY_COLORS[c];
+    if (_presentColorFlags[c] === 0 && state.corralFlockMap[col] !== undefined) {
       delete state.corralFlockMap[col];
     }
   }
 
   // Assign contiguous 2-abreast formation ranks per track, keeping same-species bunnies tightly grouped!
-  const byTrack: [CorralBunnyAgent[], CorralBunnyAgent[], CorralBunnyAgent[]] = [[], [], []];
+  _trackScratch[0].length = 0;
+  _trackScratch[1].length = 0;
+  _trackScratch[2].length = 0;
   for (let i = 0; i < corral.length; i++) {
     const b = corral[i];
     const track = resolveFlockTrackForColor(state, b.color);
     b.loopIndex = track;
     b.speedMetersPerSec = FLOCK_PACE_MPS;
-    byTrack[track].push(b);
+    _trackScratch[track].push(b);
   }
 
   for (let t = 0; t < 3; t++) {
-    const group = byTrack[t];
-    // Preserve stable relative order while clustering same-color bunnies together on the track
-    group.sort((a, b) => {
-      if (a.color !== b.color) return a.color < b.color ? -1 : 1;
-      return a.uid - b.uid;
-    });
+    const group = _trackScratch[t];
+    if (group.length > 1) {
+      group.sort(compareFlockAgents);
+    }
     for (let r = 0; r < group.length; r++) {
       group[r].flockRank = r;
       group[r].laneJitter = r % 2 === 0 ? -FLOCK_PAIR_SPREAD : FLOCK_PAIR_SPREAD;
@@ -1226,8 +1243,17 @@ export function stepSimulation(state: LevelSimulationState, dt: number): StepEve
             duration: chosenCart.isEmergency ? 0.13 : 0.19
           });
 
-          // Reconcile immediately so an emptied species releases its meadow track cleanly!
-          reconcileCorralFlocks(state);
+          // Release emptied species track immediately if this was the last bunny of its color in corral!
+          let anySameLeft = false;
+          for (let ci = 0; ci < corral.length; ci++) {
+            if (corral[ci].color === boardingAgent.color) {
+              anySameLeft = true;
+              break;
+            }
+          }
+          if (!anySameLeft && state.corralFlockMap) {
+            delete state.corralFlockMap[boardingAgent.color];
+          }
 
           // Promote 1 fresh bunny from its species' matched Entry Arch (West / North / East) into the Corral!
           if (state.queue.length > corral.length) {
@@ -1257,13 +1283,17 @@ export function stepSimulation(state: LevelSimulationState, dt: number): StepEve
               z: arch.z,
               yaw: arch.rotY
             });
-            reconcileCorralFlocks(state);
           }
 
           gateCooldowns[g] = 0.045;
           launchedAny = true;
         }
       }
+    }
+
+    // Reconcile flock tracks ONCE per frame after all gates launch (cuts up to 6x redundant sorts/frame -> 1x!)
+    if (launchedAny) {
+      reconcileCorralFlocks(state);
     }
 
     // Check Overflow Failure ONLY when ALL normal bays are docked, zero bunnies are mid-air,

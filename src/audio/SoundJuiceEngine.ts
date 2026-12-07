@@ -1,12 +1,19 @@
-import { triggerNativeHaptic } from '../services/nativeBridge';
+import { isNativeMobilePlatform, triggerNativeHaptic } from '../services/nativeBridge';
+
+const IS_NATIVE_PLATFORM = isNativeMobilePlatform();
+const MAX_ACTIVE_VOICES = 8;
 
 /**
  * Procedural Polyphonic WebAudio Synthesizer & Tactile Haptics Engine
- * Produces warm marimba/toy-pop pentatonic scales, wooden knocks, whistles, and fanfare!
+ * Produces warm marimba/toy-pop pentatonic scales, wooden knocks, whistles, and fanfare
+ * with zero-allocation web haptics + voice-polyphony protection so rapid multi-car taps never stutter!
  */
 class SoundJuiceEngine {
   private ctx: AudioContext | null = null;
   private lastVibrateMs = 0;
+  private lastDispatchAudioMs = 0;
+  private lastSeatedAudioMs = 0;
+  private activeVoices = 0;
   public soundEnabled = true;
   public hapticsEnabled = true;
 
@@ -29,31 +36,38 @@ class SoundJuiceEngine {
     return this.ctx;
   }
 
+  /** Pre-warms AudioContext on Play button / UI tap so the first car dispatch has ZERO audio init stall! */
+  public warmUp(): void {
+    this.ensureContext();
+  }
+
   public vibrate(pattern: number | number[]): void {
     if (!this.hapticsEnabled) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    // Throttle haptics IPC so rapid 15-bunny boarding bursts never stall the Android main thread!
-    if (now - this.lastVibrateMs < 95) return;
+    // Throttle haptics IPC cleanly so rapid consecutive car dispatches never block mobile Chromium's main thread!
+    if (now - this.lastVibrateMs < 140) return;
     this.lastVibrateMs = now;
 
-    // Prefer native Capacitor Haptics on iOS/Android (real Taptic Engine / Android VibrationEffect)
-    const style = Array.isArray(pattern)
-      ? pattern[0] >= 16
-        ? 'warning'
-        : 'medium'
-      : pattern >= 14
-      ? 'medium'
-      : 'light';
-    void triggerNativeHaptic(style).then(usedNative => {
-      if (usedNative) return;
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        try {
-          navigator.vibrate(pattern);
-        } catch {
-          // Ignore on unsupported browsers
-        }
+    if (IS_NATIVE_PLATFORM) {
+      const style = Array.isArray(pattern)
+        ? pattern[0] >= 16
+          ? 'warning'
+          : 'medium'
+        : pattern >= 14
+        ? 'medium'
+        : 'light';
+      void triggerNativeHaptic(style);
+      return;
+    }
+
+    // Synchronous zero-Promise web path (avoids per-tap Promise + microtask churn!)
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(pattern);
+      } catch {
+        // Ignore on unsupported browsers
       }
-    });
+    }
   }
 
   private playTone(
@@ -64,6 +78,7 @@ class SoundJuiceEngine {
     delaySec = 0,
     slideToFreq?: number
   ): void {
+    if (this.activeVoices >= MAX_ACTIVE_VOICES) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
 
@@ -83,7 +98,9 @@ class SoundJuiceEngine {
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    this.activeVoices++;
     osc.onended = () => {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
       try {
         osc.disconnect();
         gain.disconnect();
@@ -96,7 +113,10 @@ class SoundJuiceEngine {
   }
 
   public playDispatchCart(): void {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this.vibrate(10);
+    if (now - this.lastDispatchAudioMs < 48) return;
+    this.lastDispatchAudioMs = now;
     this.playTone(340, 0.11, 'triangle', 0.18, 0, 520);
   }
 
@@ -122,7 +142,10 @@ class SoundJuiceEngine {
   }
 
   public playBunnySeated(comboIndex: number): void {
-    this.vibrate(5);
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    // Skip per-bunny vibrator IPC & cap rapid multi-car boarding chimes to 1 per 60ms!
+    if (now - this.lastSeatedAudioMs < 60) return;
+    this.lastSeatedAudioMs = now;
     const hz = this.pentatonicHz[Math.min(comboIndex, this.pentatonicHz.length - 1)];
     this.playTone(hz, 0.13, 'sine', 0.15, 0, hz * 1.06);
   }

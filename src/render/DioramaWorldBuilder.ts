@@ -600,14 +600,11 @@ function appendHopstopLampPost(
  * - Layer 3 (Horizon Depth): 56 Instanced Conifer Pines + 38 Orchard/Blossom Puff-Trees +
  *   Sculpted Alpine Horizon Peaks & 8 Drifting Clouds (< 85 total WebGL draw calls!).
  */
-export function buildLiving25DDiorama(
-  envGroup: THREE.Group,
-  theme: WorldThemeConfig,
-  seasonOverride?: SeasonConfig,
-  levelNumber = 1,
-  highContrastFocus = false
-): BuiltDioramaHandles {
-  // Dispose previous diorama geometries & per-diorama shader materials so switching levels/seasons NEVER leaks VRAM!
+/**
+ * Cleanly disposes all procedural geometries & per-diorama shader/sprite materials inside `envGroup`
+ * while preserving shared singleton materials so biome/season/Focus-Mode swaps NEVER leak VRAM!
+ */
+export function disposeDioramaGroup(envGroup: THREE.Group): void {
   const sharedProtectedMats = new Set<THREE.Material>([
     getCozyWoodCartMaterial(),
     getCozyGroundSurfaceMaterial(),
@@ -639,6 +636,16 @@ export function buildLiving25DDiorama(
     }
   });
   envGroup.clear();
+}
+
+export function buildLiving25DDiorama(
+  envGroup: THREE.Group,
+  theme: WorldThemeConfig,
+  seasonOverride?: SeasonConfig,
+  levelNumber = 1,
+  highContrastFocus = false
+): BuiltDioramaHandles {
+  disposeDioramaGroup(envGroup);
   const season = seasonOverride ?? resolveSeasonForLevel(levelNumber);
   const plusBayMarkers: THREE.Object3D[] = [];
   const clouds: THREE.Object3D[] = [];

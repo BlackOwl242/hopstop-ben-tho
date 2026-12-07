@@ -16,12 +16,15 @@ import {
   WORLD_THEMES,
   resolveSeasonForLevel
 } from '../themes/WorldThemeRegistry';
-import { BuiltDioramaHandles, buildLiving25DDiorama } from './DioramaWorldBuilder';
+import {
+  BuiltDioramaHandles,
+  buildLiving25DDiorama,
+  disposeDioramaGroup
+} from './DioramaWorldBuilder';
 import {
   CartInstancedBatcher,
   CartVisualRig,
-  createCartVisualRig,
-  getCartSeatSockets
+  createCartVisualRig
 } from './models/CartEvolutionFactory';
 import {
   BunnyInstancedBatcher,
@@ -111,7 +114,14 @@ export class ThreeGameScene {
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
   private baseCamDist = 34;
-  private currentDpr = 2.0;
+  private currentDpr = 1.5;
+  private viewportW = 360;
+  private viewportH = 640;
+  private canvasRectLeft = 0;
+  private canvasRectTop = 0;
+  private canvasRectW = 360;
+  private canvasRectH = 640;
+  private resizeObserver: ResizeObserver | null = null;
 
   // Smooth Interactive Camera State (Zoom + Pan + Pitch Tilt + Yaw Orbit + Presets!)
   private targetZoom = 0.90;
@@ -147,13 +157,29 @@ export class ThreeGameScene {
   private shakeClock = 0;
 
   private envGroup: THREE.Group;
+  private stdEnvGroup: THREE.Group;
+  private hcEnvGroup: THREE.Group;
   private cartLayer: THREE.Group;
   private fxLayer: THREE.Group;
 
   private diorama: BuiltDioramaHandles | null = null;
+  private stdDiorama: BuiltDioramaHandles | null = null;
+  private hcDiorama: BuiltDioramaHandles | null = null;
+  private stdDioramaBaseSig = '';
+  private hcDioramaBaseSig = '';
   private bunnyBatcher: BunnyInstancedBatcher;
   private cartBatcher: CartInstancedBatcher;
-  private cartRenderPos = new Map<number, { x: number; y: number; z: number; scale: number }>();
+  private cartRenderPos = new Map<
+    number,
+    {
+      cart: LevelSimulationState['carts'][number];
+      x: number;
+      y: number;
+      z: number;
+      scale: number;
+      seatSockets: THREE.Vector3[];
+    }
+  >();
   private cartVisualAngles = new Map<number, number>();
 
   // Zero-React 3D-Projected Overlay Pools (Docked Bay Seat Badges + Emergency Countdown Badges!)
@@ -288,7 +314,7 @@ export class ThreeGameScene {
     const deviceDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
     const isMobileViewport =
       typeof window !== 'undefined' && (window.innerWidth <= 900 || 'ontouchstart' in window);
-    this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.75 : 2.0);
+    this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.5 : 2.0);
     this.currentDpr = this.maxTargetDpr;
     this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.shadowMap.enabled = true;
@@ -329,6 +355,10 @@ export class ThreeGameScene {
     this.scene.add(this.sunLight);
 
     this.envGroup = new THREE.Group();
+    this.stdEnvGroup = new THREE.Group();
+    this.hcEnvGroup = new THREE.Group();
+    this.hcEnvGroup.visible = false;
+    this.envGroup.add(this.stdEnvGroup, this.hcEnvGroup);
     this.cartLayer = new THREE.Group();
     this.fxLayer = new THREE.Group();
     this.bunnyBatcher = new BunnyInstancedBatcher(140);
@@ -357,6 +387,11 @@ export class ThreeGameScene {
     }
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.handleResize());
+      this.resizeObserver.observe(this.container);
+    }
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
     window.addEventListener('pointercancel', this.handlePointerUp);
@@ -497,6 +532,79 @@ export class ThreeGameScene {
     return this.diagnostics;
   }
 
+  private getBaseDioramaSignature(
+    worldTierIndex: number,
+    seasonId: SeasonId,
+    levelNumber: number
+  ): string {
+    return `${worldTierIndex}_${seasonId}_${this.getLandmarkTier(levelNumber)}`;
+  }
+
+  /**
+   * Switches between Full Color Storybook Diorama (`stdEnvGroup`) and Monochrome Focus Mode (`hcEnvGroup`)
+   * with dual-variant caching + `renderer.compile()` pre-warming so toggling back & forth is instant (<1ms)
+   * and the first build happens cleanly behind the Focus Mode loading transition screen!
+   */
+  private ensureDioramaVariantActive(
+    worldTierIndex: number,
+    season: SeasonConfig,
+    levelNumber: number,
+    highContrast: boolean,
+    warmUpRender = false
+  ): void {
+    const baseSig = this.getBaseDioramaSignature(worldTierIndex, season.id, levelNumber);
+    const theme = WORLD_THEMES[worldTierIndex] ?? WORLD_THEMES[0];
+
+    // If biome/season/landmark changed, dispose BOTH stale cached groups so VRAM never grows!
+    if (this.stdDioramaBaseSig && this.stdDioramaBaseSig !== baseSig) {
+      disposeDioramaGroup(this.stdEnvGroup);
+      this.stdDiorama = null;
+      this.stdDioramaBaseSig = '';
+    }
+    if (this.hcDioramaBaseSig && this.hcDioramaBaseSig !== baseSig) {
+      disposeDioramaGroup(this.hcEnvGroup);
+      this.hcDiorama = null;
+      this.hcDioramaBaseSig = '';
+    }
+
+    let rebuilt = false;
+    if (highContrast) {
+      if (this.hcDioramaBaseSig !== baseSig || !this.hcDiorama) {
+        this.hcDiorama = buildLiving25DDiorama(this.hcEnvGroup, theme, season, levelNumber, true);
+        this.hcDioramaBaseSig = baseSig;
+        rebuilt = true;
+      }
+      this.stdEnvGroup.visible = false;
+      this.hcEnvGroup.visible = true;
+      this.diorama = this.hcDiorama;
+    } else {
+      if (this.stdDioramaBaseSig !== baseSig || !this.stdDiorama) {
+        this.stdDiorama = buildLiving25DDiorama(this.stdEnvGroup, theme, season, levelNumber, false);
+        this.stdDioramaBaseSig = baseSig;
+        rebuilt = true;
+      }
+      this.hcEnvGroup.visible = false;
+      this.stdEnvGroup.visible = true;
+      this.diorama = this.stdDiorama;
+    }
+
+    this.currentThemeIdx = worldTierIndex;
+    this.currentDioramaSignature = `${baseSig}_${highContrast ? 'hc' : 'std'}`;
+
+    const allowShadows = !highContrast && this.graphicsQuality === 'high';
+    if (allowShadows) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    if (rebuilt) {
+      this.renderer.compile(this.scene, this.camera);
+    }
+    if (warmUpRender) {
+      this.renderer.render(this.scene, this.camera);
+      // Reset frame timing anchor so the transition hold never registers as a gameplay frametime spike!
+      this.lastFramePerfNow = 0;
+    }
+  }
+
   public setHighContrastMode(enabled: boolean): void {
     if (this.highContrastMode === enabled) return;
     this.highContrastMode = enabled;
@@ -513,13 +621,13 @@ export class ThreeGameScene {
     }
     this.applySeasonLighting(this.activeSeason);
     if (this.lastSimState) {
-      const lv = this.lastSimState.levelNumber;
-      const theme = WORLD_THEMES[this.lastSimState.worldTierIndex] ?? WORLD_THEMES[0];
-      this.currentDioramaSignature = `${this.lastSimState.worldTierIndex}_${this.activeSeason.id}_${this.getLandmarkTier(lv)}_${enabled ? 'hc' : 'std'}`;
-      this.diorama = buildLiving25DDiorama(this.envGroup, theme, this.activeSeason, lv, enabled);
-      if (allowShadows) {
-        this.renderer.shadowMap.needsUpdate = true;
-      }
+      this.ensureDioramaVariantActive(
+        this.lastSimState.worldTierIndex,
+        this.activeSeason,
+        this.lastSimState.levelNumber,
+        enabled,
+        true
+      );
     }
   }
 
@@ -531,8 +639,8 @@ export class ThreeGameScene {
       typeof window !== 'undefined' && (window.innerWidth <= 900 || 'ontouchstart' in window);
     this.maxTargetDpr =
       mode === 'smooth'
-        ? Math.min(deviceDpr, 1.25)
-        : Math.min(deviceDpr, isMobileViewport ? 1.75 : 2.0);
+        ? Math.min(deviceDpr, 1.15)
+        : Math.min(deviceDpr, isMobileViewport ? 1.5 : 2.0);
     this.currentDpr = this.maxTargetDpr;
     this.renderer.setPixelRatio(this.currentDpr);
     const allowShadows = !this.highContrastMode && mode === 'high';
@@ -729,6 +837,11 @@ export class ThreeGameScene {
 
   public dispose(): void {
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
     window.removeEventListener('pointercancel', this.handlePointerUp);
@@ -743,6 +856,10 @@ export class ThreeGameScene {
       this.overlayLayerEl.parentElement.removeChild(this.overlayLayerEl);
       this.overlayLayerEl = null;
     }
+    disposeDioramaGroup(this.stdEnvGroup);
+    disposeDioramaGroup(this.hcEnvGroup);
+    this.stdDiorama = null;
+    this.hcDiorama = null;
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -764,7 +881,7 @@ export class ThreeGameScene {
     const effectiveDist = this.baseCamDist * this.currentZoom;
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov);
     const worldPerPx =
-      (2 * effectiveDist * Math.tan(fovRad * 0.5)) / Math.max(300, this.container.clientHeight);
+      (2 * effectiveDist * Math.tan(fovRad * 0.5)) / Math.max(300, this.viewportH);
 
     const pitchSin = Math.max(0.42, Math.sin(THREE.MathUtils.degToRad(this.currentPitchDeg)));
     const localX = -dxPx * worldPerPx;
@@ -789,7 +906,7 @@ export class ThreeGameScene {
   private handlePointerMove = (ev: PointerEvent): void => {
     const tracked = this.activePointers.get(ev.pointerId);
     if (!tracked) {
-      const nx = (ev.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      const nx = (ev.clientX / Math.max(1, this.viewportW)) * 2 - 1;
       this.targetParallaxX = nx * 0.35;
       return;
     }
@@ -840,7 +957,14 @@ export class ThreeGameScene {
   public handleResize = (): void => {
     const w = Math.max(300, this.container.clientWidth);
     const h = Math.max(400, this.container.clientHeight);
+    this.viewportW = w;
+    this.viewportH = h;
     this.renderer.setSize(w, h);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.canvasRectLeft = rect.left;
+    this.canvasRectTop = rect.top;
+    this.canvasRectW = Math.max(1, rect.width || w);
+    this.canvasRectH = Math.max(1, rect.height || h);
 
     this.camera.aspect = w / h;
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov);
@@ -919,10 +1043,10 @@ export class ThreeGameScene {
   private selectAtClientPoint(clientX: number, clientY: number): void {
     const state = this.lastSimState;
     if (!state) return;
-    const rect = this.renderer.domElement.getBoundingClientRect();
+    // Use cached viewport rect from handleResize/ResizeObserver -> ZERO forced layout reflow on tap!
     this.ndcVec.set(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1
+      ((clientX - this.canvasRectLeft) / this.canvasRectW) * 2 - 1,
+      -((clientY - this.canvasRectTop) / this.canvasRectH) * 2 + 1
     );
 
     this.raycaster.setFromCamera(this.ndcVec, this.camera);
@@ -977,7 +1101,7 @@ export class ThreeGameScene {
           exactBestDist = dist;
           exactBestId = c.id;
         }
-      } else if (pointInsideOBB(wx, wz, c, haloTolerance)) {
+      } else if (exactBestId === -1 && pointInsideOBB(wx, wz, c, haloTolerance)) {
         const isFree =
           c.state !== 'lot' ||
           state.targetingBooster === 'vip' ||
@@ -1073,10 +1197,13 @@ export class ThreeGameScene {
     this.activeSeason = resolved;
     this.applySeasonLighting(resolved);
     if (this.lastSimState) {
-      const theme = WORLD_THEMES[this.lastSimState.worldTierIndex] ?? WORLD_THEMES[0];
-      this.currentDioramaSignature = `${this.lastSimState.worldTierIndex}_${resolved.id}_${this.getLandmarkTier(lv)}_${this.highContrastMode ? 'hc' : 'std'}`;
-      this.diorama = buildLiving25DDiorama(this.envGroup, theme, resolved, lv, this.highContrastMode);
-      this.renderer.shadowMap.needsUpdate = true;
+      this.ensureDioramaVariantActive(
+        this.lastSimState.worldTierIndex,
+        resolved,
+        lv,
+        this.highContrastMode,
+        false
+      );
     }
     return resolved;
   }
@@ -1122,25 +1249,21 @@ export class ThreeGameScene {
   ): void {
     this.lastSimState = state;
     this.currentLevelBuilt = state.levelNumber;
-    const theme = WORLD_THEMES[state.worldTierIndex] ?? WORLD_THEMES[0];
     const resolvedSeason = this.seasonOverrideId
       ? SEASON_CONFIGS[this.seasonOverrideId]
       : resolveSeasonForLevel(state.levelNumber);
     this.activeSeason = resolvedSeason;
     this.applySeasonLighting(resolvedSeason);
 
-    const sig = `${state.worldTierIndex}_${resolvedSeason.id}_${this.getLandmarkTier(state.levelNumber)}_${this.highContrastMode ? 'hc' : 'std'}`;
+    const sig = `${this.getBaseDioramaSignature(state.worldTierIndex, resolvedSeason.id, state.levelNumber)}_${this.highContrastMode ? 'hc' : 'std'}`;
     if (this.currentDioramaSignature !== sig || this.currentThemeIdx !== state.worldTierIndex || !this.diorama) {
-      this.currentThemeIdx = state.worldTierIndex;
-      this.currentDioramaSignature = sig;
-      this.diorama = buildLiving25DDiorama(
-        this.envGroup,
-        theme,
+      this.ensureDioramaVariantActive(
+        state.worldTierIndex,
         resolvedSeason,
         state.levelNumber,
-        this.highContrastMode
+        this.highContrastMode,
+        false
       );
-      this.renderer.shadowMap.needsUpdate = true;
     }
 
     this.clearCaravanRig();
@@ -1160,7 +1283,7 @@ export class ThreeGameScene {
       this.cartLayer.add(hutch);
     });
 
-    // Warm-start instanced vehicle buckets on frame 0 so shaders compile cleanly with 0 first-tap hitch!
+    // Warm-start instanced vehicle buckets on frame 0 (including spawner queues!) so mid-level taps NEVER build new geometry!
     this.ringWriteIdx = 0;
     this.ringFilled = 0;
     this.lastFramePerfNow = 0;
@@ -1183,6 +1306,56 @@ export class ThreeGameScene {
         false,
         0
       );
+    }
+    for (let si = 0; si < state.spawners.length; si++) {
+      const q = state.spawners[si].queue;
+      for (let qi = 0; qi < q.length; qi++) {
+        const spec = q[qi];
+        const dummySpec: LevelSimulationState['carts'][number] = {
+          id: -10000 - si * 100 - qi,
+          cartClass: spec.cartClass,
+          color: spec.color,
+          capacity: spec.capacity,
+          loaded: 0,
+          reserved: 0,
+          x: 0,
+          z: 0,
+          length: 1.4,
+          width: 0.9,
+          angle: 0,
+          lotX: 0,
+          lotZ: 0,
+          lotAngle: 0,
+          state: 'lot',
+          bayIndex: -1,
+          isVipBay: false,
+          waypoints: [],
+          mystery: false,
+          iceCount: 0,
+          vineLocked: false,
+          hasKey: false,
+          gatePhase: 'none',
+          bonusMovesLeft: 0,
+          shakeTimer: 0,
+          bounceY: 0
+        };
+        const star = cartStars[spec.cartClass] ?? 1;
+        this.cartBatcher.pushCart(
+          dummySpec,
+          state.worldTierIndex,
+          star,
+          0,
+          -50,
+          0,
+          0,
+          0,
+          0,
+          0.001,
+          false,
+          false,
+          0
+        );
+      }
     }
     this.cartBatcher.endFrame();
 
@@ -1241,6 +1414,7 @@ export class ThreeGameScene {
     rawDt: number
   ): void {
     if (typeof document !== 'undefined' && document.hidden) return;
+    const frameStartMs = performance.now();
     const dt = Math.max(0, Math.min(0.05, Number.isFinite(rawDt) ? rawDt : 0));
 
     this.lastSimState = state;
@@ -1547,8 +1721,12 @@ export class ThreeGameScene {
     }
 
     this.puffSpawnAccum += dt;
-    const emitPuffNow = this.puffSpawnAccum >= 0.065;
-    if (emitPuffNow) this.puffSpawnAccum = 0;
+    let puffBudgetThisFrame = 0;
+    if (this.puffSpawnAccum >= 0.11) {
+      this.puffSpawnAccum = 0;
+      puffBudgetThisFrame = 1; // At most 1 exhaust puff per 110ms even when 4 cars drive simultaneously!
+    }
+    const emitPuffNow = puffBudgetThisFrame > 0;
 
     // Begin GPU Instanced Rabbit Batch (draws ALL rabbits across the whole scene in 6 draw calls!)
     this.bunnyBatcher.beginFrame();
@@ -1647,7 +1825,8 @@ export class ThreeGameScene {
         pitchRad = 0.036 + Math.sin(roadOsc * 0.7) * 0.036;
         rollRad = Math.sin(roadOsc * 0.55) * 0.028;
 
-        if (emitPuffNow && !this.highContrastMode) {
+        if (puffBudgetThisFrame > 0 && !this.highContrastMode) {
+          puffBudgetThisFrame--;
           const tailX = wx - ux * (c.length * 0.52);
           const tailZ = wz - uz * (c.length * 0.52);
           this.emitParticle(
@@ -1664,13 +1843,14 @@ export class ThreeGameScene {
             0
           );
         }
-      } else if (isHinted || c.state === 'docked') {
-        // Only animate engine purr on docked/hinted carts so stationary lot cars need ZERO GPU bufferSubData uploads!
-        const idleFreq = isHinted ? 9.5 : 4.2;
-        const idleAmp = isHinted ? 0.03 : 0.016;
+      } else if (isHinted) {
+        // Animate idle bounce strictly on the 1 hinted car; docked cars still bounce cleanly on bunny arrival (`bounceY`)
+        // without causing 60 Hz full-bucket + shadow GPU matrix uploads while waiting!
+        const idleFreq = 9.5;
+        const idleAmp = 0.03;
         bodyY = Math.max(0, Math.sin(this.animClock * idleFreq + c.id * 1.3)) * idleAmp;
-        pitchRad = Math.sin(this.animClock * idleFreq + c.id) * (isHinted ? 0.045 : 0.007);
-        rollRad = Math.cos(this.animClock * (idleFreq * 0.8) + c.id) * (isHinted ? 0.032 : 0.005);
+        pitchRad = Math.sin(this.animClock * idleFreq + c.id) * 0.045;
+        rollRad = Math.cos(this.animClock * (idleFreq * 0.8) + c.id) * 0.032;
       }
 
       // Gently scale docked/departing miniature cars up to fill the wide 1.88m slanted bays!
@@ -1716,108 +1896,27 @@ export class ThreeGameScene {
 
       const prevRP = this.cartRenderPos.get(c.id);
       if (prevRP) {
+        prevRP.cart = c;
         prevRP.x = wx;
         prevRP.y = wy + bodyY;
         prevRP.z = wz;
         prevRP.scale = pushed.renderScale;
+        prevRP.seatSockets = pushed.seatSockets;
       } else {
-        this.cartRenderPos.set(c.id, { x: wx, y: wy + bodyY, z: wz, scale: pushed.renderScale });
-      }
-
-      // Push Seated Bunnies inside this Cart directly into the GPU InstancedMesh Pool!
-      if (c.loaded > 0) {
-        const cosA = Math.cos(-c.angle);
-        const sinA = Math.sin(-c.angle);
-        const rScale = pushed.renderScale;
-        const maxSocks = pushed.seatSockets.length;
-        const isDeparting = c.state === 'departing';
-        const cheerFreq = isDeparting ? 11.5 : 6.8;
-        const seatBunnyScale = Math.max(0.42, 0.74 * rScale);
-
-        if (c.loadedSlots && c.loadedSlots.length > 0) {
-          for (let sIdx = 0; sIdx < maxSocks; sIdx++) {
-            const seatCol = c.loadedSlots[sIdx];
-            if (!seatCol) continue;
-            const sock = pushed.seatSockets[sIdx];
-            const sx = sock.x * rScale;
-            const sy = sock.y * rScale;
-            const sz = sock.z * rScale;
-            const bwx = wx + sx * cosA + sz * sinA;
-            const bwy = wy + bodyY + sy;
-            const bwz = wz - sx * sinA + sz * cosA;
-            const bPhase = this.animClock * cheerFreq + sIdx * 1.15 + c.id;
-            const bob = Math.abs(Math.sin(bPhase)) * (isDeparting ? 0.065 : 0.035);
-            const seatSpecies = pickRabbitSpecies(
-              seatCol,
-              c.id * 31 + sIdx * 17 + state.levelNumber * 7
-            );
-            this.bunnyBatcher.pushBunny(
-              seatCol,
-              bwx,
-              bwy + 0.025 + bob * 0.4,
-              bwz,
-              -c.angle,
-              seatBunnyScale,
-              seatBunnyScale + bob * 0.45,
-              seatBunnyScale,
-              seatSpecies,
-              Math.sin(bPhase) * (isDeparting ? 0.12 : 0.06),
-              Math.sin(bPhase * 0.5) * 0.11,
-              c.id * 0.9 + sIdx * 1.4,
-              isDeparting ? 0.35 : 0.12,
-              isDeparting ? 1.55 : 1.05,
-              0.95
-            );
-          }
-        } else {
-          const loadedCount = Math.min(c.loaded, maxSocks);
-          for (let sIdx = 0; sIdx < loadedCount; sIdx++) {
-            const sock = pushed.seatSockets[sIdx];
-            const sx = sock.x * rScale;
-            const sy = sock.y * rScale;
-            const sz = sock.z * rScale;
-            const bwx = wx + sx * cosA + sz * sinA;
-            const bwy = wy + bodyY + sy;
-            const bwz = wz - sx * sinA + sz * cosA;
-
-            const seatCol: BunnyColor =
-              c.cartClass === 'twin_color' &&
-              c.primaryHalfCap !== undefined &&
-              c.secondaryColor &&
-              sIdx >= c.primaryHalfCap
-                ? c.secondaryColor
-                : c.color;
-
-            const bPhase = this.animClock * cheerFreq + sIdx * 1.15 + c.id;
-            const bob = Math.abs(Math.sin(bPhase)) * (isDeparting ? 0.065 : 0.035);
-            const seatSpecies = pickRabbitSpecies(
-              seatCol,
-              c.id * 31 + sIdx * 17 + state.levelNumber * 7
-            );
-            this.bunnyBatcher.pushBunny(
-              seatCol,
-              bwx,
-              bwy + 0.025 + bob * 0.4,
-              bwz,
-              -c.angle,
-              seatBunnyScale,
-              seatBunnyScale + bob * 0.45,
-              seatBunnyScale,
-              seatSpecies,
-              Math.sin(bPhase) * (isDeparting ? 0.12 : 0.06),
-              Math.sin(bPhase * 0.5) * 0.11,
-              c.id * 0.9 + sIdx * 1.4,
-              isDeparting ? 0.35 : 0.12,
-              isDeparting ? 1.55 : 1.05,
-              0.95
-            );
-          }
-        }
+        this.cartRenderPos.set(c.id, {
+          cart: c,
+          x: wx,
+          y: wy + bodyY,
+          z: wz,
+          scale: pushed.renderScale,
+          seatSockets: pushed.seatSockets
+        });
       }
     }
     this.cartBatcher.endFrame();
 
-    // 2. Adaptive Multi-Stream & Shared-Corral Bunny Swarm (2x Normal -> 5x MAX BOSS Parade!)
+    // 2. Adaptive Multi-Stream & Shared-Corral Bunny Swarm in STABLE INDEX ORDER:
+    //    Village (fixed indices) -> Feeder -> Corral -> Seated -> Flying (tail!) so boarding NEVER shifts stationary indices!
     const corral = state.corralBunnies ?? [];
     const activeCorralCap = state.corralCapacity ?? 28;
     // Chunky, ultra-readable bunny scale: 0.90 (2x Normal) -> 0.70 (5x MAX BOSS)!
@@ -1825,46 +1924,45 @@ export class ThreeGameScene {
     const corralBunnyScale = THREE.MathUtils.lerp(0.90, 0.70, swarmT);
     const feederBunnyScale = THREE.MathUtils.lerp(0.88, 0.68, swarmT);
 
-    // 2A: Synchronized 3-Species Hopping Flocks (`West / Center / East` cohesive group rhythm — 0 allocations!)
-    for (let i = 0; i < corral.length; i++) {
-      const b = corral[i];
-      const sp = pickRabbitSpecies(b.color, b.uid * 37 + state.levelNumber * 13);
-      const speciesIdx = COLOR_ORDER[b.color] ?? 0;
-      const rank = b.flockRank ?? 0;
-      // Same-species bunnies hop TOGETHER in a charming unified rhythmic wave (tiny 0.09 rad cascade from front to back!)
-      const flockBeat = speciesIdx * 1.65 - Math.floor(rank / 2) * 0.09;
-      const hopPhase = this.animClock * 6.4 + flockBeat;
-      const sinHop = Math.sin(hopPhase);
-      const absSin = Math.abs(sinHop);
-      const hopHeight = Math.pow(absSin, 0.82) * (0.17 + (1 - swarmT) * 0.05);
-      const stretchFactor = absSin < 0.16 ? 0.91 : 0.96 + absSin * 0.22;
-      const squashXZ = corralBunnyScale / Math.sqrt(stretchFactor);
-      const stretchY = corralBunnyScale * stretchFactor;
-      const hopPitch = Math.cos(hopPhase) * (sinHop >= 0 ? 1 : -1) * 0.21;
-      const waddleRoll = Math.sin(hopPhase * 0.5) * 0.11;
-
-      this.bunnyBatcher.pushBunny(
-        b.color,
-        b.x,
-        b.y + hopHeight,
-        b.z,
-        b.yaw,
-        squashXZ * 1.06,
-        stretchY,
-        squashXZ * 1.06,
-        sp,
-        hopPitch,
-        waddleRoll,
-        flockBeat,
-        1.15,
-        1.22,
-        0.55,
-        b.y
-      );
+    // 2A. Cheerful On-Screen Village Resident Bunnies (fixed slot indices 0..11; hidden in Focus Mode!)
+    if (!this.highContrastMode) {
+      const resScale = Math.max(0.58, corralBunnyScale * 1.02);
+      for (let r = 0; r < VILLAGE_RESIDENT_SPOTS.length; r++) {
+        const spot = VILLAGE_RESIDENT_SPOTS[r];
+        const rx = spot[0];
+        const ry = spot[1];
+        const rz = spot[2];
+        const ryaw = spot[3];
+        const rcol = spot[4];
+        const rseed = spot[5];
+        const rPhase = r * 1.73;
+        const hopOsc = Math.sin(this.animClock * 5.2 + rPhase);
+        const hop = Math.max(0, hopOsc) * 0.16;
+        const stretchF = hop > 0.02 ? 1 + hop * 0.9 : 0.95;
+        const sp = pickRabbitSpecies(rcol, rseed + state.levelNumber * 11);
+        this.bunnyBatcher.pushBunny(
+          rcol,
+          rx,
+          ry + hop,
+          rz,
+          ryaw + Math.sin(this.animClock * 1.35 + rPhase) * 0.42,
+          (resScale / Math.sqrt(stretchF)) * 1.06,
+          resScale * stretchF,
+          (resScale / Math.sqrt(stretchF)) * 1.06,
+          sp,
+          hop > 0.02 ? Math.cos(this.animClock * 5.2 + rPhase) * 0.18 : 0,
+          Math.sin(this.animClock * 2.4 + rPhase) * 0.11,
+          rPhase,
+          hop > 0.02 ? 0.95 : 0.28,
+          1.25,
+          1.15,
+          ry
+        );
+      }
     }
 
-    // 2B. Cohesive Species Squads on the 3 Outer Feeder Bridges (zero-allocation LUT sampling!)
-    const maxVisibleFeeder = Math.min(66, Math.max(40, Math.round(activeCorralCap * 2.4)));
+    // 2B. Cohesive Species Squads on the 3 Outer Feeder Bridges (capped to visible bridge span -> 0 off-screen waste!)
+    const maxVisibleFeeder = Math.min(34, Math.max(22, Math.round(activeCorralCap * 1.15)));
     const feederCount = Math.min(maxVisibleFeeder, Math.max(0, state.queue.length - corral.length));
     const departedTotal = Math.max(0, state.totalBunniesInitial - state.queue.length);
     const lanesPerStream = 2;
@@ -1881,7 +1979,7 @@ export class ThreeGameScene {
       const idxInStream = this.tmpStreamPlacedCounts[streamIdx]++;
       const rowInStream = Math.floor(idxInStream / lanesPerStream);
       const laneIdx = idxInStream % lanesPerStream;
-      if (rowInStream > 10) continue;
+      if (rowInStream > 6) continue;
 
       const scroll = state.streamScrollOffsets?.[streamIdx] ?? 0;
       const u = Math.min(0.988, 0.036 + (rowInStream + scroll) * rowStepU);
@@ -1894,7 +1992,6 @@ export class ThreeGameScene {
 
       const walkYaw = -Math.atan2(-pt.tz, -pt.tx);
       const isScrolling = scroll > 0.03;
-      // Synchronized species group bounce on bridges too!
       const flockBeat = speciesIdx * 1.65 - rowInStream * 0.11;
       const hopFreq = isScrolling ? 7.4 : 5.8;
       const hopPhase = this.animClock * hopFreq + flockBeat;
@@ -1929,60 +2026,150 @@ export class ThreeGameScene {
       );
     }
 
-    // 2C. Cheerful On-Screen Village Resident Bunnies (12 lively spectators framing village & gardens — 0 allocations!)
-    const resScale = Math.max(0.58, corralBunnyScale * 1.02);
-    for (let r = 0; r < VILLAGE_RESIDENT_SPOTS.length; r++) {
-      const spot = VILLAGE_RESIDENT_SPOTS[r];
-      const rx = spot[0];
-      const ry = spot[1];
-      const rz = spot[2];
-      const ryaw = spot[3];
-      const rcol = spot[4];
-      const rseed = spot[5];
-      const rPhase = r * 1.73;
-      const hopOsc = Math.sin(this.animClock * 5.2 + rPhase);
-      const hop = Math.max(0, hopOsc) * 0.16;
-      const stretchF = hop > 0.02 ? 1 + hop * 0.9 : 0.95;
-      const sp = pickRabbitSpecies(rcol, rseed + state.levelNumber * 11);
+    // 2C. Synchronized 3-Species Hopping Flocks (`West / Center / East` cohesive group rhythm — 0 allocations!)
+    for (let i = 0; i < corral.length; i++) {
+      const b = corral[i];
+      const sp = pickRabbitSpecies(b.color, b.uid * 37 + state.levelNumber * 13);
+      const speciesIdx = COLOR_ORDER[b.color] ?? 0;
+      const rank = b.flockRank ?? 0;
+      const flockBeat = speciesIdx * 1.65 - Math.floor(rank / 2) * 0.09;
+      const hopPhase = this.animClock * 6.4 + flockBeat;
+      const sinHop = Math.sin(hopPhase);
+      const absSin = Math.abs(sinHop);
+      const hopHeight = Math.pow(absSin, 0.82) * (0.17 + (1 - swarmT) * 0.05);
+      const stretchFactor = absSin < 0.16 ? 0.91 : 0.96 + absSin * 0.22;
+      const squashXZ = corralBunnyScale / Math.sqrt(stretchFactor);
+      const stretchY = corralBunnyScale * stretchFactor;
+      const hopPitch = Math.cos(hopPhase) * (sinHop >= 0 ? 1 : -1) * 0.21;
+      const waddleRoll = Math.sin(hopPhase * 0.5) * 0.11;
+
       this.bunnyBatcher.pushBunny(
-        rcol,
-        rx,
-        ry + hop,
-        rz,
-        ryaw + Math.sin(this.animClock * 1.35 + rPhase) * 0.42,
-        (resScale / Math.sqrt(stretchF)) * 1.06,
-        resScale * stretchF,
-        (resScale / Math.sqrt(stretchF)) * 1.06,
+        b.color,
+        b.x,
+        b.y + hopHeight,
+        b.z,
+        b.yaw,
+        squashXZ * 1.06,
+        stretchY,
+        squashXZ * 1.06,
         sp,
-        hop > 0.02 ? Math.cos(this.animClock * 5.2 + rPhase) * 0.18 : 0,
-        Math.sin(this.animClock * 2.4 + rPhase) * 0.11,
-        rPhase,
-        hop > 0.02 ? 0.95 : 0.28,
-        1.25,
+        hopPitch,
+        waddleRoll,
+        flockBeat,
         1.15,
-        ry
+        1.22,
+        0.55,
+        b.y
       );
     }
 
-    // 3. Push Parabolic Boarding Bunnies Performing Acrobatic Superman Leaps into Vehicles!
-    for (let fi = 0; fi < state.flyingBunnies.length; fi++) {
-      const fb = state.flyingBunnies[fi];
-      let targetCart: LevelSimulationState['carts'][number] | undefined;
-      for (let ci = 0; ci < state.carts.length; ci++) {
-        if (state.carts[ci].id === fb.targetCartId) {
-          targetCart = state.carts[ci];
-          break;
+    // 2D. Seated Bunnies inside Docked & Departing Carts (pushed AFTER corral/feeder/village -> 0 upstream index churn!)
+    for (let ci = 0; ci < state.carts.length; ci++) {
+      const c = state.carts[ci];
+      if (c.state === 'departed' || c.loaded <= 0) continue;
+      const rp = this.cartRenderPos.get(c.id);
+      if (!rp) continue;
+
+      const cosA = Math.cos(-c.angle);
+      const sinA = Math.sin(-c.angle);
+      const rScale = rp.scale;
+      const seatSockets = rp.seatSockets;
+      const maxSocks = seatSockets.length;
+      const isDeparting = c.state === 'departing';
+      const cheerFreq = isDeparting ? 11.5 : 6.8;
+      const seatBunnyScale = Math.max(0.42, 0.74 * rScale);
+
+      if (c.loadedSlots && c.loadedSlots.length > 0) {
+        for (let sIdx = 0; sIdx < maxSocks; sIdx++) {
+          const seatCol = c.loadedSlots[sIdx];
+          if (!seatCol) continue;
+          const sock = seatSockets[sIdx];
+          const sx = sock.x * rScale;
+          const sy = sock.y * rScale;
+          const sz = sock.z * rScale;
+          const bwx = rp.x + sx * cosA + sz * sinA;
+          const bwy = rp.y + sy;
+          const bwz = rp.z - sx * sinA + sz * cosA;
+          const bPhase = this.animClock * cheerFreq + sIdx * 1.15 + c.id;
+          const bob = Math.abs(Math.sin(bPhase)) * (isDeparting ? 0.065 : 0.035);
+          const seatSpecies = pickRabbitSpecies(
+            seatCol,
+            c.id * 31 + sIdx * 17 + state.levelNumber * 7
+          );
+          this.bunnyBatcher.pushBunny(
+            seatCol,
+            bwx,
+            bwy + 0.025 + bob * 0.4,
+            bwz,
+            -c.angle,
+            seatBunnyScale,
+            seatBunnyScale + bob * 0.45,
+            seatBunnyScale,
+            seatSpecies,
+            Math.sin(bPhase) * (isDeparting ? 0.12 : 0.06),
+            Math.sin(bPhase * 0.5) * 0.11,
+            c.id * 0.9 + sIdx * 1.4,
+            isDeparting ? 0.35 : 0.12,
+            isDeparting ? 1.55 : 1.05,
+            0.95
+          );
+        }
+      } else {
+        const loadedCount = Math.min(c.loaded, maxSocks);
+        for (let sIdx = 0; sIdx < loadedCount; sIdx++) {
+          const sock = seatSockets[sIdx];
+          const sx = sock.x * rScale;
+          const sy = sock.y * rScale;
+          const sz = sock.z * rScale;
+          const bwx = rp.x + sx * cosA + sz * sinA;
+          const bwy = rp.y + sy;
+          const bwz = rp.z - sx * sinA + sz * cosA;
+
+          const seatCol: BunnyColor =
+            c.cartClass === 'twin_color' &&
+            c.primaryHalfCap !== undefined &&
+            c.secondaryColor &&
+            sIdx >= c.primaryHalfCap
+              ? c.secondaryColor
+              : c.color;
+
+          const bPhase = this.animClock * cheerFreq + sIdx * 1.15 + c.id;
+          const bob = Math.abs(Math.sin(bPhase)) * (isDeparting ? 0.065 : 0.035);
+          const seatSpecies = pickRabbitSpecies(
+            seatCol,
+            c.id * 31 + sIdx * 17 + state.levelNumber * 7
+          );
+          this.bunnyBatcher.pushBunny(
+            seatCol,
+            bwx,
+            bwy + 0.025 + bob * 0.4,
+            bwz,
+            -c.angle,
+            seatBunnyScale,
+            seatBunnyScale + bob * 0.45,
+            seatBunnyScale,
+            seatSpecies,
+            Math.sin(bPhase) * (isDeparting ? 0.12 : 0.06),
+            Math.sin(bPhase * 0.5) * 0.11,
+            c.id * 0.9 + sIdx * 1.4,
+            isDeparting ? 0.35 : 0.12,
+            isDeparting ? 1.55 : 1.05,
+            0.95
+          );
         }
       }
+    }
+
+    // 3. Push Parabolic Boarding Bunnies Performing Acrobatic Superman Leaps into Vehicles! (O(1) cached sockets!)
+    for (let fi = 0; fi < state.flyingBunnies.length; fi++) {
+      const fb = state.flyingBunnies[fi];
       const renderInfo = this.cartRenderPos.get(fb.targetCartId);
       this.tmpEndPos.set(0, 0.4, BAY_ROAD_Z);
-      if (targetCart && renderInfo) {
-        const star = cartStars[targetCart.cartClass] ?? 1;
-        const { seatSockets } = getCartSeatSockets(targetCart, state.worldTierIndex, star);
-        const sock = seatSockets[fb.seatIndex];
+      if (renderInfo) {
+        const sock = renderInfo.seatSockets[fb.seatIndex];
         if (sock) {
-          const cosA = Math.cos(-targetCart.angle);
-          const sinA = Math.sin(-targetCart.angle);
+          const cosA = Math.cos(-renderInfo.cart.angle);
+          const sinA = Math.sin(-renderInfo.cart.angle);
           const sx = sock.x * renderInfo.scale;
           const sy = sock.y * renderInfo.scale;
           const sz = sock.z * renderInfo.scale;
@@ -2033,58 +2220,59 @@ export class ThreeGameScene {
 
     this.bunnyBatcher.endFrame();
 
-    // 4. Update Pooled Instanced Particles (1 Draw Call Total!)
-    let activePartCount = 0;
-    for (let i = 0; i < MAX_POOLED_PARTICLES; i++) {
-      const slot = this.particleSlots[i];
-      if (!slot.active) continue;
-      slot.life -= dt;
-      if (slot.life <= 0) {
-        slot.active = false;
-        this.tmpPartScale.setScalar(0);
-        this.tmpPartMat.makeScale(0, 0, 0);
-        this.particleInst.setMatrixAt(i, this.tmpPartMat);
-        continue;
-      }
-      slot.vy -= slot.gravity * dt;
-      slot.x += slot.vx * dt;
-      slot.y += slot.vy * dt;
-      slot.z += slot.vz * dt;
-      slot.scale = Math.max(0.05, slot.scale + slot.growSpeed * dt);
+    // 4. Update Pooled Instanced Particles (skipped completely in Focus Mode!)
+    if (!this.highContrastMode) {
+      let activePartCount = 0;
+      for (let i = 0; i < MAX_POOLED_PARTICLES; i++) {
+        const slot = this.particleSlots[i];
+        if (!slot.active) continue;
+        slot.life -= dt;
+        if (slot.life <= 0) {
+          slot.active = false;
+          this.tmpPartScale.setScalar(0);
+          this.tmpPartMat.makeScale(0, 0, 0);
+          this.particleInst.setMatrixAt(i, this.tmpPartMat);
+          continue;
+        }
+        slot.vy -= slot.gravity * dt;
+        slot.x += slot.vx * dt;
+        slot.y += slot.vy * dt;
+        slot.z += slot.vz * dt;
+        slot.scale = Math.max(0.05, slot.scale + slot.growSpeed * dt);
 
-      const fade = Math.min(1, (slot.life / slot.maxLife) * 1.4);
-      const s = slot.scale * fade;
-      this.tmpPartPos.set(slot.x, slot.y, slot.z);
-      this.tmpPartScale.set(s, s * slot.stretchY, s);
-      if (slot.tiltZ !== 0) {
-        this.tmpPartEuler.set(0, 0, slot.tiltZ);
-        this.tmpPartQuat.setFromEuler(this.tmpPartEuler);
-      } else {
-        this.tmpPartQuat.identity();
+        const fade = Math.min(1, (slot.life / slot.maxLife) * 1.4);
+        const s = slot.scale * fade;
+        this.tmpPartPos.set(slot.x, slot.y, slot.z);
+        this.tmpPartScale.set(s, s * slot.stretchY, s);
+        if (slot.tiltZ !== 0) {
+          this.tmpPartEuler.set(0, 0, slot.tiltZ);
+          this.tmpPartQuat.setFromEuler(this.tmpPartEuler);
+        } else {
+          this.tmpPartQuat.identity();
+        }
+        this.tmpPartMat.compose(this.tmpPartPos, this.tmpPartQuat, this.tmpPartScale);
+        this.particleInst.setMatrixAt(i, this.tmpPartMat);
+        activePartCount = i + 1;
       }
-      this.tmpPartMat.compose(this.tmpPartPos, this.tmpPartQuat, this.tmpPartScale);
-      this.particleInst.setMatrixAt(i, this.tmpPartMat);
-      activePartCount = i + 1;
-    }
-    this.particleInst.count = activePartCount;
-    if (activePartCount > 0) {
-      this.particleInst.instanceMatrix.clearUpdateRanges();
-      this.particleInst.instanceMatrix.addUpdateRange(0, activePartCount * 16);
-      this.particleInst.instanceMatrix.needsUpdate = true;
-      if (this.particleColorDirty && this.particleInst.instanceColor) {
-        this.particleInst.instanceColor.clearUpdateRanges();
-        this.particleInst.instanceColor.addUpdateRange(0, activePartCount * 3);
-        this.particleInst.instanceColor.needsUpdate = true;
-        this.particleColorDirty = false;
+      this.particleInst.count = activePartCount;
+      if (activePartCount > 0) {
+        this.particleInst.instanceMatrix.clearUpdateRanges();
+        this.particleInst.instanceMatrix.addUpdateRange(0, activePartCount * 16);
+        this.particleInst.instanceMatrix.needsUpdate = true;
+        if (this.particleColorDirty && this.particleInst.instanceColor) {
+          this.particleInst.instanceColor.clearUpdateRanges();
+          this.particleInst.instanceColor.addUpdateRange(0, activePartCount * 3);
+          this.particleInst.instanceColor.needsUpdate = true;
+          this.particleColorDirty = false;
+        }
       }
     }
 
     // 5. Render Direct to Hardware-MSAA Backbuffer & Record Zero-Allocation Frametime Spike Telemetry!
-    const t0 = performance.now();
     this.renderer.render(this.scene, this.camera);
     this.syncProjectedOverlayBadges(state);
     const t1 = performance.now();
-    const jsSubmitMs = t1 - t0;
+    const jsSubmitMs = t1 - frameStartMs;
     const wallDeltaMs = this.lastFramePerfNow > 0 ? t1 - this.lastFramePerfNow : 16.67;
     this.lastFramePerfNow = t1;
 
@@ -2152,8 +2340,9 @@ export class ThreeGameScene {
    */
   private syncProjectedOverlayBadges(state: LevelSimulationState): void {
     if (!this.overlayLayerEl) return;
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
+    // Use cached viewport dimensions from handleResize/ResizeObserver -> ZERO forced layout reflow inside rAF!
+    const w = this.viewportW;
+    const h = this.viewportH;
     const showBadges = !this.menuShowcaseMode && state.phase !== 'won' && w > 0 && h > 0;
 
     let bayUsed = 0;

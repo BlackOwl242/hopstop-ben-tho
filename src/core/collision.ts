@@ -26,24 +26,31 @@ export function testOBBOverlap(a: OBB2D, b: OBB2D, padding = 0): boolean {
   const hlb = b.length * 0.5;
   const hwb = b.width * 0.5;
 
-  // Test all 4 separating normal axes: uA, vA, uB, vB
-  const axes: Array<[number, number]> = [
-    [ca, sa],
-    [-sa, ca],
-    [cb, sb],
-    [-sb, cb]
-  ];
+  // Unrolled 4-axis SAT test (uA, vA, uB, vB) -> ZERO heap array allocations on hot tap/sweep loops!
+  // Axis 0: (ca, sa)
+  let c0 = Math.abs(dx * ca + dz * sa);
+  let pA = hla;
+  let pB = hlb * Math.abs(cb * ca + sb * sa) + hwb * Math.abs(-sb * ca + cb * sa);
+  if (c0 > pA + pB) return false;
 
-  for (let i = 0; i < 4; i++) {
-    const ax = axes[i][0];
-    const az = axes[i][1];
-    const centerDist = Math.abs(dx * ax + dz * az);
-    const projA = hla * Math.abs(ca * ax + sa * az) + hwa * Math.abs(-sa * ax + ca * az);
-    const projB = hlb * Math.abs(cb * ax + sb * az) + hwb * Math.abs(-sb * ax + cb * az);
-    if (centerDist > projA + projB) {
-      return false;
-    }
-  }
+  // Axis 1: (-sa, ca)
+  c0 = Math.abs(-dx * sa + dz * ca);
+  pA = hwa;
+  pB = hlb * Math.abs(-cb * sa + sb * ca) + hwb * Math.abs(sb * sa + cb * ca);
+  if (c0 > pA + pB) return false;
+
+  // Axis 2: (cb, sb)
+  c0 = Math.abs(dx * cb + dz * sb);
+  pA = hla * Math.abs(ca * cb + sa * sb) + hwa * Math.abs(-sa * cb + ca * sb);
+  pB = hlb;
+  if (c0 > pA + pB) return false;
+
+  // Axis 3: (-sb, cb)
+  c0 = Math.abs(-dx * sb + dz * cb);
+  pA = hla * Math.abs(-ca * sb + sa * cb) + hwa * Math.abs(sa * sb + ca * cb);
+  pB = hwb;
+  if (c0 > pA + pB) return false;
+
   return true;
 }
 

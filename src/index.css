@@ -517,6 +517,79 @@ body,
     0 4px 10px rgba(74, 40, 18, 0.45);
 }
 
+/* =====================================================================
+   HIGH-CONTRAST FOCUS MODE LOADING TRANSITION (100% GPU Compositor!)
+   ===================================================================== */
+@keyframes focusCurtainIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes focusCurtainOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes focusCardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes focusCardOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.95);
+  }
+}
+
+@keyframes focusBunnyHop {
+  0%,
+  100% {
+    transform: translate3d(-10px, 2px, 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate3d(10px, -6px, 0) rotate(5deg);
+  }
+}
+
+.focus-curtain-in {
+  animation: focusCurtainIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.focus-curtain-out {
+  animation: focusCurtainOut 220ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.focus-card-in {
+  animation: focusCardIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.focus-card-out {
+  animation: focusCardOut 180ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.focus-bunny-hop {
+  animation: focusBunnyHop 640ms ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sheet-up,
   .animate-star-pop,
@@ -535,7 +608,12 @@ body,
   .bunny-back-leg,
   .bunny-dust-1,
   .bunny-dust-2,
-  .splash-keyart-motion {
+  .splash-keyart-motion,
+  .focus-curtain-in,
+  .focus-curtain-out,
+  .focus-card-in,
+  .focus-card-out,
+  .focus-bunny-hop {
     animation: none;
   }
 }
