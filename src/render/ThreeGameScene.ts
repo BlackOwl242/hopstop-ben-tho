@@ -39,7 +39,8 @@ import {
 } from './models/RabbitFactory';
 import {
   bakeVertexColorGradient,
-  getCozyVertexColorMaterial
+  getCozyVertexColorMaterial,
+  getCozyWoodCartMaterial
 } from './shaders/CozyToyMaterial';
 
 export interface RenderDiagnostics {
@@ -363,14 +364,14 @@ export class ThreeGameScene {
     this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight);
 
-    // Secondary Multi-Bounce GI Fill & Golden Sun Rim Backlight (energy-conserving in Ultra mode!)
-    this.rtxBounceLight = new THREE.DirectionalLight(0xc2dfff, 0.22);
-    this.rtxBounceLight.position.set(-14, 13, -14);
+    // Secondary Sky Fill Bounce & Warm Golden Backlit Rim (golden-hour sunlight contrast!)
+    this.rtxBounceLight = new THREE.DirectionalLight(0xa0d0ff, 0.24);
+    this.rtxBounceLight.position.set(-16, 14, -14);
     this.rtxBounceLight.visible = false;
     this.scene.add(this.rtxBounceLight);
 
-    this.rtxRimLight = new THREE.DirectionalLight(0xffe8c2, 0.24);
-    this.rtxRimLight.position.set(2, 11, -22);
+    this.rtxRimLight = new THREE.DirectionalLight(0xffd888, 0.36);
+    this.rtxRimLight.position.set(-12, 10, -20);
     this.rtxRimLight.visible = false;
     this.scene.add(this.rtxRimLight);
 
@@ -594,18 +595,16 @@ export class ThreeGameScene {
     this.sunLight.shadow.bias = rtxActive ? -0.00035 : -0.0005;
     this.sunLight.shadow.normalBias = rtxActive ? 0.022 : 0.03;
 
-    // HDR Tone Mapping & Calibrated Outdoor Reflection Probe (zero whitewash!)
-    this.renderer.toneMapping = rtxActive
-      ? THREE.ACESFilmicToneMapping
-      : THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = rtxActive ? 0.84 : 1.05;
+    // Khronos PBR Neutral Tone Mapping keeps golden sunlight, foliage & car hues 100% rich & vivid!
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = rtxActive ? 0.96 : 1.06;
 
     if (rtxActive) {
       if (!this.rtxEnvMap) {
         this.rtxEnvMap = buildOutdoorRtxEnvMap(this.renderer);
       }
       this.scene.environment = this.rtxEnvMap;
-      this.scene.environmentIntensity = 0.52;
+      this.scene.environmentIntensity = 0.54;
     } else {
       this.scene.environment = null;
     }
@@ -620,6 +619,7 @@ export class ThreeGameScene {
     if (this.stdDiorama?.waterUniforms) {
       this.stdDiorama.waterUniforms.uRtxMode.value = rtxActive ? 1 : 0;
     }
+    this.syncGrassCarpetDensity();
 
     // Lazy-init or dispose RTX Post-Processing Composer (N8AO + UnrealBloom + SMAA + ACES + DLSS-RCAS!)
     if (rtxActive) {
@@ -714,6 +714,7 @@ export class ThreeGameScene {
       if (this.stdDiorama?.waterUniforms) {
         this.stdDiorama.waterUniforms.uRtxMode.value = rtxNow ? 1 : 0;
       }
+      this.syncGrassCarpetDensity();
     }
 
     this.currentThemeIdx = worldTierIndex;
@@ -734,6 +735,37 @@ export class ThreeGameScene {
       }
       // Reset frame timing anchor so the transition hold never registers as a gameplay frametime spike!
       this.lastFramePerfNow = 0;
+    }
+  }
+
+  private syncGrassCarpetDensity(): void {
+    const grass = this.stdDiorama?.grassInst;
+    const maxCount = this.stdDiorama?.maxGrassCount ?? 0;
+    if (grass && maxCount > 0) {
+      if (this.highContrastMode || this.graphicsQuality === 'smooth') {
+        grass.visible = false;
+        grass.count = 0;
+      } else if (this.graphicsQuality === 'rtx') {
+        grass.visible = true;
+        grass.count = maxCount;
+      } else {
+        grass.visible = true;
+        grass.count = Math.floor(maxCount * 0.36);
+      }
+    }
+    const clumps = this.stdDiorama?.meadowClumpInst;
+    const maxClumps = this.stdDiorama?.maxMeadowClumpCount ?? 0;
+    if (clumps && maxClumps > 0) {
+      if (this.highContrastMode || this.graphicsQuality === 'smooth') {
+        clumps.visible = false;
+        clumps.count = 0;
+      } else if (this.graphicsQuality === 'rtx') {
+        clumps.visible = true;
+        clumps.count = maxClumps;
+      } else {
+        clumps.visible = true;
+        clumps.count = Math.floor(maxClumps * 0.45);
+      }
     }
   }
 
@@ -1349,17 +1381,28 @@ export class ThreeGameScene {
     } else {
       const rtxNow = this.isRtxActive();
       this.scene.background = new THREE.Color(0xfff5e4);
-      this.sunLight.color.set(season.sunHex);
-      this.sunLight.intensity = season.sunIntensity * (rtxNow ? 0.72 : 0.82);
-      this.sunLight.position.set(season.sunPos[0], season.sunPos[1], season.sunPos[2]);
-      this.hemiLight.color.set(season.hemiSkyHex);
-      this.hemiLight.groundColor.set(season.hemiGroundHex);
-      this.hemiLight.intensity = season.hemiIntensity * (rtxNow ? 0.36 : 0.94);
-      this.sceneFog.color.set(season.fogHex);
       if (rtxNow) {
-        this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFD7A8' : season.id === 'winter' ? '#CFE8FF' : '#BEE2FF');
-        this.rtxRimLight.color.set(season.id === 'winter' ? '#EAF6FF' : '#FFEAC2');
+        // Golden Late-Afternoon Sunlight (warm golden key #FFE098 vs crisp sky-blue shadows -> real-life depth!)
+        this.sunLight.color.set(
+          season.id === 'winter' ? '#FFF0D6' : season.id === 'rain' ? '#DFECFA' : '#FFE098'
+        );
+        this.sunLight.intensity = season.sunIntensity * 1.28;
+        // 38° cinematic golden-hour sun angle casting long sculptural shadows across trees, cottages & cars!
+        this.sunLight.position.set(18, 17, 14);
+        this.hemiLight.color.set(season.id === 'winter' ? '#DCEEFF' : '#A4D0FF');
+        this.hemiLight.groundColor.set(season.id === 'winter' ? '#6D8599' : '#3E5E2A');
+        this.hemiLight.intensity = season.hemiIntensity * 0.48;
+        this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFD49E' : season.id === 'winter' ? '#D6ECFF' : '#9CCBFF');
+        this.rtxRimLight.color.set(season.id === 'winter' ? '#F0F9FF' : '#FFD888');
+      } else {
+        this.sunLight.color.set(season.sunHex);
+        this.sunLight.intensity = season.sunIntensity * 0.92;
+        this.sunLight.position.set(season.sunPos[0], season.sunPos[1], season.sunPos[2]);
+        this.hemiLight.color.set(season.hemiSkyHex);
+        this.hemiLight.groundColor.set(season.hemiGroundHex);
+        this.hemiLight.intensity = season.hemiIntensity * 1.00;
       }
+      this.sceneFog.color.set(season.fogHex);
     }
     this.lightningFlash = 0;
     this.lightningTimer = season.hasLightning ? 2.2 : 6.0;
@@ -1489,28 +1532,145 @@ export class ThreeGameScene {
     this.renderer.compile(this.scene, this.camera);
   }
 
+  /**
+   * Handcrafted Lifelike Miniature Wooden Bunny Bus Depot / Garage Spawner:
+   * Stone foundation plinth, vertical timber siding planks, recessed arched garage portal,
+   * 4 overlapping roof shingle courses, gable trim, side mullioned windows & glowing brass entry lamp!
+   */
   private createMergedHutchDispenser(): THREE.Mesh {
     if (!this.hutchSharedGeo) {
-      const p1 = bakeVertexColorGradient(
-        new RoundedBoxGeometry(1.52, 1.0, 1.46, 2, 0.04).translate(0, 0.6, 0),
-        '#B67B49',
-        '#8A582E'
+      const parts: THREE.BufferGeometry[] = [];
+      // Stone foundation plinth
+      parts.push(
+        bakeVertexColorGradient(
+          new RoundedBoxGeometry(1.64, 0.18, 1.58, 1, 0.03).translate(0, 0.09, 0),
+          '#EAE0CE',
+          '#BFA98E',
+          true
+        )
       );
-      const p2 = bakeVertexColorGradient(
-        new RoundedBoxGeometry(1.76, 0.14, 1.7, 2, 0.035).translate(0, 1.16, 0),
-        '#CE925C',
-        '#9E6838'
+      // Warm honey-timber depot body + 4 corner oak pilasters
+      parts.push(
+        bakeVertexColorGradient(
+          new RoundedBoxGeometry(1.52, 0.96, 1.46, 1, 0.04).translate(0, 0.64, 0),
+          '#FFF8EA',
+          '#E7D4B6',
+          true
+        )
       );
-      const p3 = bakeVertexColorGradient(
-        new RoundedBoxGeometry(0.08, 0.8, 0.94, 1, 0.02).translate(0.76, 0.58, 0),
-        '#FFFBF2',
-        '#E2D6C5'
+      [-0.74, 0.74].forEach(cx => {
+        [-0.71, 0.71].forEach(cz => {
+          parts.push(
+            bakeVertexColorGradient(
+              new THREE.BoxGeometry(0.11, 0.98, 0.11).translate(cx, 0.64, cz),
+              '#C68850',
+              '#8A582E',
+              true
+            )
+          );
+        });
+      });
+      // Vertical honey-wood tongue-and-groove lower wainscot slats along left & right walls
+      [-0.75, 0.75].forEach(sz => {
+        for (let sx = -0.56; sx <= 0.56; sx += 0.28) {
+          parts.push(
+            bakeVertexColorGradient(
+              new THREE.BoxGeometry(0.24, 0.44, 0.04).translate(sx, 0.39, sz),
+              '#D49A60',
+              '#9E6838',
+              true
+            )
+          );
+        }
+        // Cozy side window frame + sunlit glass + flowerbox
+        parts.push(
+          bakeVertexColorGradient(
+            new THREE.BoxGeometry(0.46, 0.36, 0.06).translate(0, 0.80, sz),
+            '#A86E3D',
+            '#734520',
+            true
+          )
+        );
+        parts.push(
+          bakeVertexColorGradient(
+            new THREE.BoxGeometry(0.36, 0.26, 0.075).translate(0, 0.80, sz),
+            '#FFF5C2',
+            '#FFD870',
+            true
+          )
+        );
+        parts.push(
+          bakeVertexColorGradient(
+            new THREE.BoxGeometry(0.035, 0.28, 0.085).translate(0, 0.80, sz),
+            '#FFFDF8',
+            '#E2CFAF',
+            true
+          )
+        );
+      });
+      // Front Recessed Dark Garage Portal (`+X` face) + Cream Arch Surround + Brass Entry Lantern!
+      parts.push(
+        bakeVertexColorGradient(
+          new THREE.BoxGeometry(0.10, 0.88, 1.06).translate(0.74, 0.58, 0),
+          '#FFFDF8',
+          '#E2CFAF',
+          true
+        )
       );
-      this.hutchSharedGeo = mergeGeometries([p1, p2, p3], false);
+      parts.push(
+        bakeVertexColorGradient(
+          new THREE.BoxGeometry(0.12, 0.78, 0.90).translate(0.755, 0.54, 0),
+          '#3B261C',
+          '#1F130D',
+          true
+        )
+      );
+      // Striped red-and-cream garage portal header sign + glowing brass overhead bulb
+      parts.push(
+        bakeVertexColorGradient(
+          new RoundedBoxGeometry(0.14, 0.14, 1.12, 1, 0.02).translate(0.78, 1.04, 0),
+          '#FF8FA9',
+          '#D85C7A',
+          true
+        )
+      );
+      parts.push(
+        bakeVertexColorGradient(
+          new THREE.SphereGeometry(0.075, 10, 8).translate(0.84, 1.04, 0),
+          '#FFFDF0',
+          '#FFE066',
+          true
+        )
+      );
+      // Pitched Shingled Timber Roof (2 slopes + 3 overlapping tile courses + ridge beam!)
+      [-1, 1].forEach(sideZ => {
+        const tilt = sideZ > 0 ? 0.52 : -0.52;
+        const baseSlope = new RoundedBoxGeometry(1.78, 0.09, 1.06, 1, 0.02);
+        baseSlope.rotateX(tilt);
+        baseSlope.translate(0, 1.38, sideZ * 0.44);
+        parts.push(bakeVertexColorGradient(baseSlope, '#E08B66', '#B35D3C', true));
+        for (let r = 0; r < 3; r++) {
+          const u = (r + 0.5) / 3;
+          const course = new THREE.BoxGeometry(1.82, 0.045, 0.34);
+          course.rotateX(tilt);
+          course.translate(0, 1.18 + u * 0.44, sideZ * (0.82 * (1 - u) + 0.08));
+          parts.push(bakeVertexColorGradient(course, r % 2 === 0 ? '#EA9A76' : '#D47E58', '#A85334', true));
+        }
+      });
+      parts.push(
+        bakeVertexColorGradient(
+          new RoundedBoxGeometry(1.86, 0.10, 0.16, 1, 0.025).translate(0, 1.66, 0),
+          '#FFFDF8',
+          '#E2CFAF',
+          true
+        )
+      );
+      this.hutchSharedGeo = mergeGeometries(parts, false);
     }
-    const m = new THREE.Mesh(this.hutchSharedGeo, getCozyVertexColorMaterial(0.74));
+    const m = new THREE.Mesh(this.hutchSharedGeo, getCozyWoodCartMaterial());
     m.castShadow = true;
     m.receiveShadow = true;
+    m.userData.pbrSurface = 'wood_plank';
     return m;
   }
 

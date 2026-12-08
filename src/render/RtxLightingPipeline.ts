@@ -7,6 +7,16 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
 import { getCozyCraftGrainMap } from './shaders/CozyToyMaterial';
+import {
+  getPhotorealBarkPbr,
+  getPhotorealCourtyardPlazaPbr,
+  getPhotorealFieldstonePbr,
+  getPhotorealGraniteRockPbr,
+  getPhotorealMeadowGroundPbr,
+  getPhotorealShingleRoofPbr,
+  getPhotorealStuccoPbr,
+  getPhotorealWoodPlankPbr
+} from './shaders/PhotorealPbrTextures';
 
 let sharedRtxCartMat: THREE.MeshPhysicalMaterial | null = null;
 let sharedRtxRotatorMat: THREE.MeshPhysicalMaterial | null = null;
@@ -15,19 +25,42 @@ let sharedRtxRotatorMat: THREE.MeshPhysicalMaterial | null = null;
  * Glossy Automotive-Lacquer Clearcoat PBR Material for Ultra Vehicles:
  * Calibrated energy-conserving enamel + crisp clearcoat sky reflections (vivid colors, zero whitewash!).
  */
+/**
+ * Photorealistic Automotive Multi-Material PBR Shader for Ultra Vehicles (1 draw call!):
+ * Automatically differentiates Matte Rubber Tires (high roughness), Mirror-Reflective Tinted Glass
+ * (near-zero roughness sky sheen), and Glossy Automotive Clearcoat Lacquer Enamel!
+ */
 export function getRtxClearcoatCartMaterial(): THREE.MeshPhysicalMaterial {
   if (sharedRtxCartMat) return sharedRtxCartMat;
-  sharedRtxCartMat = new THREE.MeshPhysicalMaterial({
+  const microGrainNormal = getPhotorealStuccoPbr()?.normalMap ?? null;
+  const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: getCozyCraftGrainMap(),
+    normalMap: microGrainNormal,
+    normalScale: new THREE.Vector2(0.05, 0.05),
     vertexColors: true,
-    roughness: 0.30,
-    metalness: 0.05,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.14,
-    reflectivity: 0.88,
-    envMapIntensity: 0.92
+    roughness: 0.24,
+    metalness: 0.10,
+    clearcoat: 0.96,
+    clearcoatRoughness: 0.09,
+    reflectivity: 0.94,
+    envMapIntensity: 1.05
   });
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+       float vLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+       // Dark vulcanized rubber tires & wheel-well liners -> crisp matte rubber!
+       float rubberMask = 1.0 - smoothstep(0.06, 0.16, vLum);
+       // Sky-tinted glass windshields & windows -> sleek mirror automotive glass!
+       float glassMask = smoothstep(0.08, 0.22, diffuseColor.b - diffuseColor.r) * smoothstep(0.50, 0.72, diffuseColor.g);
+       roughnessFactor = mix(roughnessFactor, 0.90, rubberMask);
+       roughnessFactor = mix(roughnessFactor, 0.05, glassMask);`
+    );
+  };
+  mat.customProgramCacheKey = () => 'hopstop-ultra-automotive-multimat-v2';
+  sharedRtxCartMat = mat;
   return sharedRtxCartMat;
 }
 
@@ -59,7 +92,7 @@ export function buildOutdoorRtxEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
 
   const envScene = new THREE.Scene();
 
-  // Calibrated outdoor sky-to-meadow reflection dome (rich chromatic reflections, never blown-out white!)
+  // Golden Late-Afternoon Clear Sky-to-Meadow Reflection Dome (rich golden sunlight vs cool sky blue!)
   const skyDomeMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     vertexShader: /* glsl */ `
@@ -73,12 +106,12 @@ export function buildOutdoorRtxEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
       varying vec3 vDir;
       void main() {
         float y = vDir.y;
-        vec3 zenith = vec3(0.32, 0.56, 0.86);
-        vec3 horizon = vec3(0.86, 0.78, 0.66);
-        vec3 ground = vec3(0.28, 0.36, 0.22);
+        vec3 zenith = vec3(0.24, 0.56, 0.96);
+        vec3 horizon = vec3(1.12, 0.92, 0.64);
+        vec3 ground = vec3(0.32, 0.46, 0.22);
         vec3 col = y >= 0.0
-          ? mix(horizon, zenith, smoothstep(0.0, 0.65, y))
-          : mix(horizon * 0.75, ground, smoothstep(0.0, 0.45, -y));
+          ? mix(horizon, zenith, smoothstep(0.0, 0.58, y))
+          : mix(horizon * 0.76, ground, smoothstep(0.0, 0.42, -y));
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -86,17 +119,17 @@ export function buildOutdoorRtxEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(24, 24, 16), skyDomeMat);
   envScene.add(skyDome);
 
-  // Tight golden sun disc strictly for crisp specular glints on clearcoat paint & water!
-  const sunDiscGeo = new THREE.SphereGeometry(2.1, 14, 10);
-  const sunDiscMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.3, 1.75) });
+  // Radiant golden-hour sun disc aligned with key DirectionalLight `[18, 17, 14]` for crisp specular glints!
+  const sunDiscGeo = new THREE.SphereGeometry(2.3, 14, 10);
+  const sunDiscMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 2.85, 1.75) });
   const sunDisc = new THREE.Mesh(sunDiscGeo, sunDiscMat);
-  sunDisc.position.set(11, 18, 12);
+  sunDisc.position.set(16, 15, 12);
   envScene.add(sunDisc);
 
-  // Subtle cool-sky fill card on opposite side for realistic 3D rim reflections on curved fenders
-  const fillGeo = new THREE.PlaneGeometry(12, 8);
+  // Cool sky-blue fill bounce card opposite the sun for authentic golden-vs-blue photographic separation!
+  const fillGeo = new THREE.PlaneGeometry(14, 9);
   const fillMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0.75, 0.92, 1.15),
+    color: new THREE.Color(0.64, 0.88, 1.18),
     side: THREE.DoubleSide
   });
   const fillCard = new THREE.Mesh(fillGeo, fillMat);
@@ -121,7 +154,15 @@ export function buildOutdoorRtxEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
  * (preserving textures, vertex colors, transparency, and foliage wind sway!) with zero diorama rebuild!
  */
 export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolean): void {
-  const matCache = new Map<THREE.Material, THREE.Material>();
+  const matCache = new Map<string, THREE.Material>();
+  const plazaPbr = enabled ? getPhotorealCourtyardPlazaPbr() : null;
+  const meadowPbr = enabled ? getPhotorealMeadowGroundPbr() : null;
+  const barkPbr = enabled ? getPhotorealBarkPbr() : null;
+  const woodPbr = enabled ? getPhotorealWoodPlankPbr() : null;
+  const stonePbr = enabled ? getPhotorealFieldstonePbr() : null;
+  const shinglePbr = enabled ? getPhotorealShingleRoofPbr() : null;
+  const stuccoPbr = enabled ? getPhotorealStuccoPbr() : null;
+  const granitePbr = enabled ? getPhotorealGraniteRockPbr() : null;
 
   envGroup.traverse(obj => {
     const mesh = obj as THREE.Mesh;
@@ -140,73 +181,263 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
     if (!(stdMat instanceof THREE.MeshToonMaterial)) return;
 
     mesh.userData.__stdMat = stdMat;
+    const pbrSurface = String(mesh.userData?.pbrSurface ?? '');
+    const cacheKey = `${stdMat.uuid}_${pbrSurface}`;
     let rtxMat = mesh.userData.__rtxMat as THREE.Material | undefined;
     if (!rtxMat) {
-      rtxMat = matCache.get(stdMat);
+      rtxMat = matCache.get(cacheKey);
     }
     if (!rtxMat) {
       const isFoliageWind = Boolean(stdMat.userData?.windUniforms);
-      const isArchitectural = !isFoliageWind && !stdMat.map && stdMat.vertexColors === true;
+      const isBotanicalCard = Boolean(stdMat.userData?.botanicalCard);
+      const isGrassBlade = Boolean(stdMat.userData?.isGrassBlade);
 
-      if (isArchitectural) {
+      if (isBotanicalCard) {
+        // AAA Botanical Alpha-Cutout PBR Foliage with Tangent Normal Map + Backlit Golden Subsurface Glow!
+        const cardNormal = (stdMat.userData.cardNormalMap as THREE.DataTexture | null) ?? null;
+        const isGroundClump = Boolean(stdMat.userData.isGroundClump);
+        const windUniforms = stdMat.userData.windUniforms as { uTime: { value: number } };
+        const windStrength = Number(stdMat.userData.windStrength ?? 1.0);
+        const pbr = new THREE.MeshStandardMaterial({
+          color: stdMat.color.clone(),
+          map: stdMat.map,
+          normalMap: cardNormal,
+          normalScale: new THREE.Vector2(0.95, 0.95),
+          alphaTest: stdMat.alphaTest || 0.36,
+          vertexColors: stdMat.vertexColors,
+          side: THREE.DoubleSide,
+          roughness: isGroundClump ? 0.68 : 0.60,
+          metalness: 0.0,
+          envMapIntensity: 0.56
+        });
+        pbr.onBeforeCompile = shader => {
+          shader.uniforms.uTime = windUniforms.uTime;
+          shader.uniforms.uWindStrength = { value: windStrength };
+          shader.vertexShader =
+            'uniform float uTime;\nuniform float uWindStrength;\nvarying float vLeafHeight;\n' +
+            shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              isGroundClump
+                ? `#include <begin_vertex>
+                   #ifdef USE_INSTANCING
+                     float cPhase = instanceMatrix[3].x * 0.48 + instanceMatrix[3].z * 0.38;
+                   #else
+                     float cPhase = position.x * 0.48 + position.z * 0.38;
+                   #endif
+                   float bend = clamp(position.y / 0.48, 0.0, 1.35);
+                   vLeafHeight = bend;
+                   float bSq = bend * bend;
+                   float gust = 0.68 + 0.42 * sin(uTime * 1.1 + cPhase * 0.4);
+                   transformed.x += sin(uTime * 2.25 + cPhase * 1.9) * 0.072 * uWindStrength * gust * bSq;
+                   transformed.z += cos(uTime * 1.75 + cPhase * 1.5) * 0.036 * uWindStrength * gust * bSq;`
+                : `#include <begin_vertex>
+                   #ifdef USE_INSTANCING
+                     float wPhase = instanceMatrix[3].x * 0.55 + instanceMatrix[3].z * 0.42;
+                   #else
+                     float wPhase = position.x * 0.5 + position.z * 0.4;
+                   #endif
+                   float swayH = max(position.y - 0.30, 0.0);
+                   vLeafHeight = clamp(position.y / 2.2, 0.0, 1.0);
+                   float flutter = sin(uTime * 3.8 + wPhase * 2.4 + position.x * 4.5 + position.z * 4.5) * 0.022;
+                   transformed.x += sin(uTime * 1.9 + wPhase) * 0.048 * swayH * uWindStrength + flutter;
+                   transformed.z += cos(uTime * 1.5 + wPhase * 1.3) * 0.024 * swayH * uWindStrength + flutter * 0.6;`
+            );
+          shader.fragmentShader =
+            'varying float vLeafHeight;\n' +
+            shader.fragmentShader.replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+               // Golden-Hour Subsurface Backlit Leaf Translucency (Last-of-Us sunlit canopy & grass glow!)
+               vec3 fV = normalize(vViewPosition + vec3(1e-5));
+               vec3 sunView = normalize(vec3(0.55, 0.48, 0.42));
+               float backTrans = pow(clamp(dot(-fV, sunView) * 0.5 + 0.5, 0.0, 1.0), 2.2);
+               vec3 goldenLeafGlow = diffuseColor.rgb * vec3(1.12, 1.02, 0.72) * (0.045 + 0.14 * backTrans * clamp(vLeafHeight, 0.2, 1.0));
+               totalEmissiveRadiance += goldenLeafGlow;`
+            );
+        };
+        pbr.customProgramCacheKey = () =>
+          `ultra-botanical-card-pbr-v1-${isGroundClump ? 'g' : 't'}-${windStrength.toFixed(2)}`;
+        rtxMat = pbr;
+      } else if (pbrSurface === 'cobblestone' && plazaPbr) {
         rtxMat = new THREE.MeshPhysicalMaterial({
           color: stdMat.color.clone(),
-          emissive: stdMat.emissive.clone(),
-          emissiveIntensity: stdMat.emissiveIntensity * 0.5,
-          vertexColors: stdMat.vertexColors,
-          transparent: stdMat.transparent,
-          opacity: stdMat.opacity,
-          side: stdMat.side,
+          map: plazaPbr.map,
+          normalMap: plazaPbr.normalMap,
+          normalScale: new THREE.Vector2(0.88, 0.88),
+          roughnessMap: plazaPbr.roughnessMap,
+          roughness: 0.74,
+          metalness: 0.0,
+          clearcoat: 0.14,
+          clearcoatRoughness: 0.34,
+          envMapIntensity: 0.56
+        });
+      } else if (pbrSurface === 'meadow' && meadowPbr) {
+        rtxMat = new THREE.MeshStandardMaterial({
+          color: stdMat.color.clone(),
+          map: meadowPbr.map,
+          normalMap: meadowPbr.normalMap,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: meadowPbr.roughnessMap,
+          vertexColors: true,
+          roughness: 0.86,
+          metalness: 0.0,
+          envMapIntensity: 0.42
+        });
+      } else if (pbrSurface === 'bark' && barkPbr) {
+        rtxMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: barkPbr.map,
+          normalMap: barkPbr.normalMap,
+          normalScale: new THREE.Vector2(1.15, 1.15),
+          roughnessMap: barkPbr.roughnessMap,
+          vertexColors: true,
+          roughness: 0.90,
+          metalness: 0.0,
+          envMapIntensity: 0.40
+        });
+      } else if (pbrSurface === 'granite' && granitePbr) {
+        rtxMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: granitePbr.map,
+          normalMap: granitePbr.normalMap,
+          normalScale: new THREE.Vector2(1.10, 1.10),
+          roughnessMap: granitePbr.roughnessMap,
+          vertexColors: true,
+          roughness: 0.62,
+          metalness: 0.04,
+          envMapIntensity: 0.65
+        });
+      } else if (pbrSurface === 'fieldstone' && stonePbr) {
+        rtxMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: stonePbr.map,
+          normalMap: stonePbr.normalMap,
+          normalScale: new THREE.Vector2(0.95, 0.95),
+          roughnessMap: stonePbr.roughnessMap,
+          vertexColors: true,
+          roughness: 0.78,
+          metalness: 0.02,
+          envMapIntensity: 0.52
+        });
+      } else if (pbrSurface === 'shingle_roof' && shinglePbr) {
+        rtxMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          map: shinglePbr.map,
+          normalMap: shinglePbr.normalMap,
+          normalScale: new THREE.Vector2(1.05, 1.05),
+          roughnessMap: shinglePbr.roughnessMap,
+          vertexColors: true,
           roughness: 0.56,
           metalness: 0.02,
-          clearcoat: 0.24,
-          clearcoatRoughness: 0.28,
-          envMapIntensity: 0.58
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.36,
+          envMapIntensity: 0.60
+        });
+      } else if (pbrSurface === 'wood_plank' && woodPbr) {
+        rtxMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: woodPbr.map,
+          normalMap: woodPbr.normalMap,
+          normalScale: new THREE.Vector2(0.82, 0.82),
+          roughnessMap: woodPbr.roughnessMap,
+          vertexColors: true,
+          roughness: 0.68,
+          metalness: 0.02,
+          envMapIntensity: 0.52
+        });
+      } else if ((pbrSurface === 'stucco' || pbrSurface === 'wood_stucco') && stuccoPbr) {
+        rtxMat = new THREE.MeshPhysicalMaterial({
+          color: stdMat.color.clone(),
+          map: stuccoPbr.map,
+          normalMap: stuccoPbr.normalMap,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          roughnessMap: stuccoPbr.roughnessMap,
+          vertexColors: stdMat.vertexColors,
+          roughness: 0.64,
+          metalness: 0.02,
+          clearcoat: 0.14,
+          clearcoatRoughness: 0.38,
+          envMapIntensity: 0.54
         });
       } else {
         const pbr = new THREE.MeshStandardMaterial({
           color: stdMat.color.clone(),
           emissive: stdMat.emissive.clone(),
           emissiveIntensity: stdMat.emissiveIntensity * 0.5,
-          map: stdMat.map,
+          map: pbrSurface === 'cobblestone_soft' && stuccoPbr ? stuccoPbr.map : stdMat.map,
+          normalMap: pbrSurface === 'cobblestone_soft' && stuccoPbr ? stuccoPbr.normalMap : null,
+          normalScale: new THREE.Vector2(0.45, 0.45),
           vertexColors: stdMat.vertexColors,
           transparent: stdMat.transparent,
           opacity: stdMat.opacity,
           side: stdMat.side,
-          roughness: isFoliageWind ? 0.74 : 0.86,
+          roughness: isGrassBlade ? 0.64 : isFoliageWind ? 0.68 : 0.80,
           metalness: 0.0,
-          envMapIntensity: isFoliageWind ? 0.42 : 0.36
+          envMapIntensity: isGrassBlade ? 0.54 : isFoliageWind ? 0.54 : 0.48
         });
 
-        // Preserve live breeze sway vertex animation on foliage & wildflower instanced meshes!
+        // Preserve live breeze sway vertex animation on 3D grass blades, reeds & wildflowers!
         if (isFoliageWind) {
           const windUniforms = stdMat.userData.windUniforms as { uTime: { value: number } };
           const windStrength = Number(stdMat.userData.windStrength ?? 1.0);
-          pbr.onBeforeCompile = shader => {
-            shader.uniforms.uTime = windUniforms.uTime;
-            shader.uniforms.uWindStrength = { value: windStrength };
-            shader.vertexShader =
-              'uniform float uTime;\nuniform float uWindStrength;\n' +
-              shader.vertexShader.replace(
-                '#include <begin_vertex>',
-                `#include <begin_vertex>
-                 #ifdef USE_INSTANCING
-                   float wPhase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.35;
-                 #else
-                   float wPhase = position.x * 0.4 + position.z * 0.3;
-                 #endif
-                 float swayH = clamp(position.y, 0.0, 2.2);
-                 transformed.x += sin(uTime * 1.9 + wPhase) * 0.055 * swayH * uWindStrength;
-                 transformed.z += cos(uTime * 1.55 + wPhase * 1.2) * 0.032 * swayH * uWindStrength;`
-              );
-          };
-          pbr.customProgramCacheKey = () => `ultra-foliage-pbr-wind-v2-${windStrength.toFixed(2)}`;
+          if (isGrassBlade) {
+            pbr.onBeforeCompile = shader => {
+              shader.uniforms.uTime = windUniforms.uTime;
+              shader.uniforms.uWindStrength = { value: windStrength };
+              shader.vertexShader =
+                'uniform float uTime;\nuniform float uWindStrength;\nvarying float vGrassTip;\n' +
+                shader.vertexShader.replace(
+                  '#include <begin_vertex>',
+                  `#include <begin_vertex>
+                   #ifdef USE_INSTANCING
+                     float gPhase = instanceMatrix[3].x * 0.42 + instanceMatrix[3].z * 0.36;
+                   #else
+                     float gPhase = position.x * 0.42 + position.z * 0.36;
+                   #endif
+                   float bend = clamp(position.y / 0.32, 0.0, 1.25);
+                   vGrassTip = bend;
+                   float bSq = bend * bend;
+                   float gust = 0.65 + 0.45 * sin(uTime * 1.15 + gPhase * 0.45);
+                   transformed.x += sin(uTime * 2.25 + gPhase * 2.1) * 0.068 * uWindStrength * gust * bSq;
+                   transformed.z += cos(uTime * 1.75 + gPhase * 1.7) * 0.036 * uWindStrength * gust * bSq;`
+                );
+              shader.fragmentShader =
+                'varying float vGrassTip;\n' +
+                shader.fragmentShader.replace(
+                  '#include <emissivemap_fragment>',
+                  `#include <emissivemap_fragment>
+                   // Golden-hour sunlit blade-tip translucency!
+                   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.14, 1.04, 0.72) * (0.04 + 0.11 * clamp(vGrassTip, 0.0, 1.0));`
+                );
+            };
+            pbr.customProgramCacheKey = () => `ultra-grass-pbr-wind-v2-${windStrength.toFixed(2)}`;
+          } else {
+            pbr.onBeforeCompile = shader => {
+              shader.uniforms.uTime = windUniforms.uTime;
+              shader.uniforms.uWindStrength = { value: windStrength };
+              shader.vertexShader =
+                'uniform float uTime;\nuniform float uWindStrength;\n' +
+                shader.vertexShader.replace(
+                  '#include <begin_vertex>',
+                  `#include <begin_vertex>
+                   #ifdef USE_INSTANCING
+                     float wPhase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.35;
+                   #else
+                     float wPhase = position.x * 0.4 + position.z * 0.3;
+                   #endif
+                   float swayH = clamp(position.y, 0.0, 2.2);
+                   transformed.x += sin(uTime * 1.9 + wPhase) * 0.055 * swayH * uWindStrength;
+                   transformed.z += cos(uTime * 1.55 + wPhase * 1.2) * 0.032 * swayH * uWindStrength;`
+                );
+            };
+            pbr.customProgramCacheKey = () => `ultra-foliage-pbr-wind-v2-${windStrength.toFixed(2)}`;
+          }
         }
         rtxMat = pbr;
       }
 
       rtxMat.userData.disposeOnRebuild = true;
-      matCache.set(stdMat, rtxMat);
+      matCache.set(cacheKey, rtxMat);
     }
 
     mesh.userData.__rtxMat = rtxMat;
@@ -262,9 +493,24 @@ const ULTRA_RCAS_SHADER = {
       vec3 sharp = (e + w * (b + d + f + h)) / max(1.0 + 4.0 * w, 0.0001);
       sharp = clamp(sharp, 0.0, 1.0);
 
-      // Keep pastel colors rich and crisp under ACES Filmic tone mapping
+      // Photographic Golden-Hour Sunlight Color Grading + Subtle Diagonal Sunbeams (Last-of-Us warmth & depth!)
       float lS = luma(sharp);
-      vec3 graded = mix(vec3(lS), sharp, 1.07);
+      // Warm golden-sun highlight lift + crisp emerald/cool shadow contrast (eliminates dullness/xỉn màu!)
+      vec3 shadowTone = vec3(0.95, 0.99, 1.04);
+      vec3 sunHighlightTone = vec3(1.07, 1.01, 0.89);
+      vec3 graded = sharp * mix(shadowTone, sunHighlightTone, smoothstep(0.18, 0.86, lS));
+      // Gentle filmic S-curve micro-contrast + rich natural chroma (1.15)
+      graded = mix(graded, graded * graded * (3.0 - 2.0 * graded), 0.14);
+      float lG = luma(graded);
+      graded = mix(vec3(lG), graded, 1.15);
+
+      // Subtle golden late-afternoon sun-glow & soft sunbeams streaming from upper-right sky!
+      float sunCorner = clamp(1.0 - length((vUv - vec2(0.88, 0.96)) * vec2(1.15, 1.35)), 0.0, 1.0);
+      float rayAngle = atan(vUv.y - 1.04, vUv.x - 0.94);
+      float rays = 0.55 + 0.45 * sin(rayAngle * 14.0) * cos(rayAngle * 7.0 + 0.8);
+      float sunVeil = pow(sunCorner, 2.2) * (0.045 + 0.035 * rays);
+      graded += vec3(1.0, 0.88, 0.56) * sunVeil;
+
       gl_FragColor = vec4(clamp(graded, 0.0, 1.0), centerSample.a);
     }
   `
@@ -304,15 +550,15 @@ export class RtxPostComposer {
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(safeW, safeH);
 
-    // 1. Real-Time Contact Ambient Occlusion + Beauty Pass (warm sunlit cocoa crevices!)
+    // 1. Crisp Golden-Hour Contact Ambient Occlusion (deep sculpted crevices under tires, grass & stone walls!)
     let attachedN8ao = false;
     try {
       const aoPass = new N8AOPass(scene, camera, safeW, safeH);
       aoPass.configuration.gammaCorrection = false; // Handled cleanly once by OutputPass!
-      aoPass.configuration.aoRadius = 1.40;
-      aoPass.configuration.distanceFalloff = 1.20;
-      aoPass.configuration.intensity = 2.35;
-      aoPass.configuration.color = new THREE.Color(0x3e2414);
+      aoPass.configuration.aoRadius = 1.00;
+      aoPass.configuration.distanceFalloff = 1.40;
+      aoPass.configuration.intensity = 1.82;
+      aoPass.configuration.color = new THREE.Color(0x362618);
       aoPass.configuration.halfRes = isMobile;
       aoPass.configuration.aoSamples = isMobile ? 8 : 16;
       aoPass.configuration.denoiseSamples = isMobile ? 4 : 8;
@@ -329,12 +575,12 @@ export class RtxPostComposer {
       this.composer.addPass(new RenderPass(scene, camera));
     }
 
-    // 2. Ultra-Selective HDR Specular & Siren Bloom (high threshold 1.38 -> NEVER washes out sunlit ground!)
+    // 2. Selective Golden Specular & Water-Sparkle Bloom (zero milky washout!)
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(safeW, safeH),
-      0.16, // subtle premium highlight shimmer
+      0.14,
       0.42,
-      1.38
+      1.36
     );
     this.composer.addPass(this.bloomPass);
 

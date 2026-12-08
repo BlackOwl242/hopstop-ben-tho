@@ -13,7 +13,8 @@ import {
   bakeVertexColorGradient,
   getCatSnackToonGradientMap,
   getCozyVertexColorMaterial,
-  getSoftContactShadowMaterial
+  getSoftContactShadowMaterial,
+  getVelvetFurNormalMap
 } from '../shaders/CozyToyMaterial';
 
 export type { RabbitSpeciesId };
@@ -252,9 +253,9 @@ function applyRabbitCoatTintShaderPatch(
          vec3 nView = normalize(vNormal + vec3(1e-5));
          vec3 vDir = normalize(vViewPosition + vec3(1e-5));
          float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
-         // Subtle warm velvet backlit rim (energy-conserving, zero white blowout!)
-         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.6);
-         totalEmissiveRadiance += diffuseColor.rgb * (0.035 + velvetRim * 0.14);`
+         // Golden-Hour Subsurface Plush Fur Rim Glow (warm golden sun halo along velvety ears & cheeks!)
+         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.4);
+         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.12, 1.01, 0.80) * (0.045 + velvetRim * 0.20);`
       : `#include <emissivemap_fragment>
          vec3 nView = normalize(vNormal + vec3(1e-5));
          vec3 vDir = normalize(vViewPosition + vec3(1e-5));
@@ -484,22 +485,25 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       );
       sharedInstancedCoatMat = instMat;
 
-      // Physically-Based Backlit Velvet Plush Material for Ultra Lighting mode!
+      // Physically-Based Backlit Velvet Plush Material with Micro-Fur Normal Weave for Ultra Mode!
+      const furNormal = getVelvetFurNormalMap();
       const rtxInstMat = new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
         map: loadedTex,
-        roughness: 0.82,
+        normalMap: furNormal,
+        normalScale: new THREE.Vector2(0.46, 0.46),
+        roughness: 0.74,
         metalness: 0.0,
-        sheen: 0.85,
-        sheenRoughness: 0.48,
-        sheenColor: new THREE.Color('#FFEED6'),
-        envMapIntensity: 0.55
+        sheen: 0.95,
+        sheenRoughness: 0.40,
+        sheenColor: new THREE.Color('#FFF0CC'),
+        envMapIntensity: 0.72
       });
       applyRabbitCoatTintShaderPatch(
         rtxInstMat,
         new THREE.Color(0xffffff),
-        'ultra-rabbit-inst-plush-v2',
-        0.14,
+        'ultra-rabbit-inst-plush-v4-golden',
+        0.18,
         true
       );
       sharedRtxInstancedCoatMat = rtxInstMat;

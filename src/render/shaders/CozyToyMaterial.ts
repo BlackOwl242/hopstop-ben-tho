@@ -16,6 +16,10 @@ let subtleGrainTex: THREE.CanvasTexture | null = null;
 let cachedFoliageTex: THREE.CanvasTexture | null = null;
 let cachedSoftGroundTex: THREE.CanvasTexture | null = null;
 let cachedCloudSpriteTex: THREE.CanvasTexture | null = null;
+let cachedCobblePbrMaps: { normalMap: THREE.DataTexture; roughnessMap: THREE.CanvasTexture } | null = null;
+let cachedMeadowNormalMap: THREE.DataTexture | null = null;
+let cachedWoodStuccoNormalMap: THREE.DataTexture | null = null;
+let cachedVelvetFurNormalMap: THREE.DataTexture | null = null;
 
 function createSeededRand(seedInit: number): () => number {
   let seed = seedInit;
@@ -242,6 +246,272 @@ export function getPainterlyCloudSpriteTexture(): THREE.CanvasTexture | null {
   tex.colorSpace = THREE.SRGBColorSpace;
   cachedCloudSpriteTex = tex;
   return tex;
+}
+
+/**
+ * Converts a tileable grayscale heightfield Canvas into a seamless tangent-space NormalMap (`DataTexture`)
+ * using a wrapping 3x3 Sobel gradient kernel (0 external files, instant startup!).
+ */
+function heightCanvasToNormalTexture(
+  canvas: HTMLCanvasElement,
+  strength: number,
+  repeatX: number,
+  repeatY: number
+): THREE.DataTexture {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d')!;
+  const src = ctx.getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(w * h * 4);
+
+  const sampleH = (x: number, y: number): number => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return src[(wy * w + wx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sampleH(x - 1, y - 1);
+      const t = sampleH(x, y - 1);
+      const tr = sampleH(x + 1, y - 1);
+      const l = sampleH(x - 1, y);
+      const r = sampleH(x + 1, y);
+      const bl = sampleH(x - 1, y + 1);
+      const b = sampleH(x, y + 1);
+      const br = sampleH(x + 1, y + 1);
+
+      const dX = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dY = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const nx = -dX;
+      const ny = -dY;
+      const nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+
+      const idx = (y * w + x) * 4;
+      out[idx] = Math.max(0, Math.min(255, Math.round((nx * invLen * 0.5 + 0.5) * 255)));
+      out[idx + 1] = Math.max(0, Math.min(255, Math.round((ny * invLen * 0.5 + 0.5) * 255)));
+      out[idx + 2] = Math.max(0, Math.min(255, Math.round((nz * invLen * 0.5 + 0.5) * 255)));
+      out[idx + 3] = 255;
+    }
+  }
+
+  const tex = new THREE.DataTexture(out, w, h, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Procedural 256x256 PBR Cobblestone Mortar Relief Normal Map + Roughness Map
+ * matched 1:1 to the 8x8 staggered travertine courtyard slab layout (`repeat: 2.5 x 2.3`)!
+ */
+export function getCobblestonePbrMaps(): {
+  normalMap: THREE.DataTexture;
+  roughnessMap: THREE.CanvasTexture;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedCobblePbrMaps) return cachedCobblePbrMaps;
+
+  const size = 256;
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = size;
+  hCanvas.height = size;
+  const ctxH = hCanvas.getContext('2d')!;
+  ctxH.fillStyle = '#242424'; // recessed mortar grout
+  ctxH.fillRect(0, 0, size, size);
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const ctxR = rCanvas.getContext('2d')!;
+  ctxR.fillStyle = '#F0F0F0'; // matte dusty grout joints (high roughness)
+  ctxR.fillRect(0, 0, size, size);
+
+  const rand = createSeededRand(777);
+  const rows = 8;
+  const cols = 8;
+  const cw = size / cols;
+  const ch = size / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const xShift = (r % 2) * (cw * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const x = col * cw + xShift;
+      const y = r * ch;
+      const elev = Math.round(212 + rand() * 34);
+      // Soft beveled outer stone edge -> raised top face
+      ctxH.fillStyle = `rgb(${elev - 48}, ${elev - 48}, ${elev - 48})`;
+      ctxH.fillRect(x + 1.5, y + 1.5, cw - 3, ch - 3);
+      ctxH.fillStyle = `rgb(${elev}, ${elev}, ${elev})`;
+      ctxH.fillRect(x + 3.0, y + 3.0, cw - 6, ch - 6);
+
+      // Subtle micro-pitting across stone face for tactile PBR light catch
+      for (let p = 0; p < 8; p++) {
+        const px = x + 4 + rand() * (cw - 8);
+        const py = y + 4 + rand() * (ch - 8);
+        const pit = elev - 18 + Math.round(rand() * 14);
+        ctxH.fillStyle = `rgb(${pit}, ${pit}, ${pit})`;
+        ctxH.fillRect(px, py, 2.2, 2.2);
+      }
+
+      // Smooth satin travertine stone face (lower roughness ~0.60..0.72)
+      const roughByte = Math.round(156 + rand() * 32);
+      ctxR.fillStyle = `rgb(${roughByte}, ${roughByte}, ${roughByte})`;
+      ctxR.fillRect(x + 2.5, y + 2.5, cw - 5, ch - 5);
+    }
+  }
+
+  const normalMap = heightCanvasToNormalTexture(hCanvas, 1.55, 2.5, 2.3);
+  const roughnessMap = new THREE.CanvasTexture(rCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2.5, 2.3);
+  roughnessMap.anisotropy = 4;
+
+  cachedCobblePbrMaps = { normalMap, roughnessMap };
+  return cachedCobblePbrMaps;
+}
+
+/**
+ * Procedural 256x256 Seamless Meadow Micro-Blade & Clover Relief Normal Map!
+ */
+export function getMeadowMicroNormalMap(): THREE.DataTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedMeadowNormalMap) return cachedMeadowNormalMap;
+
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  const rand = createSeededRand(5151);
+  // Soft undulating soil & moss pads
+  for (let i = 0; i < 65; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 10 + rand() * 20;
+    const bright = i % 2 === 0;
+    ctx.fillStyle = bright ? 'rgba(210,210,210,0.22)' : 'rgba(60,60,60,0.22)';
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox + r < 0 || x + ox - r > size || y + oy + r < 0 || y + oy - r > size) continue;
+        ctx.beginPath();
+        ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  // Crisp short micro-grass blade ridges
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 620; i++) {
+    const gx = rand() * size;
+    const gy = rand() * size;
+    const len = 4 + rand() * 7;
+    const dx = (rand() - 0.5) * 4.5;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(235,235,235,0.45)' : 'rgba(45,45,45,0.36)';
+    ctx.lineWidth = 1.4;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (gx + ox < -10 || gx + ox > size + 10 || gy + oy < -10 || gy + oy > size + 10) continue;
+        ctx.beginPath();
+        ctx.moveTo(gx + ox, gy + oy);
+        ctx.lineTo(gx + ox + dx, gy + oy - len);
+        ctx.stroke();
+      }
+    }
+  }
+
+  cachedMeadowNormalMap = heightCanvasToNormalTexture(c, 1.35, 17, 15);
+  return cachedMeadowNormalMap;
+}
+
+/**
+ * Procedural 256x256 Handcrafted Painted Wood & Plaster Micro-Grain Normal Map
+ * for cottages, bridges, fences, wells, and miniature architectural trim!
+ */
+export function getWoodStuccoNormalMap(): THREE.DataTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedWoodStuccoNormalMap) return cachedWoodStuccoNormalMap;
+
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  const rand = createSeededRand(8842);
+  // Gentle horizontal wood grain fibers + handcrafted stucco stipple
+  for (let y = 0; y < size; y += 2) {
+    const v = 114 + Math.round(Math.sin(y * 0.24) * 14 + (rand() - 0.5) * 18);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.48)`;
+    ctx.fillRect(0, y, size, 2);
+  }
+  for (let i = 0; i < 380; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 1.6 + rand() * 3.8;
+    const shade = i % 2 === 0 ? 'rgba(215,215,215,0.22)' : 'rgba(55,55,55,0.18)';
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  cachedWoodStuccoNormalMap = heightCanvasToNormalTexture(c, 0.95, 2.4, 2.4);
+  return cachedWoodStuccoNormalMap;
+}
+
+/**
+ * Procedural 256x256 Soft Directional Plush Velvet Fur Micro-Weave Normal Map
+ * for Ultra-mode 3,380-tri sculpted rabbits!
+ */
+export function getVelvetFurNormalMap(): THREE.DataTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedVelvetFurNormalMap) return cachedVelvetFurNormalMap;
+
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  const rand = createSeededRand(9921);
+  ctx.lineCap = 'round';
+  // Fine overlapping velvety plush fiber tufts
+  for (let i = 0; i < 1100; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 3 + rand() * 5.5;
+    const sway = (rand() - 0.5) * 2.2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(232,232,232,0.42)' : 'rgba(52,52,52,0.34)';
+    ctx.lineWidth = 1.2;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox < -8 || x + ox > size + 8 || y + oy < -8 || y + oy > size + 8) continue;
+        ctx.beginPath();
+        ctx.moveTo(x + ox, y + oy);
+        ctx.lineTo(x + ox + sway, y + oy + len);
+        ctx.stroke();
+      }
+    }
+  }
+
+  cachedVelvetFurNormalMap = heightCanvasToNormalTexture(c, 0.85, 5.0, 5.0);
+  return cachedVelvetFurNormalMap;
 }
 
 /**
