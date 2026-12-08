@@ -64,6 +64,7 @@ import {
 import {
   BoosterKind,
   CartClass,
+  GraphicsQualityMode,
   LevelSimulationState,
   PlayerMetaProgress
 } from './core/types';
@@ -111,6 +112,17 @@ import { SanctuaryModal } from './ui/SanctuaryModal';
 import { ShowroomModal } from './ui/ShowroomModal';
 
 const STORAGE_KEY = 'bunny_cart_jam_meta_v2';
+const GFX_STORAGE_KEY = 'hopstop_graphics_quality_v1';
+
+function loadSavedGraphicsQuality(): GraphicsQualityMode {
+  try {
+    const raw = localStorage.getItem(GFX_STORAGE_KEY);
+    if (raw === 'smooth' || raw === 'high' || raw === 'rtx') return raw;
+  } catch {
+    // Ignore storage access errors
+  }
+  return isLowMemoryMobileDevice() ? 'smooth' : 'high';
+}
 
 const DEFAULT_META: PlayerMetaProgress = {
   currentLevel: 1,
@@ -210,9 +222,11 @@ export const App: React.FC = () => {
 
   const [lastEarnedStars, setLastEarnedStars] = useState<1 | 2 | 3>(3);
   const [lastWinBreakdown, setLastWinBreakdown] = useState<VictoryStarCriterion[]>([]);
-  const [graphicsQuality, setGraphicsQuality] = useState<'high' | 'smooth'>(() =>
-    isLowMemoryMobileDevice() ? 'smooth' : 'high'
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQualityMode>(() =>
+    loadSavedGraphicsQuality()
   );
+  const graphicsQualityRef = useRef<GraphicsQualityMode>(graphicsQuality);
+  graphicsQualityRef.current = graphicsQuality;
   const [showFpsHud, setShowFpsHud] = useState(false);
   const [highContrastMode, setHighContrastMode] = useState(false);
   const highContrastModeRef = useRef(false);
@@ -312,6 +326,7 @@ export const App: React.FC = () => {
       saveLanguage(next);
       return next;
     });
+    setToastMsg(null);
   }, []);
 
   const handleOpenPrivacyOptions = useCallback(async () => {
@@ -437,9 +452,85 @@ export const App: React.FC = () => {
     sceneControllerRef.current?.setMenuShowcaseMode(viewMode === 'menu');
   }, [viewMode]);
 
-  useEffect(() => {
-    sceneControllerRef.current?.setGraphicsQuality(graphicsQuality);
-  }, [graphicsQuality]);
+  const onSelectGraphicsQuality = useCallback((next: GraphicsQualityMode) => {
+    if (next === graphicsQualityRef.current || focusTransitionBusyRef.current) return;
+    try {
+      localStorage.setItem(GFX_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    const involvesRtx = next === 'rtx' || graphicsQualityRef.current === 'rtx';
+    if (!involvesRtx) {
+      setGraphicsQuality(next);
+      sceneControllerRef.current?.setGraphicsQuality(next, false);
+      return;
+    }
+
+    // Mask RTX Ultra shader/IBL/N8AO/shadow-map compilation behind a silky 60 FPS GPU loading curtain!
+    focusTransitionBusyRef.current = true;
+    focusTimersRef.current.forEach(id => window.clearTimeout(id));
+    focusTimersRef.current = [];
+    focusRafsRef.current.forEach(id => cancelAnimationFrame(id));
+    focusRafsRef.current = [];
+
+    soundJuice.playDispatchCart();
+    setFocusTransition({
+      kind: 'rtx',
+      phase: 'entering',
+      targetQuality: next,
+      progressPct: 24
+    });
+
+    const tCover = window.setTimeout(() => {
+      setFocusTransition({
+        kind: 'rtx',
+        phase: 'loading',
+        targetQuality: next,
+        progressPct: 68
+      });
+
+      const raf1 = requestAnimationFrame(() => {
+        const raf2 = requestAnimationFrame(() => {
+          // If enabling RTX Ultra while Focus Mode is on, turn Focus Mode off so ray-traced lighting shines immediately!
+          if (next === 'rtx' && highContrastModeRef.current) {
+            setHighContrastMode(false);
+            sceneControllerRef.current?.setHighContrastMode(false);
+          }
+          setGraphicsQuality(next);
+          sceneControllerRef.current?.setGraphicsQuality(next, true);
+
+          setFocusTransition({
+            kind: 'rtx',
+            phase: 'loading',
+            targetQuality: next,
+            progressPct: 100
+          });
+
+          const tExit = window.setTimeout(() => {
+            setFocusTransition({
+              kind: 'rtx',
+              phase: 'exiting',
+              targetQuality: next,
+              progressPct: 100
+            });
+            const tDone = window.setTimeout(() => {
+              setFocusTransition(null);
+              focusTransitionBusyRef.current = false;
+              focusTimersRef.current = [];
+              focusRafsRef.current = [];
+            }, 230);
+            focusTimersRef.current.push(tDone);
+          }, 160);
+          focusTimersRef.current.push(tExit);
+        });
+        focusRafsRef.current.push(raf2);
+      });
+      focusRafsRef.current.push(raf1);
+    }, 220);
+
+    focusTimersRef.current.push(tCover);
+  }, []);
 
   useEffect(() => {
     sceneControllerRef.current?.setShowFpsHud(showFpsHud);
@@ -459,6 +550,7 @@ export const App: React.FC = () => {
 
     // Phase 1: Pure GPU-composited curtain fades in smoothly (0 main-thread WebGL work!)
     setFocusTransition({
+      kind: 'focus',
       phase: 'entering',
       targetHighContrast: next,
       progressPct: 24
@@ -466,6 +558,7 @@ export const App: React.FC = () => {
 
     const tCover = window.setTimeout(() => {
       setFocusTransition({
+        kind: 'focus',
         phase: 'loading',
         targetHighContrast: next,
         progressPct: 68
@@ -478,6 +571,7 @@ export const App: React.FC = () => {
           sceneControllerRef.current?.setHighContrastMode(next);
 
           setFocusTransition({
+            kind: 'focus',
             phase: 'loading',
             targetHighContrast: next,
             progressPct: 100
@@ -485,6 +579,7 @@ export const App: React.FC = () => {
 
           const tExit = window.setTimeout(() => {
             setFocusTransition({
+              kind: 'focus',
               phase: 'exiting',
               targetHighContrast: next,
               progressPct: 100
@@ -599,6 +694,9 @@ export const App: React.FC = () => {
     sceneControllerRef.current = sceneCtrl;
     sceneCtrl.setMenuShowcaseMode(viewModeRef.current === 'menu', true);
     sceneCtrl.rebuildForLevel(simRef.current, metaRef.current.cartStars);
+    if (graphicsQualityRef.current !== 'high') {
+      sceneCtrl.setGraphicsQuality(graphicsQualityRef.current, false);
+    }
     // Paint exact settled frame 0 immediately so the menu NEVER flashes or jumps on startup!
     sceneCtrl.renderFrame(simRef.current, metaRef.current.cartStars, 0);
 
@@ -1231,7 +1329,7 @@ export const App: React.FC = () => {
           highContrastMode={highContrastMode}
           onToggleSound={() => setMeta(prev => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
           onToggleHaptics={() => setMeta(prev => ({ ...prev, hapticsEnabled: !prev.hapticsEnabled }))}
-          onToggleGraphics={() => setGraphicsQuality(q => (q === 'high' ? 'smooth' : 'high'))}
+          onSelectGraphics={onSelectGraphicsQuality}
           onToggleFpsHud={() => setShowFpsHud(v => !v)}
           onToggleHighContrast={onToggleHighContrast}
           onToggleLanguage={handleToggleLanguage}
@@ -1378,7 +1476,7 @@ export const App: React.FC = () => {
               </button>
             </div>
           ) : toastMsg && !cameraDrawerOpen ? (
-            <div className="mx-auto max-w-[94%] rounded-2xl border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#DFC6A8]">
+            <div className="text-balance mx-auto max-w-[96%] rounded-2xl border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#DFC6A8]">
               {toastMsg}
             </div>
           ) : null}
@@ -1861,25 +1959,48 @@ export const App: React.FC = () => {
                     : tr(lang, 'Haptics: Off', 'Rung: Tắt')}
                 </span>
               </button>
+            </div>
 
-              <button
-                onClick={() => setGraphicsQuality(q => (q === 'high' ? 'smooth' : 'high'))}
-                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
-              >
-                <GoldStarIcon filled className="h-5 w-5 shrink-0" />
-                <span className="truncate">
-                  {graphicsQuality === 'high'
-                    ? tr(lang, 'GFX: High', 'Ảnh: Đẹp')
-                    : tr(lang, 'GFX: Smooth', 'Ảnh: Mượt')}
+            {/* 3-Tier Graphics Preset Selector (Smooth / High / Ultra — zero star icon!) */}
+            <div className="mt-2 rounded-2xl border-2 border-[#5C3B28] bg-[#FFFFFF] p-2 shadow-[0_3px_0_#DFC7A9]">
+              <div className="mb-1.5 flex items-center justify-between px-0.5">
+                <span className="flex items-center gap-1.5 text-[11px] font-black text-[#4A2812]">
+                  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-[#5C3B28]" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="12" rx="2.5" fill="#FFF6D6" />
+                    <path d="M8 20h8M12 16v4" />
+                  </svg>
+                  {tr(lang, 'Graphics', 'Đồ họa')}
                 </span>
-              </button>
-
-              <button
-                onClick={handleToggleLanguage}
-                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
-              >
-                <span className="truncate">{lang === 'vi' ? 'Tiếng Việt' : 'English'}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleToggleLanguage}
+                  className="rounded-lg bg-[#FFF2DF] px-2 py-0.5 text-[10px] font-black text-[#6E4932]"
+                >
+                  {lang === 'vi' ? 'VI' : 'EN'}
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'smooth', label: tr(lang, 'Smooth', 'Mượt'), activeCls: 'bg-[#4AAEE8] text-white border-[#2274A5]' },
+                    { id: 'high', label: tr(lang, 'High', 'Đẹp'), activeCls: 'bg-[#FF8BA7] text-white border-[#C84B6D]' },
+                    { id: 'rtx', label: tr(lang, 'Ultra', 'Siêu nét'), activeCls: 'bg-[#F59F00] text-white border-[#B86800]' }
+                  ] as const
+                ).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => onSelectGraphicsQuality(opt.id)}
+                    className={`flex h-8 items-center justify-center rounded-xl border-2 text-[11px] font-black transition-transform active:scale-95 ${
+                      graphicsQuality === opt.id
+                        ? opt.activeCls
+                        : 'border-[#DFC6A8] bg-[#FFF8EB] text-[#6E4932]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <button

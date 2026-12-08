@@ -4,6 +4,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { BunnyColor, CartClass, CartEntity } from '../../core/types';
 import { BUNNY_BREEDS, WORLD_THEMES } from '../../themes/WorldThemeRegistry';
 import {
+  getRtxClearcoatCartMaterial,
+  getRtxRotatorBadgeMaterial
+} from '../RtxLightingPipeline';
+import {
   attachCozyOutline,
   bakeVertexColorGradient,
   getCozyEmissiveVcolMaterial,
@@ -1006,7 +1010,8 @@ export class CartInstancedBatcher {
   public readonly root = new THREE.Group();
   private buckets = new Map<string, CartBucket>();
   private cartBindings = new WeakMap<CartEntity, CachedCartBinding>();
-  private readonly cartMat = getCozyWoodCartMaterial();
+  private cartMat: THREE.Material = getCozyWoodCartMaterial();
+  private rtxMode = false;
   private readonly tmpPushResult: { seatSockets: THREE.Vector3[]; renderScale: number } = {
     seatSockets: [],
     renderScale: 1
@@ -1162,33 +1167,66 @@ export class CartInstancedBatcher {
     this.hintInst.frustumCulled = false;
     this.hintInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-    // Linked 90° Rotator Emblem ('↻'): High-Contrast Navy-Rimmed White Disc + Bold Cobalt-Blue & Gold Curved Spin Arrows!
+    // Linked 90° Rotator Emblem ('↻'): Smooth 32-Segment Navy-Rimmed White Disc + Unified Beveled Curved Arrows!
     const rotParts: THREE.BufferGeometry[] = [];
-    const rotRim = new THREE.CylinderGeometry(0.45, 0.47, 0.06, 14);
-    rotRim.translate(0, 0.02, 0);
-    rotParts.push(bakeVertexColorGradient(rotRim, '#28385E', '#182442', true));
-    const rotPlate = new THREE.CylinderGeometry(0.39, 0.39, 0.055, 14);
-    rotPlate.translate(0, 0.045, 0);
-    rotParts.push(bakeVertexColorGradient(rotPlate, '#FFFFFF', '#EEF4FF', true));
-    const rotArc1 = new THREE.TorusGeometry(0.25, 0.068, 6, 12, Math.PI * 0.72);
-    rotArc1.rotateX(Math.PI * 0.5);
-    rotArc1.translate(0, 0.095, 0);
-    rotParts.push(bakeVertexColorGradient(rotArc1, '#0096FF', '#0056CC', true));
-    const rotArc2 = new THREE.TorusGeometry(0.25, 0.068, 6, 12, Math.PI * 0.72);
-    rotArc2.rotateX(Math.PI * 0.5);
-    rotArc2.rotateY(Math.PI);
-    rotArc2.translate(0, 0.095, 0);
-    rotParts.push(bakeVertexColorGradient(rotArc2, '#FF9E00', '#D96B00', true));
-    const rotTip1 = new THREE.ConeGeometry(0.14, 0.24, 4);
-    rotTip1.rotateX(Math.PI * 0.5);
-    rotTip1.rotateY(Math.PI * 0.72);
-    rotTip1.translate(Math.cos(Math.PI * 0.72) * 0.25, 0.095, -Math.sin(Math.PI * 0.72) * 0.25);
-    rotParts.push(bakeVertexColorGradient(rotTip1, '#0096FF', '#0056CC', true));
-    const rotTip2 = new THREE.ConeGeometry(0.14, 0.24, 4);
-    rotTip2.rotateX(Math.PI * 0.5);
-    rotTip2.rotateY(Math.PI * 1.72);
-    rotTip2.translate(-Math.cos(Math.PI * 0.72) * 0.25, 0.095, Math.sin(Math.PI * 0.72) * 0.25);
-    rotParts.push(bakeVertexColorGradient(rotTip2, '#FF9E00', '#D96B00', true));
+    const rotRim = new THREE.CylinderGeometry(0.455, 0.475, 0.062, 32);
+    rotRim.translate(0, 0.024, 0);
+    rotParts.push(bakeVertexColorGradient(rotRim, '#283A63', '#16223F', true));
+    const rotPlate = new THREE.CylinderGeometry(0.395, 0.395, 0.056, 32);
+    rotPlate.translate(0, 0.046, 0);
+    rotParts.push(bakeVertexColorGradient(rotPlate, '#FFFFFF', '#EDF3FF', true));
+
+    const buildCurvedArrowGeo = (
+      startDeg: number,
+      neckDeg: number,
+      tipDeg: number,
+      hexTop: string,
+      hexBot: string
+    ): THREE.BufferGeometry => {
+      const deg = Math.PI / 180;
+      const aStart = startDeg * deg;
+      const aNeck = neckDeg * deg;
+      const aTip = tipDeg * deg;
+      const rOut = 0.295;
+      const rIn = 0.200;
+      const rMid = (rOut + rIn) * 0.5;
+      const rWingOut = 0.352;
+      const rWingIn = 0.142;
+      const steps = 16;
+
+      const shape = new THREE.Shape();
+      shape.moveTo(Math.cos(aStart) * rOut, Math.sin(aStart) * rOut);
+      for (let s = 1; s <= steps; s++) {
+        const a = aStart + ((aNeck - aStart) * s) / steps;
+        shape.lineTo(Math.cos(a) * rOut, Math.sin(a) * rOut);
+      }
+      // Crisp integrated arrowhead pointing cleanly along the clockwise tangent!
+      shape.lineTo(Math.cos(aNeck) * rWingOut, Math.sin(aNeck) * rWingOut);
+      shape.lineTo(Math.cos(aTip) * rMid, Math.sin(aTip) * rMid);
+      shape.lineTo(Math.cos(aNeck) * rWingIn, Math.sin(aNeck) * rWingIn);
+      for (let s = 0; s <= steps; s++) {
+        const a = aNeck + ((aStart - aNeck) * s) / steps;
+        shape.lineTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+      }
+      shape.closePath();
+
+      const extrude = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.042,
+        bevelEnabled: true,
+        bevelThickness: 0.010,
+        bevelSize: 0.007,
+        bevelSegments: 2,
+        curveSegments: 16
+      });
+      extrude.rotateX(-Math.PI * 0.5);
+      extrude.translate(0, 0.072, 0);
+      return bakeVertexColorGradient(extrude, hexTop, hexBot, true);
+    };
+
+    // Exact 180° rotational twins sweeping clockwise ('↻') with clean 34° white separation gaps!
+    rotParts.push(buildCurvedArrowGeo(162, 52, 16, '#0096FF', '#005AD6'));
+    rotParts.push(buildCurvedArrowGeo(342, 232, 196, '#FF9F0A', '#DC6A00'));
+
     this.rotatorInst = new THREE.InstancedMesh(
       mergeGeometries(rotParts, false),
       getCozyVertexColorMaterial(0.55),
@@ -1289,8 +1327,8 @@ export class CartInstancedBatcher {
     const capacity = 96;
     const inst = new THREE.InstancedMesh(geometry, this.cartMat, capacity);
     inst.count = 0;
-    inst.castShadow = false;
-    inst.receiveShadow = false; // Zero per-pixel PCF shadow sampling on sunny open-courtyard vehicles!
+    inst.castShadow = this.rtxMode;
+    inst.receiveShadow = this.rtxMode;
     inst.frustumCulled = false;
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
@@ -1494,6 +1532,41 @@ export class CartInstancedBatcher {
     this.tmpPushResult.seatSockets = binding.seatSockets;
     this.tmpPushResult.renderScale = renderScale;
     return this.tmpPushResult;
+  }
+
+  /**
+   * Switches all instanced vehicles, roof badges & siren beacons between fast Cel-Toon (`false`)
+   * and RTX Ultra Mirror-Clearcoat PBR + Live Moving Shadows + HDR Bloom Siren Beacons (`true`)!
+   */
+  public setRtxMode(enabled: boolean): void {
+    if (this.rtxMode === enabled) return;
+    this.rtxMode = enabled;
+    this.cartMat = enabled ? getRtxClearcoatCartMaterial() : getCozyWoodCartMaterial();
+    const badgeMat = enabled ? getRtxRotatorBadgeMaterial() : getCozyVertexColorMaterial(0.55);
+
+    this.buckets.forEach(b => {
+      b.inst.material = this.cartMat;
+      b.inst.castShadow = enabled;
+      b.inst.receiveShadow = enabled;
+    });
+    this.mysteryInst.material = this.cartMat;
+    this.mysteryInst.castShadow = enabled;
+    this.mysteryInst.receiveShadow = enabled;
+    this.rotatorInst.material = badgeMat;
+    this.rotatorInst.castShadow = enabled;
+    this.emergencyBarInst.material = badgeMat;
+    this.emergencyBarInst.castShadow = enabled;
+
+    // Boost emergency red/blue beacons into HDR (> 1.0) in RTX mode so UnrealBloom creates a crisp halo!
+    const redMat = this.emergencyRedInst.material as THREE.MeshBasicMaterial;
+    const blueMat = this.emergencyBlueInst.material as THREE.MeshBasicMaterial;
+    if (enabled) {
+      redMat.color.setRGB(2.4, 0.24, 0.42);
+      blueMat.color.setRGB(0.20, 1.55, 2.65);
+    } else {
+      redMat.color.setHex(0xff2244);
+      blueMat.color.setHex(0x18b4ff);
+    }
   }
 
   public endFrame(): void {

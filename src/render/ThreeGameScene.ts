@@ -7,7 +7,7 @@ import {
   BAY_ROAD_Z,
   getSlantedBayWorldPose
 } from '../core/simulation';
-import { BunnyColor, CartClass, LevelSimulationState } from '../core/types';
+import { BunnyColor, CartClass, GraphicsQualityMode, LevelSimulationState } from '../core/types';
 import {
   BUNNY_BREEDS,
   SEASON_CONFIGS,
@@ -21,6 +21,11 @@ import {
   buildLiving25DDiorama,
   disposeDioramaGroup
 } from './DioramaWorldBuilder';
+import {
+  RtxPostComposer,
+  applyDioramaRtxPbrUpgrade,
+  buildOutdoorRtxEnvMap
+} from './RtxLightingPipeline';
 import {
   CartInstancedBatcher,
   CartVisualRig,
@@ -113,6 +118,10 @@ export class ThreeGameScene {
   private sceneFog: THREE.Fog;
   private hemiLight: THREE.HemisphereLight;
   private sunLight: THREE.DirectionalLight;
+  private rtxBounceLight: THREE.DirectionalLight;
+  private rtxRimLight: THREE.DirectionalLight;
+  private rtxEnvMap: THREE.Texture | null = null;
+  private rtxComposer: RtxPostComposer | null = null;
   private baseCamDist = 34;
   private currentDpr = 1.5;
   private viewportW = 360;
@@ -241,7 +250,7 @@ export class ThreeGameScene {
   private ringWriteIdx = 0;
   private ringFilled = 0;
   private perfDebugMode = false;
-  private graphicsQuality: 'high' | 'smooth' = 'high';
+  private graphicsQuality: GraphicsQualityMode = 'high';
   private highContrastMode = false;
   private showFpsHud = false;
   private fpsBadgeEl: HTMLDivElement | null = null;
@@ -353,6 +362,17 @@ export class ThreeGameScene {
     this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.03;
     this.scene.add(this.sunLight);
+
+    // Secondary Multi-Bounce GI Fill & Golden Sun Rim Backlight (energy-conserving in Ultra mode!)
+    this.rtxBounceLight = new THREE.DirectionalLight(0xc2dfff, 0.22);
+    this.rtxBounceLight.position.set(-14, 13, -14);
+    this.rtxBounceLight.visible = false;
+    this.scene.add(this.rtxBounceLight);
+
+    this.rtxRimLight = new THREE.DirectionalLight(0xffe8c2, 0.24);
+    this.rtxRimLight.position.set(2, 11, -22);
+    this.rtxRimLight.visible = false;
+    this.scene.add(this.rtxRimLight);
 
     this.envGroup = new THREE.Group();
     this.stdEnvGroup = new THREE.Group();
@@ -532,6 +552,109 @@ export class ThreeGameScene {
     return this.diagnostics;
   }
 
+  private isRtxActive(): boolean {
+    return this.graphicsQuality === 'rtx' && !this.highContrastMode;
+  }
+
+  /**
+   * Applies complete lighting, IBL reflections, shadow resolution, PBR material upgrades,
+   * and HDR N8AO + Bloom + SMAA + DLSS-RCAS composer state for `smooth` / `high` / `rtx`!
+   */
+  private syncRtxAndGraphicsPipeline(warmUpRender = false): void {
+    const rtxActive = this.isRtxActive();
+    const deviceDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const isMobileViewport =
+      typeof window !== 'undefined' && (window.innerWidth <= 900 || 'ontouchstart' in window);
+
+    if (this.graphicsQuality === 'smooth') {
+      this.maxTargetDpr = Math.min(deviceDpr, 1.15);
+    } else if (rtxActive) {
+      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 2.0 : 2.5);
+    } else {
+      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.5 : 2.0);
+    }
+    this.currentDpr = this.maxTargetDpr;
+    this.renderer.setPixelRatio(this.currentDpr);
+
+    // Shadows: Live 2048px PCFSoft in RTX, Baked 1024px PCF in High, Off in Smooth / Focus Mode
+    const allowShadows = !this.highContrastMode && this.graphicsQuality !== 'smooth';
+    this.renderer.shadowMap.enabled = allowShadows;
+    this.renderer.shadowMap.type = rtxActive ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = rtxActive;
+    this.sunLight.castShadow = allowShadows;
+
+    const desiredShadowRes = rtxActive ? 2048 : 1024;
+    if (this.sunLight.shadow.mapSize.x !== desiredShadowRes) {
+      this.sunLight.shadow.mapSize.set(desiredShadowRes, desiredShadowRes);
+      if (this.sunLight.shadow.map) {
+        this.sunLight.shadow.map.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+    this.sunLight.shadow.bias = rtxActive ? -0.00035 : -0.0005;
+    this.sunLight.shadow.normalBias = rtxActive ? 0.022 : 0.03;
+
+    // HDR Tone Mapping & Calibrated Outdoor Reflection Probe (zero whitewash!)
+    this.renderer.toneMapping = rtxActive
+      ? THREE.ACESFilmicToneMapping
+      : THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = rtxActive ? 0.84 : 1.05;
+
+    if (rtxActive) {
+      if (!this.rtxEnvMap) {
+        this.rtxEnvMap = buildOutdoorRtxEnvMap(this.renderer);
+      }
+      this.scene.environment = this.rtxEnvMap;
+      this.scene.environmentIntensity = 0.52;
+    } else {
+      this.scene.environment = null;
+    }
+
+    this.rtxBounceLight.visible = rtxActive;
+    this.rtxRimLight.visible = rtxActive;
+
+    // Upgrade or restore PBR materials across Vehicles, Rabbits, and World Diorama
+    this.cartBatcher.setRtxMode(rtxActive);
+    this.bunnyBatcher.setRtxMode(rtxActive);
+    applyDioramaRtxPbrUpgrade(this.stdEnvGroup, rtxActive);
+    if (this.stdDiorama?.waterUniforms) {
+      this.stdDiorama.waterUniforms.uRtxMode.value = rtxActive ? 1 : 0;
+    }
+
+    // Lazy-init or dispose RTX Post-Processing Composer (N8AO + UnrealBloom + SMAA + ACES + DLSS-RCAS!)
+    if (rtxActive) {
+      if (!this.rtxComposer) {
+        this.rtxComposer = new RtxPostComposer(
+          this.renderer,
+          this.scene,
+          this.camera,
+          this.viewportW,
+          this.viewportH,
+          this.currentDpr,
+          isMobileViewport
+        );
+      } else {
+        this.rtxComposer.setSize(this.viewportW, this.viewportH, this.currentDpr);
+      }
+    }
+
+    this.applySeasonLighting(this.activeSeason);
+    this.handleResize();
+
+    if (allowShadows) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    if (warmUpRender) {
+      this.renderer.compile(this.scene, this.camera);
+      if (rtxActive && this.rtxComposer) {
+        this.rtxComposer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+      this.lastFramePerfNow = 0;
+    }
+  }
+
   private getBaseDioramaSignature(
     worldTierIndex: number,
     seasonId: SeasonId,
@@ -586,12 +709,17 @@ export class ThreeGameScene {
       this.hcEnvGroup.visible = false;
       this.stdEnvGroup.visible = true;
       this.diorama = this.stdDiorama;
+      const rtxNow = this.isRtxActive();
+      applyDioramaRtxPbrUpgrade(this.stdEnvGroup, rtxNow);
+      if (this.stdDiorama?.waterUniforms) {
+        this.stdDiorama.waterUniforms.uRtxMode.value = rtxNow ? 1 : 0;
+      }
     }
 
     this.currentThemeIdx = worldTierIndex;
     this.currentDioramaSignature = `${baseSig}_${highContrast ? 'hc' : 'std'}`;
 
-    const allowShadows = !highContrast && this.graphicsQuality === 'high';
+    const allowShadows = !highContrast && this.graphicsQuality !== 'smooth';
     if (allowShadows) {
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -599,7 +727,11 @@ export class ThreeGameScene {
       this.renderer.compile(this.scene, this.camera);
     }
     if (warmUpRender) {
-      this.renderer.render(this.scene, this.camera);
+      if (this.isRtxActive() && this.rtxComposer) {
+        this.rtxComposer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
       // Reset frame timing anchor so the transition hold never registers as a gameplay frametime spike!
       this.lastFramePerfNow = 0;
     }
@@ -609,9 +741,6 @@ export class ThreeGameScene {
     if (this.highContrastMode === enabled) return;
     this.highContrastMode = enabled;
     this.particleInst.visible = !enabled;
-    const allowShadows = !enabled && this.graphicsQuality === 'high';
-    this.renderer.shadowMap.enabled = allowShadows;
-    this.sunLight.castShadow = allowShadows;
     if (enabled) {
       this.trauma = 0;
       for (let i = 0; i < MAX_POOLED_PARTICLES; i++) {
@@ -619,7 +748,7 @@ export class ThreeGameScene {
       }
       this.particleInst.count = 0;
     }
-    this.applySeasonLighting(this.activeSeason);
+    this.syncRtxAndGraphicsPipeline(false);
     if (this.lastSimState) {
       this.ensureDioramaVariantActive(
         this.lastSimState.worldTierIndex,
@@ -631,25 +760,10 @@ export class ThreeGameScene {
     }
   }
 
-  public setGraphicsQuality(mode: 'high' | 'smooth'): void {
+  public setGraphicsQuality(mode: GraphicsQualityMode, warmUp = true): void {
     if (this.graphicsQuality === mode) return;
     this.graphicsQuality = mode;
-    const deviceDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const isMobileViewport =
-      typeof window !== 'undefined' && (window.innerWidth <= 900 || 'ontouchstart' in window);
-    this.maxTargetDpr =
-      mode === 'smooth'
-        ? Math.min(deviceDpr, 1.15)
-        : Math.min(deviceDpr, isMobileViewport ? 1.5 : 2.0);
-    this.currentDpr = this.maxTargetDpr;
-    this.renderer.setPixelRatio(this.currentDpr);
-    const allowShadows = !this.highContrastMode && mode === 'high';
-    this.renderer.shadowMap.enabled = allowShadows;
-    this.sunLight.castShadow = allowShadows;
-    if (allowShadows) {
-      this.renderer.shadowMap.needsUpdate = true;
-    }
-    this.handleResize();
+    this.syncRtxAndGraphicsPipeline(warmUp);
   }
 
   public setShowFpsHud(enabled: boolean): void {
@@ -860,6 +974,10 @@ export class ThreeGameScene {
     disposeDioramaGroup(this.hcEnvGroup);
     this.stdDiorama = null;
     this.hcDiorama = null;
+    this.rtxComposer?.dispose();
+    this.rtxComposer = null;
+    this.rtxEnvMap?.dispose();
+    this.rtxEnvMap = null;
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -960,6 +1078,9 @@ export class ThreeGameScene {
     this.viewportW = w;
     this.viewportH = h;
     this.renderer.setSize(w, h);
+    if (this.rtxComposer && this.isRtxActive()) {
+      this.rtxComposer.setSize(w, h, this.currentDpr);
+    }
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.canvasRectLeft = rect.left;
     this.canvasRectTop = rect.top;
@@ -1226,14 +1347,19 @@ export class ThreeGameScene {
       this.hemiLight.intensity = 1.02;
       this.sceneFog.color.set('#ECECE8');
     } else {
+      const rtxNow = this.isRtxActive();
       this.scene.background = new THREE.Color(0xfff5e4);
       this.sunLight.color.set(season.sunHex);
-      this.sunLight.intensity = season.sunIntensity * 0.82;
+      this.sunLight.intensity = season.sunIntensity * (rtxNow ? 0.72 : 0.82);
       this.sunLight.position.set(season.sunPos[0], season.sunPos[1], season.sunPos[2]);
       this.hemiLight.color.set(season.hemiSkyHex);
       this.hemiLight.groundColor.set(season.hemiGroundHex);
-      this.hemiLight.intensity = season.hemiIntensity * 0.94;
+      this.hemiLight.intensity = season.hemiIntensity * (rtxNow ? 0.36 : 0.94);
       this.sceneFog.color.set(season.fogHex);
+      if (rtxNow) {
+        this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFD7A8' : season.id === 'winter' ? '#CFE8FF' : '#BEE2FF');
+        this.rtxRimLight.color.set(season.id === 'winter' ? '#EAF6FF' : '#FFEAC2');
+      }
     }
     this.lightningFlash = 0;
     this.lightningTimer = season.hasLightning ? 2.2 : 6.0;
@@ -1549,13 +1675,15 @@ export class ThreeGameScene {
           if (this.diorama.skyLightningUniform) {
             this.diorama.skyLightningUniform.value = this.lightningFlash;
           }
-          this.sunLight.intensity = this.activeSeason.sunIntensity * 0.82 + this.lightningFlash * 1.8;
+          const sunMult = this.isRtxActive() ? 0.72 : 0.82;
+          this.sunLight.intensity = this.activeSeason.sunIntensity * sunMult + this.lightningFlash * 1.4;
         } else {
           this.lightningFlash = 0;
           if (this.diorama.skyLightningUniform) {
             this.diorama.skyLightningUniform.value = 0;
           }
-          this.sunLight.intensity = this.activeSeason.sunIntensity * 0.82;
+          const sunMult = this.isRtxActive() ? 0.72 : 0.82;
+          this.sunLight.intensity = this.activeSeason.sunIntensity * sunMult;
         }
 
         // Real-Time 3D Weather Particles (0 extra draw calls via pooled particleInst!)
@@ -2268,8 +2396,12 @@ export class ThreeGameScene {
       }
     }
 
-    // 5. Render Direct to Hardware-MSAA Backbuffer & Record Zero-Allocation Frametime Spike Telemetry!
-    this.renderer.render(this.scene, this.camera);
+    // 5. Render via RTX Ultra HDR Pipeline (N8AO + UnrealBloom + SMAA + ACES + DLSS-RCAS) or Direct MSAA!
+    if (this.isRtxActive() && this.rtxComposer) {
+      this.rtxComposer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.syncProjectedOverlayBadges(state);
     const t1 = performance.now();
     const jsSubmitMs = t1 - frameStartMs;

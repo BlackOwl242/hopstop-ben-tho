@@ -180,6 +180,7 @@ const linearCoatColors: Record<BunnyColor, THREE.Color> = {
 const speciesGeometryMap = new Map<RabbitSpeciesId, THREE.BufferGeometry>();
 const showroomHqGeometryMap = new Map<RabbitSpeciesId, THREE.BufferGeometry>();
 let sharedInstancedCoatMat: THREE.MeshToonMaterial | null = null;
+let sharedRtxInstancedCoatMat: THREE.MeshPhysicalMaterial | null = null;
 let sharedRabbitOutlineMat: THREE.MeshBasicMaterial | null = null;
 const singleCoatMatByColor = new Map<BunnyColor, THREE.MeshToonMaterial>();
 const pendingListeners: Array<() => void> = [];
@@ -217,12 +218,14 @@ export function getRabbitOutlineMaterial(): THREE.MeshBasicMaterial {
 
 /**
  * Matte Velvet-Plush Shader + GPU Skeletal Animation + Selective Coat Tint + Real-Time Eyelid Blinking!
+ * Supports both Cat Snack Bar Cel-Toon (`MeshToonMaterial`) and RTX Ultra Backlit Velvet (`MeshPhysicalMaterial`)!
  */
 function applyRabbitCoatTintShaderPatch(
-  mat: THREE.MeshToonMaterial,
+  mat: THREE.MeshToonMaterial | THREE.MeshPhysicalMaterial,
   coatColor: THREE.Color,
   cacheTag: string,
-  rimStrength = 0.14
+  rimStrength = 0.14,
+  rtxPlushMode = false
 ): void {
   mat.onBeforeCompile = shader => {
     shader.uniforms.uCoatColor = { value: coatColor };
@@ -243,6 +246,23 @@ function applyRabbitCoatTintShaderPatch(
            vBlinkSeed = 0.25;
          #endif`
       );
+
+    const rimChunk = rtxPlushMode
+      ? `#include <emissivemap_fragment>
+         vec3 nView = normalize(vNormal + vec3(1e-5));
+         vec3 vDir = normalize(vViewPosition + vec3(1e-5));
+         float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
+         // Subtle warm velvet backlit rim (energy-conserving, zero white blowout!)
+         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.6);
+         totalEmissiveRadiance += diffuseColor.rgb * (0.035 + velvetRim * 0.14);`
+      : `#include <emissivemap_fragment>
+         vec3 nView = normalize(vNormal + vec3(1e-5));
+         vec3 vDir = normalize(vViewPosition + vec3(1e-5));
+         float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
+         // Crisp Warm Cocoa #4A2812 Fresnel silhouette ink rim + cheerful sunlit bounce!
+         float inkEdge = 1.0 - smoothstep(0.13, 0.25, ndotv);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.060, 0.030), inkEdge * 0.74);
+         totalEmissiveRadiance += diffuseColor.rgb * (0.15 * (1.0 - inkEdge));`;
 
     shader.fragmentShader =
       'uniform vec3 uCoatColor;\nuniform float uRimStrength;\nuniform float uTime;\nvarying vec3 vBunnyLocalPos;\nvarying float vBlinkSeed;\n' +
@@ -285,17 +305,7 @@ function applyRabbitCoatTintShaderPatch(
              diffuseColor *= sampledDiffuseColor;
            #endif`
         )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-           vec3 nView = normalize(vNormal + vec3(1e-5));
-           vec3 vDir = normalize(vViewPosition + vec3(1e-5));
-           float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
-           // Crisp Warm Cocoa #4A2812 Fresnel silhouette ink rim + cheerful sunlit bounce!
-           float inkEdge = 1.0 - smoothstep(0.13, 0.25, ndotv);
-           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.060, 0.030), inkEdge * 0.74);
-           totalEmissiveRadiance += diffuseColor.rgb * (0.15 * (1.0 - inkEdge));`
-        );
+        .replace('#include <emissivemap_fragment>', rimChunk);
   };
   mat.customProgramCacheKey = () => cacheTag;
 }
@@ -474,6 +484,26 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       );
       sharedInstancedCoatMat = instMat;
 
+      // Physically-Based Backlit Velvet Plush Material for Ultra Lighting mode!
+      const rtxInstMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        map: loadedTex,
+        roughness: 0.82,
+        metalness: 0.0,
+        sheen: 0.85,
+        sheenRoughness: 0.48,
+        sheenColor: new THREE.Color('#FFEED6'),
+        envMapIntensity: 0.55
+      });
+      applyRabbitCoatTintShaderPatch(
+        rtxInstMat,
+        new THREE.Color(0xffffff),
+        'ultra-rabbit-inst-plush-v2',
+        0.14,
+        true
+      );
+      sharedRtxInstancedCoatMat = rtxInstMat;
+
       for (const col of ALL_BUNNY_COLORS) {
         const cMat = new THREE.MeshToonMaterial({
           color: 0xffffff,
@@ -555,7 +585,8 @@ export function getRabbitSingleMaterial(color: BunnyColor): THREE.Material {
   return singleCoatMatByColor.get(color) ?? getCozyVertexColorMaterial(0.84);
 }
 
-export function getRabbitInstancedMaterial(): THREE.Material {
+export function getRabbitInstancedMaterial(rtxMode = false): THREE.Material {
+  if (rtxMode && sharedRtxInstancedCoatMat) return sharedRtxInstancedCoatMat;
   return sharedInstancedCoatMat ?? getCozyVertexColorMaterial(0.84);
 }
 
@@ -621,6 +652,7 @@ export class BunnyInstancedBatcher {
   private readonly shadowInst: THREE.InstancedMesh;
   private readonly maxShadows: number;
   private shadowCount = 0;
+  private rtxMode = false;
 
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -674,20 +706,46 @@ export class BunnyInstancedBatcher {
     }
 
     ensureBlenderRabbitModelsLoaded(() => {
-      const instMat = getRabbitInstancedMaterial();
-      for (const species of ALL_RABBIT_SPECIES_IDS) {
-        const finalGeo = getRabbitSpeciesGeometry(species).clone();
-        const animAttr = this.animAttrs.get(species);
-        if (animAttr) {
-          finalGeo.setAttribute('aBunnyAnim', animAttr);
-        }
-        const inst = this.meshes.get(species);
-        if (inst) {
-          inst.geometry = finalGeo;
-          inst.material = instMat;
-        }
-      }
+      this.refreshSpeciesMeshes();
     });
+  }
+
+  private refreshSpeciesMeshes(): void {
+    const instMat = getRabbitInstancedMaterial(this.rtxMode);
+    for (const species of ALL_RABBIT_SPECIES_IDS) {
+      const baseGeo =
+        this.rtxMode && showroomHqGeometryMap.has(species)
+          ? showroomHqGeometryMap.get(species)!
+          : getRabbitSpeciesGeometry(species);
+      const finalGeo = baseGeo.clone();
+      const animAttr = this.animAttrs.get(species);
+      if (animAttr) {
+        finalGeo.setAttribute('aBunnyAnim', animAttr);
+      }
+      const inst = this.meshes.get(species);
+      if (inst) {
+        inst.geometry.dispose();
+        inst.geometry = finalGeo;
+        inst.material = instMat;
+        inst.castShadow = this.rtxMode;
+        inst.receiveShadow = this.rtxMode;
+      }
+    }
+  }
+
+  /**
+   * Switches between fast 970-tri gameplay LOD + Cel-Toon (`false`)
+   * and full 3,380-tri QuadriFlow plush + Backlit PBR Velvet Sheen + Live Shadows (`true`)!
+   */
+  public setRtxMode(enabled: boolean): void {
+    if (this.rtxMode === enabled) return;
+    this.rtxMode = enabled;
+    if (enabled && !showroomHqLoaded) {
+      ensureShowroomHqRabbitModelsLoaded(() => {
+        if (this.rtxMode) this.refreshSpeciesMeshes();
+      });
+    }
+    this.refreshSpeciesMeshes();
   }
 
   public beginFrame(): void {

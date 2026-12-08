@@ -30,6 +30,7 @@ import {
 } from '../src/core/simulation';
 import { BunnyColor, CartEntity, PlayerMetaProgress } from '../src/core/types';
 import { buildLiving25DDiorama, disposeDioramaGroup } from '../src/render/DioramaWorldBuilder';
+import { applyDioramaRtxPbrUpgrade } from '../src/render/RtxLightingPipeline';
 import { CartInstancedBatcher } from '../src/render/models/CartEvolutionFactory';
 import { pickRabbitSpecies } from '../src/render/models/RabbitFactory';
 import {
@@ -687,5 +688,49 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
     expect(state.boardedBunniesCount + state.flyingBunnies.length + state.queue.length).toBe(
       state.totalBunniesInitial
     );
+  });
+
+  it('builds unified beveled 3D rotator emblem and cleanly toggles RTX Ultra PBR upgrades', () => {
+    // 1. CartInstancedBatcher builds the fixed 32-seg unified curved-arrow rotator emblem & toggles RTX clearcoat!
+    const batcher = new CartInstancedBatcher();
+    expect(batcher.root.children.length).toBeGreaterThanOrEqual(10);
+    batcher.setRtxMode(true);
+    batcher.setRtxMode(false);
+
+    // 2. Diorama RTX PBR material upgrade & clean Cel-Toon restoration (zero leaks!)
+    const stdGroup = new THREE.Group();
+    const handles = buildLiving25DDiorama(
+      stdGroup,
+      resolveWorldThemeForLevel(1),
+      resolveSeasonForLevel(1),
+      1,
+      false
+    );
+    expect(handles.waterUniforms).not.toBeNull();
+
+    const originalToonMeshes: Array<{ mesh: THREE.Mesh; mat: THREE.Material }> = [];
+    stdGroup.traverse(obj => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh && m.material instanceof THREE.MeshToonMaterial) {
+        originalToonMeshes.push({ mesh: m, mat: m.material });
+      }
+    });
+    expect(originalToonMeshes.length).toBeGreaterThan(5);
+
+    applyDioramaRtxPbrUpgrade(stdGroup, true);
+    const upgradedCount = originalToonMeshes.filter(
+      item =>
+        item.mesh.material instanceof THREE.MeshStandardMaterial ||
+        item.mesh.material instanceof THREE.MeshPhysicalMaterial
+    ).length;
+    expect(upgradedCount).toBe(originalToonMeshes.length);
+
+    applyDioramaRtxPbrUpgrade(stdGroup, false);
+    for (const item of originalToonMeshes) {
+      expect(item.mesh.material).toBe(item.mat);
+    }
+
+    disposeDioramaGroup(stdGroup);
+    expect(stdGroup.children.length).toBe(0);
   });
 });

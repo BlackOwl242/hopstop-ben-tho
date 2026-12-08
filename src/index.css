@@ -55,6 +55,11 @@ body,
   display: none;
 }
 
+/* Prevents awkward 1-word orphan line wraps on mobile toasts & modal captions */
+.text-balance {
+  text-wrap: balance;
+}
+
 /* =====================================================================
    CAT SNACK BAR (TREEPLLA) COZY PASTEL FLAT-VECTOR MOBILE GAME UI!
    Clean Milk-Cream Surfaces • Soft Cocoa Linework (#5C3B28) • Zero Clutter

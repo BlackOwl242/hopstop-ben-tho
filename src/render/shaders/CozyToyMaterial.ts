@@ -51,7 +51,7 @@ export function getCatSnackToonGradientMap(): THREE.DataTexture {
 /**
  * Clean 256x256 Storybook Matte Paper Micro-Grain Map (silk-smooth pastel enamel, zero noisy wood lines!)
  */
-function getCozyCraftGrainMap(): THREE.CanvasTexture | null {
+export function getCozyCraftGrainMap(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   if (subtleGrainTex) return subtleGrainTex;
 

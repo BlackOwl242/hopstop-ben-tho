@@ -37,7 +37,7 @@ export interface BuiltDioramaHandles {
   hotAirBalloons: THREE.Object3D[];
   chevronArrows: THREE.Mesh[];
   spotPadRings: THREE.Mesh[];
-  waterUniforms: { uTime: { value: number } } | null;
+  waterUniforms: { uTime: { value: number }; uRtxMode: { value: number } } | null;
   puddleUniforms: { uTime: { value: number } } | null;
   skyLightningUniform: { value: number } | null;
   windUniforms: { uTime: { value: number } } | null;
@@ -618,6 +618,14 @@ export function disposeDioramaGroup(envGroup: THREE.Group): void {
       mesh.geometry.dispose();
       disposedGeos.add(mesh.geometry);
     }
+    if (mesh.userData?.__rtxMat && !disposedMats.has(mesh.userData.__rtxMat)) {
+      const rm = mesh.userData.__rtxMat as THREE.Material;
+      if (!sharedProtectedMats.has(rm) && rm.userData?.disposeOnRebuild) {
+        rm.dispose();
+        disposedMats.add(rm);
+      }
+      mesh.userData.__rtxMat = undefined;
+    }
     if (mesh.material) {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (let i = 0; i < mats.length; i++) {
@@ -840,6 +848,7 @@ export function buildLiving25DDiorama(
   }
   const waterUniforms = {
     uTime: { value: 0 },
+    uRtxMode: { value: 0 },
     uFlowSpeed: { value: season.waterFlowSpeed },
     uRainRipples: { value: season.waterRainRipples },
     uFreeze: { value: season.waterFreeze },
@@ -864,6 +873,7 @@ export function buildLiving25DDiorama(
     fragmentShader: `
       precision highp float;
       uniform float uTime;
+      uniform float uRtxMode;
       uniform float uFlowSpeed;
       uniform float uRainRipples;
       uniform float uFreeze;
@@ -876,22 +886,6 @@ export function buildLiving25DDiorama(
       vec2 hash22(vec2 p) {
         p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
         return fract(sin(p) * 43758.5453);
-      }
-
-      float voronoiCaustic(vec2 uv, float t) {
-        vec2 ip = floor(uv);
-        vec2 fp = fract(uv);
-        float md = 1.0;
-        for (int j = -1; j <= 1; j++) {
-          for (int i = -1; i <= 1; i++) {
-            vec2 g = vec2(float(i), float(j));
-            vec2 o = hash22(ip + g);
-            o = 0.5 + 0.42 * sin(t + 6.2831 * o);
-            vec2 r = g + o - fp;
-            md = min(md, dot(r, r));
-          }
-        }
-        return md;
       }
 
       float rainSplashRipples(vec2 uv, float t) {
@@ -909,17 +903,30 @@ export function buildLiving25DDiorama(
         float flowT = uTime * uFlowSpeed;
         float u = vStripUv.y * 1.45 - flowT * 0.9;
         float v = vStripUv.x * 3.1;
-        // Lush sparkling dual-harmonic analytical caustic + sun glint (crystal storybook shimmer, 18x faster than dual 3x3 Voronoi!)
+        // Lush sparkling dual-harmonic analytical caustic + NaN-safe HDR sun glint!
         float w1 = sin(u * 2.4 + cos(v * 2.1 + flowT * 0.9));
         float w2 = cos(u * 3.5 - sin(v * 2.6 - flowT * 1.1));
         float causticNet = smoothstep(0.32, 0.90, 0.5 + 0.5 * w1 * w2);
-        float sunSparkle = pow(max(0.0, w1 * w2), 5.0) * 0.45;
+        float sunSparkle = pow(max(0.0001, w1 * w2), 5.0) * 0.45;
 
         vec3 waterCol = mix(uDeepCol, uShallowCol, smoothstep(0.15, 0.88, crossAbs));
         waterCol = mix(waterCol, uFoamCol, clamp(causticNet * mix(0.45, 0.24, uFreeze) + sunSparkle, 0.0, 0.92));
 
+        // RTX Ultra Real-Time Fresnel Sky Mirror Reflection & Sun Specular Path!
+        if (uRtxMode > 0.5) {
+          vec3 viewDir = normalize(cameraPosition - vWPos + vec3(1e-5));
+          vec3 waveNorm = normalize(vec3(w1 * 0.14, 1.0, w2 * 0.14));
+          float fresnel = pow(max(0.0001, 1.0 - clamp(dot(waveNorm, viewDir), 0.0, 1.0)), 3.2);
+          vec3 skyRefl = mix(vec3(0.68, 0.88, 1.0), vec3(1.0, 0.97, 0.88), fresnel);
+          waterCol = mix(waterCol, skyRefl, clamp(fresnel * 0.62 + 0.12, 0.0, 0.72));
+          vec3 sunDir = normalize(vec3(0.46, 0.82, 0.34));
+          vec3 halfV = normalize(sunDir + viewDir + vec3(1e-5));
+          float specGlint = pow(max(0.0001, dot(waveNorm, halfV)), 42.0) * 1.65;
+          waterCol += vec3(1.0, 0.95, 0.80) * specGlint * (0.45 + 0.55 * causticNet);
+        }
+
         if (uFreeze > 0.1) {
-          float glint = pow(0.5 + 0.5 * sin(vWPos.x * 3.2 + uTime * 2.0 + vWPos.z * 2.4), 5.0);
+          float glint = pow(max(0.0001, 0.5 + 0.5 * sin(vWPos.x * 3.2 + uTime * 2.0 + vWPos.z * 2.4)), 5.0);
           waterCol = mix(waterCol, vec3(0.95, 0.99, 1.0), clamp(causticNet * 0.45 + glint * 0.30, 0.0, 0.86) * uFreeze);
         }
 
@@ -2898,6 +2905,8 @@ function populateInstancedWorldNature(
     vertexColors: true,
     gradientMap: getCatSnackToonGradientMap()
   });
+  foliageMat.userData.windUniforms = windUniforms;
+  foliageMat.userData.windStrength = season.windStrength;
   foliageMat.onBeforeCompile = shader => {
     shader.uniforms.uTime = windUniforms.uTime;
     shader.uniforms.uWindStrength = { value: season.windStrength };

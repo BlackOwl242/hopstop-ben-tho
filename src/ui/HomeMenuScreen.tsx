@@ -7,7 +7,7 @@ import {
   formatCountdownMMSS,
   getWinStreakTierInfo
 } from '../core/sagaSystem';
-import { PlayerMetaProgress } from '../core/types';
+import { GraphicsQualityMode, PlayerMetaProgress } from '../core/types';
 import { AppLanguage, SEASON_EN_LABELS, tr } from '../i18n/locale';
 import { PRIVACY_POLICY_URL, SUPPORT_URL, openExternalUrl } from '../services/nativeBridge';
 import { SeasonConfig } from '../themes/WorldThemeRegistry';
@@ -41,12 +41,12 @@ interface HomeMenuScreenProps {
   onOpenDailyTreat: () => void;
   onCycleWeatherPreview: () => void;
   onRefillHearts: () => void;
-  graphicsQuality: 'high' | 'smooth';
+  graphicsQuality: GraphicsQualityMode;
   showFpsHud: boolean;
   highContrastMode: boolean;
   onToggleSound: () => void;
   onToggleHaptics: () => void;
-  onToggleGraphics: () => void;
+  onSelectGraphics: (mode: GraphicsQualityMode) => void;
   onToggleFpsHud: () => void;
   onToggleHighContrast: () => void;
   onToggleLanguage: () => void;
@@ -70,7 +70,7 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
   highContrastMode,
   onToggleSound,
   onToggleHaptics,
-  onToggleGraphics,
+  onSelectGraphics,
   onToggleFpsHud,
   onToggleHighContrast,
   onToggleLanguage,
@@ -357,26 +357,64 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
                 </span>
               </button>
 
-              <button
-                onClick={onToggleGraphics}
-                className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
-              >
-                <div className="flex items-center gap-3">
-                  <GoldStarIcon filled className="h-6 w-6" />
-                  <span className="text-sm font-black text-[#4A2812]">
-                    {tr(lang, 'Graphics', 'Đồ họa')}
-                  </span>
+              {/* 3-Tier Graphics Quality Selector: Smooth / High / Ultra (zero star icons, cozy storybook palette!) */}
+              <div className="rounded-2xl border-[2.5px] border-[#5C3B28] bg-[#FFFFFF] px-3 py-2.5 shadow-[0_3.5px_0_#DFC7A9]">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#5C3B28]" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="12" rx="2.5" fill="#FFF6D6" />
+                      <path d="M8 20h8M12 16v4" />
+                    </svg>
+                    <span className="text-sm font-black text-[#4A2812]">
+                      {tr(lang, 'Graphics & Lighting', 'Đồ họa & Ánh sáng')}
+                    </span>
+                  </div>
                 </div>
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-black text-white ${
-                    graphicsQuality === 'high' ? 'bg-[#FF8BA7]' : 'bg-[#4AAEE8]'
-                  }`}
-                >
-                  {graphicsQuality === 'high'
-                    ? tr(lang, 'HIGH', 'ĐẸP NHẤT')
-                    : tr(lang, 'SMOOTH', 'SIÊU MƯỢT')}
-                </span>
-              </button>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'smooth', label: tr(lang, 'Smooth', 'Mượt'), activeCls: 'bg-[#4AAEE8] text-white border-[#2274A5]' },
+                      { id: 'high', label: tr(lang, 'High', 'Đẹp'), activeCls: 'bg-[#FF8BA7] text-white border-[#C84B6D]' },
+                      { id: 'rtx', label: tr(lang, 'Ultra', 'Siêu nét'), activeCls: 'bg-[#F59F00] text-white border-[#B86800]' }
+                    ] as const
+                  ).map(opt => {
+                    const active = graphicsQuality === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onSelectGraphics(opt.id)}
+                        className={`flex h-9 items-center justify-center rounded-xl border-2 text-xs font-black transition-transform active:scale-95 ${
+                          active
+                            ? opt.activeCls
+                            : 'border-[#DFC6A8] bg-[#FFF8EB] text-[#6E4932]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[10.5px] font-bold leading-snug text-[#7B5740]">
+                  {graphicsQuality === 'rtx'
+                    ? tr(
+                        lang,
+                        'Maximum sharpness, realistic sunlit reflections, soft shadows & rich depth.',
+                        'Độ phân giải siêu nét, ánh sáng chân thực, phản chiếu & đổ bóng mịn tối đa.'
+                      )
+                    : graphicsQuality === 'high'
+                      ? tr(
+                          lang,
+                          'Balanced sunlit graphics with crisp shadows at steady 60 FPS.',
+                          'Cân bằng bóng nắng ấm & độ nét cao, giữ 60 FPS ổn định trên điện thoại.'
+                        )
+                      : tr(
+                          lang,
+                          'Lightweight battery-saver mode for older phones.',
+                          'Chế độ nhẹ tối đa, tiết kiệm pin cho máy cấu hình thấp.'
+                        )}
+                </p>
+              </div>
 
               <button
                 onClick={onToggleHighContrast}

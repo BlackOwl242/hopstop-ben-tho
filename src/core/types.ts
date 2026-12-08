@@ -125,6 +125,8 @@ export interface UndoSnapshot {
 
 export type BoosterKind = 'vip' | 'arrange' | 'jumble' | 'magnet';
 
+export type GraphicsQualityMode = 'smooth' | 'high' | 'rtx';
+
 export interface BoosterInventory {
   vip: number;
   arrange: number;

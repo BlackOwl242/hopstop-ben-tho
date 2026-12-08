@@ -640,7 +640,10 @@ export function applyJumbleBooster(state: LevelSimulationState): boolean {
 
 export function applyUndoMove(state: LevelSimulationState): boolean {
   const snap = state.undoStack.pop();
-  if (!snap) return false;
+  if (!snap) {
+    state.statusMessage = `Chưa có xe nào vừa gọi để Hoàn Tác!`;
+    return false;
+  }
   const cart = state.carts.find(c => c.id === snap.cartId);
   if (!cart || cart.reserved > 0 || (cart.state !== 'driving' && cart.state !== 'docked')) {
     state.statusMessage = `Chỉ có thể Hoàn Tác xe chưa đón chú thỏ nào lên ghế!`;
