@@ -120,6 +120,9 @@ let cachedStuccoPbr: PbrTextureSet | null = null;
 let cachedGraniteRockPbr: PbrTextureSet | null = null;
 let cachedPhotorealPlazaPbr: PbrTextureSet | null = null;
 let cachedPhotorealMeadowPbr: PbrTextureSet | null = null;
+let cachedRabbitFurPbr: PbrTextureSet | null = null;
+let cachedBotanicalPetalPbr: PbrTextureSet | null = null;
+let cachedCanopyCorePbr: PbrTextureSet | null = null;
 
 /**
  * 1. AAA BOTANICAL BROADLEAF BRANCH SPRAY CARD (512x512 RGBA Alpha-Cutout + Normal Map)
@@ -146,30 +149,14 @@ export function getBotanicalOakLeafCardTextures(): BotanicalCardTextureSet | nul
 
   const rand = createRng(104729);
 
-  // Dark woody central twig & forked sub-twigs anchoring the leaf cluster
-  const drawTwig = (x0: number, y0: number, x1: number, y1: number, w: number) => {
-    ctx.strokeStyle = '#5B4028';
-    ctx.lineWidth = w;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.quadraticCurveTo((x0 + x1) * 0.5 + (rand() - 0.5) * 18, (y0 + y1) * 0.5, x1, y1);
-    ctx.stroke();
-
-    hctx.strokeStyle = '#707070';
-    hctx.lineWidth = w;
-    hctx.lineCap = 'round';
-    hctx.beginPath();
-    hctx.moveTo(x0, y0);
-    hctx.lineTo(x1, y1);
-    hctx.stroke();
-  };
-
-  drawTwig(256, 488, 256, 108, 9);
-  drawTwig(256, 370, 118, 255, 6);
-  drawTwig(256, 352, 396, 240, 6);
-  drawTwig(256, 255, 132, 138, 5);
-  drawTwig(256, 240, 382, 132, 5);
+  // Subtle short woody stem strictly at very bottom attachment
+  ctx.strokeStyle = '#7D593A';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(256, 494);
+  ctx.lineTo(256, 372);
+  ctx.stroke();
 
   const drawBotanicalLeaf = (
     cx: number,
@@ -177,36 +164,34 @@ export function getBotanicalOakLeafCardTextures(): BotanicalCardTextureSet | nul
     len: number,
     wid: number,
     ang: number,
-    shadeLayer: number // 0 = deep shadow under-leaf, 1 = mid, 2 = sunlit outer leaf
+    shadeLayer: number // 0 = rich emerald base leaf, 1 = vibrant sunlit mid leaf, 2 = glowing crown leaf
   ) => {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
 
-    // Rich botanical leaf gradient (darker base -> bright sunlit vein tip, neutral-tinted for biome/season color!)
     const g = ctx.createLinearGradient(0, 0, len, 0);
     if (shadeLayer === 0) {
-      g.addColorStop(0, '#5B7C4B');
-      g.addColorStop(0.6, '#769B60');
-      g.addColorStop(1, '#8EB372');
+      g.addColorStop(0, '#629E48');
+      g.addColorStop(0.55, '#84C25E');
+      g.addColorStop(1, '#A6DF74');
     } else if (shadeLayer === 1) {
-      g.addColorStop(0, '#7CA264');
-      g.addColorStop(0.55, '#A6CC82');
-      g.addColorStop(1, '#C9E69E');
+      g.addColorStop(0, '#88C662');
+      g.addColorStop(0.55, '#B4E47E');
+      g.addColorStop(1, '#DCFA9E');
     } else {
-      g.addColorStop(0, '#9EC47A');
-      g.addColorStop(0.5, '#C8E89E');
-      g.addColorStop(1, '#EEF9C6');
+      g.addColorStop(0, '#A8DE78');
+      g.addColorStop(0.50, '#D6F598');
+      g.addColorStop(1, '#F6FFCC');
     }
 
-    // Sculpted pointed serrated botanical leaf silhouette
     const traceLeaf = (target: CanvasRenderingContext2D) => {
       target.beginPath();
       target.moveTo(0, 0);
-      target.bezierCurveTo(len * 0.22, -wid * 0.72, len * 0.56, -wid * 0.96, len * 0.80, -wid * 0.36);
-      target.quadraticCurveTo(len * 0.92, -wid * 0.16, len, 0);
-      target.quadraticCurveTo(len * 0.92, wid * 0.16, len * 0.80, wid * 0.36);
-      target.bezierCurveTo(len * 0.56, wid * 0.96, len * 0.22, wid * 0.72, 0, 0);
+      target.bezierCurveTo(len * 0.20, -wid * 0.85, len * 0.56, -wid * 1.05, len * 0.82, -wid * 0.42);
+      target.quadraticCurveTo(len * 0.94, -wid * 0.18, len, 0);
+      target.quadraticCurveTo(len * 0.94, wid * 0.18, len * 0.82, wid * 0.42);
+      target.bezierCurveTo(len * 0.56, wid * 1.05, len * 0.20, wid * 0.85, 0, 0);
       target.closePath();
     };
 
@@ -214,39 +199,37 @@ export function getBotanicalOakLeafCardTextures(): BotanicalCardTextureSet | nul
     traceLeaf(ctx);
     ctx.fill();
 
-    // Fine dark botanical edge contour + central leaf midrib & lateral veins!
-    ctx.strokeStyle = 'rgba(42, 62, 34, 0.42)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(62, 108, 46, 0.26)';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
-    ctx.strokeStyle = shadeLayer === 2 ? 'rgba(245, 255, 210, 0.55)' : 'rgba(210, 236, 175, 0.38)';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = shadeLayer === 2 ? 'rgba(255, 255, 224, 0.62)' : 'rgba(226, 250, 186, 0.44)';
+    ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.moveTo(len * 0.05, 0);
+    ctx.moveTo(len * 0.06, 0);
     ctx.lineTo(len * 0.90, 0);
     ctx.stroke();
 
     ctx.lineWidth = 1.1;
-    for (let v = 1; v <= 4; v++) {
-      const vx = len * (0.16 + v * 0.16);
-      const vw = wid * (0.58 - v * 0.08);
+    for (let v = 1; v <= 3; v++) {
+      const vx = len * (0.20 + v * 0.19);
+      const vw = wid * (0.64 - v * 0.10);
       ctx.beginPath();
       ctx.moveTo(vx, 0);
-      ctx.lineTo(vx + len * 0.10, -vw);
+      ctx.lineTo(vx + len * 0.11, -vw);
       ctx.moveTo(vx, 0);
-      ctx.lineTo(vx + len * 0.10, vw);
+      ctx.lineTo(vx + len * 0.11, vw);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Matching leaf curvature height for normal map (convex cupped blade + center vein ridge!)
     hctx.save();
     hctx.translate(cx, cy);
     hctx.rotate(ang);
-    const hg = hctx.createRadialGradient(len * 0.45, 0, 2, len * 0.45, 0, len * 0.55);
-    const baseByte = shadeLayer === 0 ? 110 : shadeLayer === 1 ? 168 : 225;
+    const hg = hctx.createRadialGradient(len * 0.45, 0, 2, len * 0.45, 0, len * 0.58);
+    const baseByte = shadeLayer === 0 ? 128 : shadeLayer === 1 ? 182 : 238;
     hg.addColorStop(0, `rgb(${baseByte},${baseByte},${baseByte})`);
-    hg.addColorStop(1, `rgb(${Math.max(40, baseByte - 70)},${Math.max(40, baseByte - 70)},${Math.max(40, baseByte - 70)})`);
+    hg.addColorStop(1, `rgb(${Math.max(58, baseByte - 65)},${Math.max(58, baseByte - 65)},${Math.max(58, baseByte - 65)})`);
     hctx.fillStyle = hg;
     traceLeaf(hctx);
     hctx.fill();
@@ -259,32 +242,43 @@ export function getBotanicalOakLeafCardTextures(): BotanicalCardTextureSet | nul
     hctx.restore();
   };
 
-  // Paint 3 depth passes (38 crisp botanical leaves clustered organically around the forked twigs!)
-  const anchorPts: Array<[number, number, number]> = [
-    [256, 400, -1.6], [230, 360, -2.4], [282, 355, -0.7],
-    [168, 305, -2.5], [122, 260, -2.9], [148, 232, -2.0], [194, 280, -2.2],
-    [344, 298, -0.6], [392, 248, -0.2], [364, 222, -1.1], [318, 272, -0.9],
-    [256, 295, -1.5], [220, 250, -2.1], [292, 245, -1.0],
-    [176, 198, -2.5], [134, 148, -2.7], [174, 132, -1.9], [208, 178, -2.1],
-    [336, 192, -0.6], [378, 140, -0.4], [340, 126, -1.2], [306, 174, -1.0],
-    [256, 175, -1.55], [228, 130, -1.9], [284, 126, -1.2], [256, 98, -1.57],
-    // Dense outer foliage rim sprays
-    [98, 210, -2.7], [412, 200, -0.4], [146, 330, -2.9], [368, 326, -0.25],
-    [192, 92, -2.1], [322, 90, -1.0], [256, 224, -1.4], [244, 325, -1.9],
-    [274, 320, -1.1], [156, 170, -2.3], [356, 168, -0.8], [256, 136, -1.58]
-  ];
-
-  anchorPts.forEach(([x, y, baseAng], i) => {
-    const layer = i < 12 ? 0 : i < 26 ? 1 : 2;
-    const len = 62 + rand() * 36;
-    const wid = len * (0.34 + rand() * 0.14);
-    const jitterAng = baseAng + (rand() - 0.5) * 0.55;
-    drawBotanicalLeaf(x, y, len, wid, jitterAng, layer);
-  });
+  // Pass 0 (28 broad dense backing leaves filling the inner bough completely — ZERO holes!)
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2 + rand() * 0.3;
+    const rad = Math.sqrt(rand()) * 142;
+    const cx = 256 + Math.cos(a) * rad * 1.05;
+    const cy = 272 + Math.sin(a) * rad * 1.02;
+    const outAng = Math.atan2(cy - 340, cx - 256) + (rand() - 0.5) * 0.7;
+    const len = 84 + rand() * 44;
+    const wid = len * (0.44 + rand() * 0.14);
+    drawBotanicalLeaf(cx, cy, len, wid, outAng, 0);
+  }
+  // Pass 1 (32 lush mid-layer overlapping leaves sculpting natural billowing lobes)
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2 + 0.15 + rand() * 0.25;
+    const rad = 32 + Math.sqrt(rand()) * 158;
+    const cx = 256 + Math.cos(a) * rad * 1.02;
+    const cy = 262 + Math.sin(a) * rad * 1.00;
+    const outAng = Math.atan2(cy - 320, cx - 256) + (rand() - 0.5) * 0.65;
+    const len = 74 + rand() * 38;
+    const wid = len * (0.40 + rand() * 0.14);
+    drawBotanicalLeaf(cx, cy, len, wid, outAng, 1);
+  }
+  // Pass 2 (26 bright sunlit top-facing crown leaves catching direct golden sun!)
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + 0.32 + rand() * 0.3;
+    const rad = 18 + Math.sqrt(rand()) * 145;
+    const cx = 256 + Math.cos(a) * rad * 0.98;
+    const cy = 244 + Math.sin(a) * rad * 0.95;
+    const outAng = Math.atan2(cy - 310, cx - 256) + (rand() - 0.5) * 0.75;
+    const len = 62 + rand() * 34;
+    const wid = len * (0.38 + rand() * 0.12);
+    drawBotanicalLeaf(cx, cy, len, wid, outAng, 2);
+  }
 
   cachedOakLeafCard = {
     map: finalizeColorTex(c, 1, 1, false),
-    normalMap: buildNormalFromHeightCanvas(hc, 2.2, 1, 1, false)
+    normalMap: buildNormalFromHeightCanvas(hc, 2.1, 1, 1, false)
   };
   return cachedOakLeafCard;
 }
@@ -327,8 +321,8 @@ export function getBotanicalSpruceBoughCardTextures(): BotanicalCardTextureSet |
     const shootAng = Math.atan2(dy, dx);
 
     // Woody twig spine
-    ctx.strokeStyle = '#563923';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#624830';
+    ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(x0, y0);
@@ -339,33 +333,37 @@ export function getBotanicalSpruceBoughCardTextures(): BotanicalCardTextureSet |
       const t = i / density;
       const px = x0 + dx * t;
       const py = y0 + dy * t;
-      const taper = 1.0 - t * 0.55;
+      const taper = 1.0 - t * 0.42;
       for (const side of [-1, 1]) {
-        for (let k = 0; k < 2; k++) {
-          const nAng = shootAng + side * (0.48 + rand() * 0.48);
-          const nLen = needleLen * taper * (0.72 + rand() * 0.45);
+        for (let k = 0; k < 3; k++) {
+          const nAng = shootAng + side * (0.34 + rand() * 0.66);
+          const nLen = needleLen * taper * (0.76 + rand() * 0.48);
           const nx = px + Math.cos(nAng) * nLen;
           const ny = py + Math.sin(nAng) * nLen;
 
           const grad = ctx.createLinearGradient(px, py, nx, ny);
           if (k === 0) {
-            grad.addColorStop(0, '#3C6A42');
-            grad.addColorStop(0.7, '#5C915A');
-            grad.addColorStop(1, '#84B876');
+            grad.addColorStop(0, '#4E8E48');
+            grad.addColorStop(0.65, '#72B45E');
+            grad.addColorStop(1, '#9CD878');
+          } else if (k === 1) {
+            grad.addColorStop(0, '#68AA56');
+            grad.addColorStop(0.65, '#96D472');
+            grad.addColorStop(1, '#CCF296');
           } else {
-            grad.addColorStop(0, '#588856');
-            grad.addColorStop(0.65, '#86BE7A');
-            grad.addColorStop(1, '#BBE29E');
+            grad.addColorStop(0, '#88C868');
+            grad.addColorStop(0.60, '#BEE888');
+            grad.addColorStop(1, '#EAFFB6');
           }
           ctx.strokeStyle = grad;
-          ctx.lineWidth = 3.2 - t * 1.1;
+          ctx.lineWidth = 5.4 - t * 1.4;
           ctx.beginPath();
           ctx.moveTo(px, py);
           ctx.lineTo(nx, ny);
           ctx.stroke();
 
-          hctx.strokeStyle = k === 0 ? '#9C9C9C' : '#E6E6E6';
-          hctx.lineWidth = 3.0;
+          hctx.strokeStyle = k === 0 ? '#A8A8A8' : k === 1 ? '#D6D6D6' : '#F4F4F4';
+          hctx.lineWidth = 4.6;
           hctx.beginPath();
           hctx.moveTo(px, py);
           hctx.lineTo(nx, ny);
@@ -375,20 +373,22 @@ export function getBotanicalSpruceBoughCardTextures(): BotanicalCardTextureSet |
     }
   };
 
-  // Main spruce leader branch + 8 lateral feathery side shoots
-  drawNeedleShoot(256, 480, 256, 48, 56, 36);
-  drawNeedleShoot(256, 420, 96, 325, 48, 22);
-  drawNeedleShoot(256, 420, 416, 325, 48, 22);
-  drawNeedleShoot(256, 336, 78, 224, 44, 22);
-  drawNeedleShoot(256, 336, 434, 224, 44, 22);
-  drawNeedleShoot(256, 245, 114, 138, 38, 18);
-  drawNeedleShoot(256, 245, 398, 138, 38, 18);
-  drawNeedleShoot(256, 165, 168, 76, 30, 14);
-  drawNeedleShoot(256, 165, 344, 76, 30, 14);
+  // Dense multi-tiered pine bough plume covering ~80% of the fan cleanly!
+  drawNeedleShoot(256, 488, 256, 42, 72, 42);
+  drawNeedleShoot(256, 456, 72, 345, 62, 26);
+  drawNeedleShoot(256, 456, 440, 345, 62, 26);
+  drawNeedleShoot(256, 376, 58, 240, 58, 26);
+  drawNeedleShoot(256, 376, 454, 240, 58, 26);
+  drawNeedleShoot(256, 294, 86, 152, 52, 24);
+  drawNeedleShoot(256, 294, 426, 152, 52, 24);
+  drawNeedleShoot(256, 212, 134, 88, 44, 20);
+  drawNeedleShoot(256, 212, 378, 88, 44, 20);
+  drawNeedleShoot(256, 142, 186, 56, 36, 14);
+  drawNeedleShoot(256, 142, 326, 56, 36, 14);
 
   cachedSpruceBoughCard = {
     map: finalizeColorTex(c, 1, 1, false),
-    normalMap: buildNormalFromHeightCanvas(hc, 2.4, 1, 1, false)
+    normalMap: buildNormalFromHeightCanvas(hc, 2.2, 1, 1, false)
   };
   return cachedSpruceBoughCard;
 }
@@ -417,30 +417,30 @@ export function getBotanicalBushCardTextures(): BotanicalCardTextureSet | null {
 
   const rand = createRng(88213);
 
-  // Fan 44 lush arching shrub leaves outward from bottom center (256, 485)
-  for (let i = 0; i < 44; i++) {
-    const spread = (rand() - 0.5) * Math.PI * 0.92;
-    const dist = 42 + rand() * 240;
-    const cx = 256 + Math.sin(spread) * dist * 0.85;
-    const cy = 468 - Math.cos(spread) * dist * 1.18;
-    const len = 52 + rand() * 44;
-    const wid = len * 0.34;
-    const ang = -Math.PI * 0.5 + spread + (rand() - 0.5) * 0.45;
-    const bright = i > 26 ? 2 : i > 12 ? 1 : 0;
+  // Fan 76 broad, lush, overlapping sunlit garden leaves cleanly across a full dome (ZERO dark briars!)
+  for (let i = 0; i < 76; i++) {
+    const spread = (rand() - 0.5) * Math.PI * 0.96;
+    const dist = 24 + Math.sqrt(rand()) * 224;
+    const cx = 256 + Math.sin(spread) * dist * 0.92;
+    const cy = 468 - Math.cos(spread) * dist * 1.15;
+    const len = 62 + rand() * 44;
+    const wid = len * 0.44;
+    const ang = -Math.PI * 0.5 + spread + (rand() - 0.5) * 0.52;
+    const bright = i > 50 ? 2 : i > 24 ? 1 : 0;
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     const g = ctx.createLinearGradient(0, 0, len, 0);
     if (bright === 0) {
-      g.addColorStop(0, '#3D6A36');
-      g.addColorStop(1, '#689C56');
+      g.addColorStop(0, '#589844');
+      g.addColorStop(1, '#8ED064');
     } else if (bright === 1) {
-      g.addColorStop(0, '#5A8E4A');
-      g.addColorStop(1, '#92C872');
+      g.addColorStop(0, '#78BC54');
+      g.addColorStop(1, '#B8E87E');
     } else {
-      g.addColorStop(0, '#7EB662');
-      g.addColorStop(1, '#CBEB96');
+      g.addColorStop(0, '#9AD86A');
+      g.addColorStop(1, '#E6FCA4');
     }
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -448,15 +448,15 @@ export function getBotanicalBushCardTextures(): BotanicalCardTextureSet | null {
     ctx.quadraticCurveTo(len * 0.48, -wid, len, 0);
     ctx.quadraticCurveTo(len * 0.48, wid, 0, 0);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(34, 58, 28, 0.38)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(64, 112, 46, 0.22)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.restore();
 
     hctx.save();
     hctx.translate(cx, cy);
     hctx.rotate(ang);
-    hctx.fillStyle = bright === 2 ? '#DCDCDC' : bright === 1 ? '#A6A6A6' : '#707070';
+    hctx.fillStyle = bright === 2 ? '#E8E8E8' : bright === 1 ? '#B8B8B8' : '#848484';
     hctx.beginPath();
     hctx.moveTo(0, 0);
     hctx.quadraticCurveTo(len * 0.48, -wid, len, 0);
@@ -465,27 +465,27 @@ export function getBotanicalBushCardTextures(): BotanicalCardTextureSet | null {
     hctx.restore();
   }
 
-  // 10 delicate crisp 5-petal wild garden blossoms tucked cleanly inside the foliage!
+  // 14 crisp double-ring botanical wild garden blossoms tucked cleanly across the foliage!
   const bloomPalettes = [
-    ['#FFFFFF', '#FFF3CC', '#F2B830'],
-    ['#FFD4E2', '#FF94B4', '#FFD166'],
-    ['#FFF2A6', '#F5B83D', '#C96D18'],
-    ['#E8D4FF', '#B589FF', '#FFE066']
+    ['#FFFFFF', '#FFF4CE', '#F5B82E'],
+    ['#FFE0EC', '#FF8CB0', '#FFD858'],
+    ['#FFF6B8', '#FFCA44', '#D9781A'],
+    ['#EFE0FF', '#BE92FF', '#FFE66D']
   ];
-  for (let b = 0; b < 10; b++) {
-    const bx = 115 + rand() * 282;
-    const by = 135 + rand() * 225;
-    const r = 13 + rand() * 9;
+  for (let b = 0; b < 14; b++) {
+    const bx = 95 + rand() * 322;
+    const by = 128 + rand() * 238;
+    const r = 15 + rand() * 10;
     const pal = bloomPalettes[b % bloomPalettes.length];
     ctx.save();
     ctx.translate(bx, by);
-    for (let p = 0; p < 5; p++) {
-      const a = (p / 5) * Math.PI * 2 + b;
+    for (let p = 0; p < 7; p++) {
+      const a = (p / 7) * Math.PI * 2 + b;
       ctx.save();
       ctx.rotate(a);
       ctx.fillStyle = p % 2 === 0 ? pal[0] : pal[1];
       ctx.beginPath();
-      ctx.ellipse(r * 0.65, 0, r * 0.58, r * 0.36, 0, 0, Math.PI * 2);
+      ctx.ellipse(r * 0.68, 0, r * 0.56, r * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -534,96 +534,90 @@ export function getBotanicalMeadowClumpCardTextures(): BotanicalCardTextureSet |
   ctx.lineCap = 'round';
   hctx.lineCap = 'round';
 
-  // 52 layered curved realistic grass blades rising from bottom edge (y = 508)
-  for (let i = 0; i < 52; i++) {
-    const baseX = 56 + (i / 51) * 400 + (rand() - 0.5) * 18;
-    const h = 155 + rand() * 310;
-    const bend = (baseX - 256) * (0.35 + rand() * 0.32) + (rand() - 0.5) * 70;
+  // 58 vibrant sunlit curved meadow grass blades rising smoothly from bottom edge (ZERO dark thorny bases!)
+  for (let i = 0; i < 58; i++) {
+    const baseX = 48 + (i / 57) * 416 + (rand() - 0.5) * 16;
+    const h = 165 + rand() * 300;
+    const bend = (baseX - 256) * (0.32 + rand() * 0.28) + (rand() - 0.5) * 62;
     const tipX = baseX + bend;
     const tipY = 508 - h;
     const ctrlX = baseX + bend * 0.35;
     const ctrlY = 508 - h * 0.56;
-    const baseW = 7 + rand() * 6;
+    const baseW = 8 + rand() * 6;
 
     const grad = ctx.createLinearGradient(baseX, 508, tipX, tipY);
     if (i % 4 === 0) {
-      // Sun-bleached golden-wheat meadow stalk!
-      grad.addColorStop(0, '#4F6C32');
-      grad.addColorStop(0.55, '#9AB05A');
-      grad.addColorStop(1, '#EAE09A');
+      grad.addColorStop(0, '#6F9A44');
+      grad.addColorStop(0.55, '#B6D26C');
+      grad.addColorStop(1, '#F8EEAA');
     } else if (i % 3 === 0) {
-      // Deep shaded rich meadow emerald blade
-      grad.addColorStop(0, '#2F5526');
-      grad.addColorStop(0.6, '#5D9242');
-      grad.addColorStop(1, '#9FD06A');
+      grad.addColorStop(0, '#508D3E');
+      grad.addColorStop(0.60, '#84C45A');
+      grad.addColorStop(1, '#C4EE88');
     } else {
-      // Vibrant sunlit chartreuse-emerald blade
-      grad.addColorStop(0, '#3C692E');
-      grad.addColorStop(0.55, '#78B24E');
-      grad.addColorStop(1, '#D4F288');
+      grad.addColorStop(0, '#62A448');
+      grad.addColorStop(0.55, '#9ED666');
+      grad.addColorStop(1, '#E6FC9E');
     }
 
-    // Tapered blade polygon so every blade ends in a razor-sharp botanical point!
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.moveTo(baseX - baseW * 0.5, 510);
-    ctx.quadraticCurveTo(ctrlX - baseW * 0.25, ctrlY, tipX, tipY);
-    ctx.quadraticCurveTo(ctrlX + baseW * 0.25, ctrlY, baseX + baseW * 0.5, 510);
+    ctx.quadraticCurveTo(ctrlX - baseW * 0.24, ctrlY, tipX, tipY);
+    ctx.quadraticCurveTo(ctrlX + baseW * 0.24, ctrlY, baseX + baseW * 0.5, 510);
     ctx.closePath();
     ctx.fill();
 
-    hctx.fillStyle = i % 2 === 0 ? '#D4D4D4' : '#969696';
+    hctx.fillStyle = i % 2 === 0 ? '#DCDCDC' : '#A4A4A4';
     hctx.beginPath();
     hctx.moveTo(baseX - baseW * 0.5, 510);
-    hctx.quadraticCurveTo(ctrlX - baseW * 0.25, ctrlY, tipX, tipY);
-    hctx.quadraticCurveTo(ctrlX + baseW * 0.25, ctrlY, baseX + baseW * 0.5, 510);
+    hctx.quadraticCurveTo(ctrlX - baseW * 0.24, ctrlY, tipX, tipY);
+    hctx.quadraticCurveTo(ctrlX + baseW * 0.24, ctrlY, baseX + baseW * 0.5, 510);
     hctx.closePath();
     hctx.fill();
 
-    // Subtle wild seed heads / feathery golden oat grains on select tall stalks
-    if (i % 13 === 4 && h > 340) {
+    if (i % 12 === 4 && h > 330) {
       for (let g = 0; g < 6; g++) {
         const sx = tipX - bend * (g * 0.04) + (g % 2 === 0 ? 7 : -7);
         const sy = tipY + g * 12;
-        ctx.fillStyle = '#EFE2A0';
+        ctx.fillStyle = '#F8ECA8';
         ctx.beginPath();
-        ctx.ellipse(sx, sy, 5, 2.6, g % 2 === 0 ? -0.5 : 0.5, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy, 5.4, 2.8, g % 2 === 0 ? -0.5 : 0.5, 0, Math.PI * 2);
         ctx.fill();
       }
     }
   }
 
-  // 3 delicate fluffy white meadow dandelion / wildflower puffs (signature Last of Us foreground detail!)
+  // 4 airy fluffy white dandelion seed puffs
   [
-    [146, 206, 20],
-    [354, 186, 18],
-    [258, 258, 16]
+    [136, 198, 22],
+    [362, 182, 20],
+    [256, 238, 18],
+    [194, 294, 15]
   ].forEach(([dx, dy, r]) => {
-    // Slender stem down to soil
-    ctx.strokeStyle = '#6D9E4A';
+    ctx.strokeStyle = '#84BE5A';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(dx, dy + r * 0.6);
     ctx.quadraticCurveTo(dx + 8, (dy + 508) * 0.5, dx - 6, 510);
     ctx.stroke();
 
-    // Airy golden-white dandelion fluff rays
     const halo = ctx.createRadialGradient(dx, dy, 2, dx, dy, r);
-    halo.addColorStop(0, 'rgba(255, 250, 224, 0.96)');
-    halo.addColorStop(0.55, 'rgba(255, 253, 245, 0.85)');
-    halo.addColorStop(1, 'rgba(255, 253, 245, 0.0)');
+    halo.addColorStop(0, 'rgba(255, 252, 232, 0.98)');
+    halo.addColorStop(0.55, 'rgba(255, 254, 248, 0.90)');
+    halo.addColorStop(1, 'rgba(255, 254, 248, 0.0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
     ctx.arc(dx, dy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(255, 254, 248, 0.92)';
-    ctx.lineWidth = 1.4;
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2;
+    ctx.strokeStyle = 'rgba(255, 255, 250, 0.95)';
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
       ctx.beginPath();
       ctx.moveTo(dx, dy);
-      ctx.lineTo(dx + Math.cos(a) * r * 0.95, dy + Math.sin(a) * r * 0.95);
+      ctx.lineTo(dx + Math.cos(a) * r * 0.96, dy + Math.sin(a) * r * 0.96);
       ctx.stroke();
     }
     hctx.fillStyle = '#FFFFFF';
@@ -634,7 +628,7 @@ export function getBotanicalMeadowClumpCardTextures(): BotanicalCardTextureSet |
 
   cachedMeadowClumpCard = {
     map: finalizeColorTex(c, 1, 1, false),
-    normalMap: buildNormalFromHeightCanvas(hc, 2.0, 1, 1, false)
+    normalMap: buildNormalFromHeightCanvas(hc, 1.9, 1, 1, false)
   };
   return cachedMeadowClumpCard;
 }
@@ -1184,64 +1178,74 @@ export function getPhotorealMeadowGroundPbr(): PbrTextureSet | null {
   const hctx = hc.getContext('2d')!;
   const rctx = rc.getContext('2d')!;
 
-  ctx.fillStyle = '#DCECC6';
-  ctx.fillRect(0, 0, size, size);
-  hctx.fillStyle = '#7C7C7C';
-  hctx.fillRect(0, 0, size, size);
-  rctx.fillStyle = '#DCDCDC';
-  rctx.fillRect(0, 0, size, size);
+  // Smooth tileable periodic sunlit turf noise field (ZERO polka-dot circles, ZERO tile seams!)
+  const colImg = ctx.createImageData(size, size);
+  const hImg = hctx.createImageData(size, size);
+  const rImg = rctx.createImageData(size, size);
+  const cd = colImg.data;
+  const hd = hImg.data;
+  const rd = rImg.data;
+  const twoPi = Math.PI * 2;
 
-  const rand = createRng(80809);
-  // Rich organic soil / sunlit moss / clover patches (seamlessly wrapped!)
-  for (let i = 0; i < 160; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const r = 14 + rand() * 38;
-    const kind = i % 3;
-    const fill =
-      kind === 0
-        ? 'rgba(246, 252, 206, 0.28)'
-        : kind === 1
-          ? 'rgba(98, 148, 66, 0.24)'
-          : 'rgba(116, 98, 66, 0.14)'; // tiny warm earth soil peeking through grass!
-    const hFill = kind === 0 ? 'rgba(210,210,210,0.22)' : 'rgba(54,54,54,0.24)';
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        if (x + ox + r < 0 || x + ox - r > size || y + oy + r < 0 || y + oy - r > size) continue;
-        ctx.fillStyle = fill;
-        ctx.beginPath();
-        ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
-        ctx.fill();
-        hctx.fillStyle = hFill;
-        hctx.beginPath();
-        hctx.arc(x + ox, y + oy, r, 0, Math.PI * 2);
-        hctx.fill();
-      }
+  for (let y = 0; y < size; y++) {
+    const ty = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const tx = (x / size) * twoPi;
+      const w1 = Math.sin(tx * 2 + Math.cos(ty * 2 + 0.7)) * Math.cos(ty * 2 - tx + 0.4);
+      const w2 = Math.sin(tx * 5 - ty * 3 + 1.2) * Math.cos(ty * 5 + tx * 2);
+      const w3 = Math.sin(tx * 11 + ty * 9) * 0.5 + Math.cos(tx * 13 - ty * 7) * 0.5;
+      const turf = Math.max(0, Math.min(1, 0.54 + w1 * 0.20 + w2 * 0.13 + w3 * 0.08));
+
+      const r = Math.round(224 + turf * 28);
+      const g = Math.round(238 + turf * 16);
+      const b = Math.round(198 + turf * 28);
+      const o = (y * size + x) * 4;
+      cd[o] = r;
+      cd[o + 1] = g;
+      cd[o + 2] = b;
+      cd[o + 3] = 255;
+
+      const hv = Math.round(108 + turf * 44);
+      hd[o] = hd[o + 1] = hd[o + 2] = hv;
+      hd[o + 3] = 255;
+
+      const rv = Math.round(205 + (1 - turf) * 34);
+      rd[o] = rd[o + 1] = rd[o + 2] = rv;
+      rd[o + 3] = 255;
     }
   }
-  // 1,600 crisp fine grass-blade & clover texture strokes
+  ctx.putImageData(colImg, 0, 0);
+  hctx.putImageData(hImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+
+  const rand = createRng(80809);
   ctx.lineCap = 'round';
   hctx.lineCap = 'round';
-  for (let i = 0; i < 1600; i++) {
+
+  // 4,200 razor-fine natural multi-directional sunlit grass blades & micro-clover specks
+  for (let i = 0; i < 4200; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const len = 5 + rand() * 10;
-    const lean = (rand() - 0.5) * 6;
+    const len = 4.5 + rand() * 9.5;
+    const lean = (rand() - 0.5) * 6.5;
+    const kind = i % 4;
     ctx.strokeStyle =
-      i % 3 === 0
-        ? 'rgba(84, 134, 52, 0.44)'
-        : i % 3 === 1
-          ? 'rgba(232, 248, 172, 0.42)'
-          : 'rgba(116, 168, 76, 0.38)';
-    ctx.lineWidth = 1.5;
-    hctx.strokeStyle = i % 2 === 0 ? 'rgba(236,236,236,0.48)' : 'rgba(42,42,42,0.38)';
-    hctx.lineWidth = 1.5;
+      kind === 0
+        ? 'rgba(116, 170, 74, 0.34)'
+        : kind === 1
+          ? 'rgba(248, 255, 206, 0.44)'
+          : kind === 2
+            ? 'rgba(146, 198, 94, 0.32)'
+            : 'rgba(182, 224, 118, 0.36)';
+    ctx.lineWidth = 1.15 + rand() * 0.7;
+    hctx.strokeStyle = kind === 1 ? 'rgba(244,244,244,0.48)' : 'rgba(64,64,64,0.34)';
+    hctx.lineWidth = 1.3;
     for (const ox of [-size, 0, size]) {
       for (const oy of [-size, 0, size]) {
         if (x + ox < -12 || x + ox > size + 12 || y + oy < -12 || y + oy > size + 12) continue;
         ctx.beginPath();
         ctx.moveTo(x + ox, y + oy);
-        ctx.lineTo(x + ox + lean, y + oy - len);
+        ctx.quadraticCurveTo(x + ox + lean * 0.45, y + oy - len * 0.55, x + ox + lean, y + oy - len);
         ctx.stroke();
         hctx.beginPath();
         hctx.moveTo(x + ox, y + oy);
@@ -1251,10 +1255,241 @@ export function getPhotorealMeadowGroundPbr(): PbrTextureSet | null {
     }
   }
 
+  for (let k = 0; k < 240; k++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    ctx.fillStyle = k % 3 === 0 ? 'rgba(255,254,234,0.42)' : 'rgba(128,186,86,0.34)';
+    for (let l = 0; l < 3; l++) {
+      const a = (l / 3) * Math.PI * 2 + k;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * 2.2, cy + Math.sin(a) * 2.2, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   cachedPhotorealMeadowPbr = {
     map: finalizeColorTex(c, 16, 14, true),
-    normalMap: buildNormalFromHeightCanvas(hc, 2.2, 16, 14, true),
+    normalMap: buildNormalFromHeightCanvas(hc, 2.0, 16, 14, true),
     roughnessMap: finalizeLinearTex(rc, 16, 14, true)
   };
   return cachedPhotorealMeadowPbr;
+}
+
+/**
+ * 13. GROOMED DIRECTIONAL PLUSH RABBIT FUR PBR SET (512x512 Albedo + Normal + Roughness)
+ * 4,200 feathery combed fur hair-strands & layered soft locks giving tactile real-fur depth
+ * on every bunny's cheeks, forehead, ears, torso, paws & tail (sampled seamlessly in object space!).
+ */
+export function getRabbitGroomedFurPbr(): PbrTextureSet | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedRabbitFurPbr) return cachedRabbitFurPbr;
+
+  const size = 512;
+  const c = document.createElement('canvas');
+  const hc = document.createElement('canvas');
+  const rc = document.createElement('canvas');
+  c.width = hc.width = rc.width = size;
+  c.height = hc.height = rc.height = size;
+  const ctx = c.getContext('2d')!;
+  const hctx = hc.getContext('2d')!;
+  const rctx = rc.getContext('2d')!;
+
+  ctx.fillStyle = '#EAE6E0';
+  ctx.fillRect(0, 0, size, size);
+  hctx.fillStyle = '#787878';
+  hctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#C8C8C8';
+  rctx.fillRect(0, 0, size, size);
+
+  const rand = createRng(99107);
+  ctx.lineCap = 'round';
+  hctx.lineCap = 'round';
+  rctx.lineCap = 'round';
+
+  for (let i = 0; i < 900; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 18 + rand() * 26;
+    const drift = (rand() - 0.5) * 9;
+    const shade = 206 + Math.round((rand() - 0.5) * 34);
+    ctx.strokeStyle = `rgba(${shade}, ${shade - 3}, ${shade - 6}, 0.36)`;
+    ctx.lineWidth = 4.2 + rand() * 2.8;
+    const hVal = Math.round(90 + rand() * 115);
+    hctx.strokeStyle = `rgba(${hVal},${hVal},${hVal},0.42)`;
+    hctx.lineWidth = 4.0;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox < -32 || x + ox > size + 32 || y + oy < -32 || y + oy > size + 32) continue;
+        ctx.beginPath();
+        ctx.moveTo(x + ox, y + oy);
+        ctx.quadraticCurveTo(x + ox + drift * 0.5, y + oy + len * 0.5, x + ox + drift, y + oy + len);
+        ctx.stroke();
+        hctx.beginPath();
+        hctx.moveTo(x + ox, y + oy);
+        hctx.quadraticCurveTo(x + ox + drift * 0.5, y + oy + len * 0.5, x + ox + drift, y + oy + len);
+        hctx.stroke();
+      }
+    }
+  }
+
+  for (let i = 0; i < 3400; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 10 + rand() * 22;
+    const sway = (rand() - 0.5) * 7;
+    const bright = i % 3 !== 0;
+    const alpha = bright ? 0.42 : 0.28;
+    ctx.strokeStyle = bright ? `rgba(255, 253, 248, ${alpha})` : `rgba(148, 134, 122, ${alpha})`;
+    ctx.lineWidth = 1.0 + rand() * 1.1;
+    hctx.strokeStyle = bright ? 'rgba(242,242,242,0.52)' : 'rgba(34,34,34,0.44)';
+    hctx.lineWidth = 1.3;
+    rctx.strokeStyle = bright ? 'rgba(155,155,155,0.45)' : 'rgba(235,235,235,0.45)';
+    rctx.lineWidth = 1.5;
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox < -26 || x + ox > size + 26 || y + oy < -26 || y + oy > size + 26) continue;
+        ctx.beginPath();
+        ctx.moveTo(x + ox, y + oy);
+        ctx.quadraticCurveTo(x + ox + sway * 0.45, y + oy + len * 0.55, x + ox + sway, y + oy + len);
+        ctx.stroke();
+        hctx.beginPath();
+        hctx.moveTo(x + ox, y + oy);
+        hctx.lineTo(x + ox + sway, y + oy + len);
+        hctx.stroke();
+        rctx.beginPath();
+        rctx.moveTo(x + ox, y + oy);
+        rctx.lineTo(x + ox + sway, y + oy + len);
+        rctx.stroke();
+      }
+    }
+  }
+
+  cachedRabbitFurPbr = {
+    map: finalizeColorTex(c, 1, 1, true),
+    normalMap: buildNormalFromHeightCanvas(hc, 2.7, 1, 1, true),
+    roughnessMap: finalizeLinearTex(rc, 1, 1, true)
+  };
+  return cachedRabbitFurPbr;
+}
+
+/**
+ * 14. SILKY BOTANICAL FLOWER PETAL VEINING PBR SET (256x256 Albedo + Normal + Roughness)
+ */
+export function getBotanicalPetalPbr(): PbrTextureSet | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedBotanicalPetalPbr) return cachedBotanicalPetalPbr;
+
+  const size = 256;
+  const c = document.createElement('canvas');
+  const hc = document.createElement('canvas');
+  const rc = document.createElement('canvas');
+  c.width = hc.width = rc.width = size;
+  c.height = hc.height = rc.height = size;
+  const ctx = c.getContext('2d')!;
+  const hctx = hc.getContext('2d')!;
+  const rctx = rc.getContext('2d')!;
+
+  ctx.fillStyle = '#FDFBF7';
+  ctx.fillRect(0, 0, size, size);
+  hctx.fillStyle = '#808080';
+  hctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#8C8C8C';
+  rctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 48; i++) {
+    const x = (i / 48) * size;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.45)' : 'rgba(222,208,196,0.22)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + 4, size * 0.35, x - 4, size * 0.70, x, size);
+    ctx.stroke();
+
+    hctx.strokeStyle = i % 2 === 0 ? 'rgba(218,218,218,0.55)' : 'rgba(54,54,54,0.42)';
+    hctx.lineWidth = 2.2;
+    ctx.beginPath();
+    hctx.beginPath();
+    hctx.moveTo(x, 0);
+    hctx.bezierCurveTo(x + 4, size * 0.35, x - 4, size * 0.70, x, size);
+    hctx.stroke();
+  }
+
+  cachedBotanicalPetalPbr = {
+    map: finalizeColorTex(c, 1, 1, true),
+    normalMap: buildNormalFromHeightCanvas(hc, 1.8, 1, 1, true),
+    roughnessMap: finalizeLinearTex(rc, 1, 1, true)
+  };
+  return cachedBotanicalPetalPbr;
+}
+
+/**
+ * 15. DENSE SUNLIT INNER CANOPY LEAF-BED PBR SET (512x512 Albedo + Normal + Roughness)
+ */
+export function getCanopyCoreFoliagePbr(): PbrTextureSet | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedCanopyCorePbr) return cachedCanopyCorePbr;
+
+  const size = 512;
+  const c = document.createElement('canvas');
+  const hc = document.createElement('canvas');
+  const rc = document.createElement('canvas');
+  c.width = hc.width = rc.width = size;
+  c.height = hc.height = rc.height = size;
+  const ctx = c.getContext('2d')!;
+  const hctx = hc.getContext('2d')!;
+  const rctx = rc.getContext('2d')!;
+
+  ctx.fillStyle = '#8CC862';
+  ctx.fillRect(0, 0, size, size);
+  hctx.fillStyle = '#5C5C5C';
+  hctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#A8A8A8';
+  rctx.fillRect(0, 0, size, size);
+
+  const rand = createRng(65521);
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 24 + rand() * 24;
+    const wid = len * 0.48;
+    const ang = rand() * Math.PI * 2;
+    const layer = i > 280 ? 2 : i > 130 ? 1 : 0;
+    const col = layer === 0 ? '#6EA84C' : layer === 1 ? '#A2DC6C' : '#DCF89E';
+    const hCol = layer === 0 ? '#8E8E8E' : layer === 1 ? '#CECECE' : '#F4F4F4';
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        if (x + ox < -40 || x + ox > size + 40 || y + oy < -40 || y + oy > size + 40) continue;
+        ctx.save();
+        ctx.translate(x + ox, y + oy);
+        ctx.rotate(ang);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(len * 0.5, -wid, len, 0);
+        ctx.quadraticCurveTo(len * 0.5, wid, 0, 0);
+        ctx.fill();
+        ctx.restore();
+
+        hctx.save();
+        hctx.translate(x + ox, y + oy);
+        hctx.rotate(ang);
+        hctx.fillStyle = hCol;
+        hctx.beginPath();
+        hctx.moveTo(0, 0);
+        hctx.quadraticCurveTo(len * 0.5, -wid, len, 0);
+        hctx.quadraticCurveTo(len * 0.5, wid, 0, 0);
+        hctx.fill();
+        hctx.restore();
+      }
+    }
+  }
+
+  cachedCanopyCorePbr = {
+    map: finalizeColorTex(c, 2.2, 2.2, true),
+    normalMap: buildNormalFromHeightCanvas(hc, 2.3, 2.2, 2.2, true),
+    roughnessMap: finalizeLinearTex(rc, 2.2, 2.2, true)
+  };
+  return cachedCanopyCorePbr;
 }

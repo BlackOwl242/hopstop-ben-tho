@@ -287,7 +287,7 @@ function getOrBuildMergedChassis(
   ornamentKind: string
 ): CachedChassisData {
   const secKey = cartClass === 'twin_color' && secondaryColor ? secondaryColor : 'none';
-  const cacheKey = `hopstop_chibi_lifelike_v5_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
+  const cacheKey = `hopstop_chibi_lifelike_v6_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
   const cached = chassisCache.get(cacheKey);
   if (cached) return cached;
 
@@ -725,6 +725,105 @@ function getOrBuildMergedChassis(
   const arrowY = isDoubleDecker ? roofY + 0.35 : floorY + hoodH + 0.04;
   appendRefinedArrowCrest(parts, arrowX, arrowY, 0, arrowScale);
 
+  // =========================================================================
+  // 6. VISIBLE 3D STAR EVOLUTION BODYKIT (`★2` Deluxe Sport -> `★3` Royal Crown Edition!)
+  // =========================================================================
+  if (starLevel >= 2) {
+    const goldTop = '#FFF2A6';
+    const goldBot = '#E09A1E';
+    const chromeTop = '#FFFFFF';
+    const chromeBot = '#B8C4D0';
+
+    // ★2 SPORT TOURING: Twin Metallic Racing Stripes along the Bonnet & Rear Trunk!
+    [-0.10, 0.10].forEach(sz => {
+      parts.push(
+        cartFlatBox(hoodLen * 0.82, 0.016, 0.052, hoodCenterX, floorY + hoodH + 0.014, sz, goldTop, goldBot)
+      );
+    });
+
+    // ★2 SPORT TOURING: Dual Polished Chrome Side Exhaust Pipes + Side Skirt Trim!
+    [-1, 1].forEach(side => {
+      const exPipe = new THREE.CylinderGeometry(0.028, 0.032, L * 0.52, 8);
+      exPipe.rotateZ(Math.PI * 0.5);
+      exPipe.translate(-L * 0.08, floorY + 0.04, side * (W * 0.50 + 0.025));
+      parts.push(bakeVertexColorGradient(exPipe, chromeTop, chromeBot, true));
+
+      // Twin Warm Glowing Amber/Gold Front Fog-Lights on Bumper!
+      const fogHousing = new THREE.CylinderGeometry(0.052, 0.056, 0.045, 10);
+      fogHousing.rotateZ(Math.PI * 0.5);
+      fogHousing.translate(L * 0.50 + 0.035, floorY + 0.14, side * (W * 0.28));
+      parts.push(bakeVertexColorGradient(fogHousing, goldTop, goldBot, true));
+      const fogLens = new THREE.SphereGeometry(0.042, 8, 6);
+      fogLens.scale(0.55, 1, 1);
+      fogLens.translate(L * 0.50 + 0.06, floorY + 0.14, side * (W * 0.28));
+      lampParts.push(bakeVertexColorGradient(fogLens, '#FFF6A8', '#FFB82E', false));
+
+      // Sleek Metallic Roof Touring Side Rails framing the cabin roof!
+      const railTopY = isDoubleDecker ? roofY + 0.36 : roofY + 0.08;
+      parts.push(
+        cartFlatBox(cabLen * 0.78, 0.032, 0.032, cabMidX, railTopY, side * (cabW * 0.44), goldTop, goldBot)
+      );
+      [-cabLen * 0.30, cabLen * 0.30].forEach(rx => {
+        parts.push(
+          cartFlatBox(0.032, 0.075, 0.032, cabMidX + rx, railTopY - 0.035, side * (cabW * 0.44), goldTop, goldBot)
+        );
+      });
+    });
+
+    // ★3 ROYAL CROWN EDITION: Sculpted 3D Golden Crown Emblem + Aerodynamic Rear Wing + Vintage Leather Roof Trunk!
+    if (starLevel >= 3) {
+      const wingY = isDoubleDecker ? roofY + 0.42 : roofY + 0.14;
+      // 1. Sleek Swept Aerodynamic Rear Sport Spoiler Wing with Golden Endplates!
+      [-1, 1].forEach(side => {
+        parts.push(
+          cartFlatBox(0.06, 0.15, 0.045, cabRearX + 0.04, wingY - 0.06, side * (cabW * 0.36), goldTop, goldBot, -0.22)
+        );
+        parts.push(
+          cartFlatBox(0.24, 0.10, 0.028, cabRearX - 0.02, wingY + 0.02, side * (cabW * 0.49), goldTop, goldBot)
+        );
+      });
+      parts.push(
+        cartPartBox(0.20, 0.042, cabW * 0.98, 0.014, cabRearX - 0.02, wingY + 0.02, 0, bodyTop, goldTop, 0.14)
+      );
+
+      // 2. Gleaming 3D Sculpted Royal Golden Crown Mounted Proudly on the Front Roof Brow (100% clear of hood arrow!)
+      const crX = cabFrontX - 0.08;
+      const crY = isDoubleDecker ? roofY + 0.36 : roofY + 0.06;
+      const crownBase = new THREE.CylinderGeometry(0.125, 0.105, 0.070, 8);
+      crownBase.translate(crX, crY, 0);
+      parts.push(bakeVertexColorGradient(crownBase, '#FFF4B0', '#D98E14', true));
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2;
+        const spike = new THREE.ConeGeometry(0.036, 0.105, 4);
+        spike.translate(crX + Math.cos(a) * 0.094, crY + 0.078, Math.sin(a) * 0.094);
+        parts.push(bakeVertexColorGradient(spike, '#FFF9CC', '#E09A18', true));
+        const jewel = new THREE.SphereGeometry(0.022, 5, 4);
+        jewel.translate(crX + Math.cos(a) * 0.094, crY + 0.132, Math.sin(a) * 0.094);
+        lampParts.push(
+          bakeVertexColorGradient(jewel, p % 2 === 0 ? '#FF5C8D' : '#64E8FF', '#FFFFFF', false)
+        );
+      }
+
+      // 3. Royal Gold Bumper Over-Riders + Vintage Leather Travel Suitcase Strapped to Roof Rack (non-double-decker)!
+      parts.push(
+        cartPartBox(0.07, 0.09, W * 0.92, 0.02, L * 0.50 + 0.045, floorY + 0.08, 0, goldTop, goldBot),
+        cartPartBox(0.07, 0.09, W * 0.92, 0.02, -L * 0.50 - 0.045, floorY + 0.08, 0, goldTop, goldBot)
+      );
+      if (!isDoubleDecker && !isMicro) {
+        const trunkX = cabRearX + 0.34;
+        const trunkY = roofY + 0.11;
+        parts.push(
+          cartPartBox(0.36, 0.17, cabW * 0.58, 0.035, trunkX, trunkY, 0, '#C9844E', '#7A4620')
+        );
+        [-0.14, 0.14].forEach(sz => {
+          parts.push(
+            cartFlatBox(0.38, 0.185, 0.04, trunkX, trunkY, sz, goldTop, goldBot)
+          );
+        });
+      }
+    }
+  }
+
   const merged = mergeGeometries(parts, false);
   applyCartCavityOcclusion(merged, L, W);
   merged.computeBoundingSphere();
@@ -869,7 +968,8 @@ export function createCartVisualRig(
       : cart.capacity >= 10
         ? [-L * 0.33, L * 0.33]
         : [-L * 0.30, L * 0.30];
-  const axleGeo = getAxleWheelPairGeometry(theme.wheelStyle, W * 0.50);
+  const effectiveWheelStyle = starLevel >= 2 ? 'royal_gold' : theme.wheelStyle;
+  const axleGeo = getAxleWheelPairGeometry(effectiveWheelStyle, W * 0.50);
   for (const wx of xAxles) {
     const axleMesh = new THREE.Mesh(axleGeo, woodCartMat);
     axleMesh.position.set(wx, 0.22, 0);
@@ -1075,7 +1175,8 @@ function getOrBuildBatchedCartData(
       : cart.capacity >= 10
         ? [-L * 0.33, L * 0.33]
         : [-L * 0.30, L * 0.30];
-  const axleGeo = getAxleWheelPairGeometry(theme.wheelStyle, W * 0.50);
+  const effectiveWheelStyle = starLevel >= 2 ? 'royal_gold' : theme.wheelStyle;
+  const axleGeo = getAxleWheelPairGeometry(effectiveWheelStyle, W * 0.50);
   for (const wx of xAxles) {
     const a = normalizePart(axleGeo);
     a.translate(wx, 0.22, 0);

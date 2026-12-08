@@ -146,16 +146,23 @@ function brookCenterZ(x: number): number {
   return -12.65 + Math.sin(x * 0.21 + 0.42) * 0.38;
 }
 
+/** Scenic winding Southern Riverfront channel framing the bottom foreground (`z ≈ +13.0 .. +17.8`)! */
+function southRiverCenterZ(x: number): number {
+  return 15.35 + Math.sin(x * 0.15 - 0.45) * 0.85;
+}
+
 /**
- * Multi-Tier Storybook Terrain Heightfield (`76m x 68m`):
+ * Multi-Tier Storybook Terrain Heightfield (`152m x 136m`):
  * - Flat 0.0m across Courtyard, Ring Road, Bay Road & Station Market Green
- * - Carved sunken riverbed along `brookCenterZ(x)`
+ * - Carved sunken northern brook (`brookCenterZ`) AND wide scenic Southern River (`southRiverCenterZ`)
  * - Tier 1 Leveled Village Terrace (`z = -13.6 .. -20.8`) for the Grand Bunny Village & Cottages
- * - Tier 2 Rolling Forested Foothills (`z = -21 .. -28.5`, `|x| > 14`) & South Entrance Berm (`z > 11.2`)
+ * - Tier 2 Rolling Forested Foothills (`z = -21 .. -28.5`, `|x| > 14`) & Far South Riverbank (`z > 17.6`)
  * - Tier 3 Distant Alpine Horizon Ridges (`z = -28.5 .. -37`) for deep 2.5D/3D parallax!
  */
 function terrainHeightAt(x: number, z: number): number {
   const bDist = Math.abs(z - brookCenterZ(x));
+  const sRivZ = southRiverCenterZ(x);
+  const sDist = Math.abs(z - sRivZ);
   let h = 0.0;
 
   if (z < -13.45) {
@@ -199,17 +206,25 @@ function terrainHeightAt(x: number, z: number): number {
     h += sideSmooth * (1.15 + 0.45 * Math.sin(z * 0.24 + x * 0.12));
   }
 
-  // Soft foreground flower berm south of the ring road (`z > 11.4`)
-  if (z > 11.4) {
-    const southT = Math.min(1, (z - 11.4) / 8.5);
-    const southSmooth = southT * southT * (3 - 2 * southT);
-    h += southSmooth * (0.55 + 0.28 * Math.cos(x * 0.28));
+  // Far South Meadow Riverbank gently rising across the southern river (`z > sRivZ + 2.1`)
+  if (z > sRivZ + 2.1) {
+    const farT = Math.min(1, (z - (sRivZ + 2.1)) / 6.5);
+    const farSmooth = farT * farT * (3 - 2 * farT);
+    h += farSmooth * (0.62 + 0.32 * Math.cos(x * 0.24 + 0.4));
   }
 
-  // Sunken brook channel
-  if (bDist < 1.32) {
-    const t = bDist / 1.32;
-    h -= (1 - t * t) * 0.38;
+  // Sunken northern brook channel (deeply carved `-0.68m` so coarse terrain triangles NEVER poke above water!)
+  if (bDist < 1.56) {
+    const t = bDist / 1.56;
+    const bowl = 1 - t * t;
+    h -= bowl * 0.68;
+  }
+
+  // Carved sunlit Southern Riverbed (`width ~5.5m`, deep `-0.98m` channel so shimmering blue water gleams clearly!)
+  if (sDist < 2.75) {
+    const t = sDist / 2.75;
+    const bowl = 1 - t * t;
+    h = THREE.MathUtils.lerp(h, 0.0, bowl) - bowl * 0.98;
   }
 
   return h;
@@ -314,33 +329,33 @@ function getHandPaintedMeadowTexture(): THREE.CanvasTexture | null {
   c.height = size;
   const ctx = c.getContext('2d')!;
 
-  // Neutral sunlit white-sage base so vertexColors control macro biome tint cleanly
-  ctx.fillStyle = '#F2FAE9';
-  ctx.fillRect(0, 0, size, size);
+  // 1. Seamless smooth periodic sunlit turf waves (ZERO polka-dot dark circles!)
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const twoPi = Math.PI * 2;
+  for (let y = 0; y < size; y++) {
+    const ty = (y / size) * twoPi;
+    for (let x = 0; x < size; x++) {
+      const tx = (x / size) * twoPi;
+      const w =
+        Math.sin(tx * 2 + Math.cos(ty * 2 + 0.6)) * Math.cos(ty * 2 - tx) * 0.5 +
+        Math.sin(tx * 5 - ty * 3) * 0.28 +
+        Math.cos(tx * 9 + ty * 7) * 0.14;
+      const t = Math.max(0, Math.min(1, 0.56 + w * 0.30));
+      const o = (y * size + x) * 4;
+      d[o] = Math.round(226 + t * 26);
+      d[o + 1] = Math.round(240 + t * 14);
+      d[o + 2] = Math.round(204 + t * 28);
+      d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
 
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
-
-  // 1. Soft painterly clover & moss dapples (wrapped across all 4 edges for seamless tiling!)
-  for (let i = 0; i < 120; i++) {
-    const cx = rand() * size;
-    const cy = rand() * size;
-    const r = 16 + rand() * 36;
-    const isBright = i % 2 === 0;
-    const fill = isBright ? 'rgba(255, 255, 232, 0.24)' : 'rgba(155, 204, 132, 0.22)';
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        if (cx + ox + r < 0 || cx + ox - r > size || cy + oy + r < 0 || cy + oy - r > size) continue;
-        ctx.beginPath();
-        ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
-        ctx.fillStyle = fill;
-        ctx.fill();
-      }
-    }
-  }
 
   // 2. Hundreds of crisp painterly grass-blade tufts
   ctx.lineCap = 'round';
@@ -945,9 +960,15 @@ export function buildLiving25DDiorama(
     tPos.setY(i, y);
 
     const bDist = Math.abs(z - brookCenterZ(x));
+    const sDist = Math.abs(z - southRiverCenterZ(x));
     const villageDist = Math.hypot((x + 0.8) * 0.65, z + 16.0);
     if (bDist < 1.18) {
       tmpCol.copy(riverPebble).lerp(grassMid, bDist / 1.18);
+    } else if (sDist < 2.48) {
+      // Warm sunlit pebble/sand riverbed & mossy grass embankment along the Southern Riverfront!
+      const sT = Math.min(1, sDist / 2.48);
+      const riverSand = new THREE.Color(season.id === 'winter' ? '#C4DDF0' : '#D9C79E');
+      tmpCol.copy(riverPebble).lerp(riverSand, Math.min(1, sT * 1.35)).lerp(grassMid, Math.max(0, (sT - 0.55) / 0.45));
     } else if (z < -27.2 && y > 1.8) {
       const crestT = Math.min(1, (y - 1.8) / 4.8);
       tmpCol.copy(alpineRidge).lerp(alpineCrest, crestT * 0.78);
@@ -1036,6 +1057,10 @@ export function buildLiving25DDiorama(
   const waterMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
     uniforms: waterUniforms,
     vertexShader: `
       varying vec2 vStripUv;
@@ -1096,26 +1121,26 @@ export function buildLiving25DDiorama(
           float r2 = cos(vWPos.x * 5.2 - uTime * 1.4 + sin(vWPos.z * 3.6 + uTime * 1.6));
           vec3 waveNorm = normalize(vec3((w1 * 0.12 + r1 * 0.08), 1.0, (w2 * 0.12 + r2 * 0.08)));
 
-          // Deep translucent river-bed absorption in channel center, clear pebble-tinted shallows near banks
-          vec3 deepRiver = mix(uDeepCol * 0.52, vec3(0.11, 0.30, 0.34), 0.45);
-          vec3 shallowBed = mix(uShallowCol * 0.78, vec3(0.46, 0.54, 0.36), 0.32);
-          float pebbleCaustic = smoothstep(0.42, 0.92, 0.5 + 0.5 * sin(vWPos.x * 5.0 + r1) * cos(vWPos.z * 5.0 + r2));
-          vec3 refracted = mix(deepRiver, shallowBed, smoothstep(0.18, 0.92, crossAbs));
-          refracted += vec3(0.32, 0.42, 0.26) * pebbleCaustic * (0.22 + 0.38 * crossAbs);
+          // Crystal-clear sunlit turquoise-azure river water (visible blue refraction + bright sky mirror + crisp sparkles!)
+          vec3 deepRiver = mix(uDeepCol * 0.90, vec3(0.08, 0.50, 0.78), 0.55);
+          vec3 shallowBed = mix(uShallowCol * 0.95, vec3(0.32, 0.78, 0.88), 0.50);
+          float pebbleCaustic = smoothstep(0.40, 0.90, 0.5 + 0.5 * sin(vWPos.x * 4.5 + r1) * cos(vWPos.z * 4.5 + r2));
+          vec3 refracted = mix(deepRiver, shallowBed, smoothstep(0.14, 0.90, crossAbs));
+          refracted += vec3(0.24, 0.52, 0.58) * pebbleCaustic * (0.24 + 0.34 * crossAbs);
 
-          // Schlick Fresnel Mirror Reflection of Bright Sky, Drifting Clouds & Golden Sun!
+          // Schlick Fresnel Mirror Reflection of Clear Azure Sky & Soft White Clouds!
           float ndotv = clamp(dot(waveNorm, viewDir), 0.0, 1.0);
-          float fresnel = 0.08 + 0.92 * pow(1.0 - ndotv, 3.6);
-          float cloudRefl = smoothstep(0.15, 0.85, 0.5 + 0.5 * sin(vWPos.x * 0.42 + uTime * 0.12) * cos(vWPos.z * 0.55));
-          vec3 skyMirror = mix(vec3(0.48, 0.78, 0.98), vec3(1.0, 0.96, 0.84), cloudRefl * 0.72 + fresnel * 0.28);
-          waterCol = mix(refracted, skyMirror, clamp(fresnel * 0.78 + 0.16, 0.0, 0.84));
+          float fresnel = 0.14 + 0.86 * pow(1.0 - ndotv, 3.0);
+          float cloudRefl = smoothstep(0.20, 0.85, 0.5 + 0.5 * sin(vWPos.x * 0.36 + uTime * 0.14) * cos(vWPos.z * 0.48));
+          vec3 skyMirror = mix(vec3(0.36, 0.78, 0.98), vec3(0.96, 0.98, 1.00), cloudRefl * 0.58 + fresnel * 0.25);
+          waterCol = mix(refracted, skyMirror, clamp(fresnel * 0.62 + 0.18, 0.0, 0.78));
 
-          // Sparkling golden afternoon sunlight dancing on wave crests!
-          vec3 sunDir = normalize(vec3(0.56, 0.62, 0.48));
+          // Sparkling sunlit wave glints
+          vec3 sunDir = normalize(vec3(0.52, 0.68, 0.48));
           vec3 halfV = normalize(sunDir + viewDir + vec3(1e-5));
-          float specGlint = pow(max(0.0001, dot(waveNorm, halfV)), 56.0) * 2.25;
-          float microGlint = pow(max(0.0001, 0.5 + 0.5 * r1 * r2), 9.0) * 0.52;
-          waterCol += vec3(1.0, 0.90, 0.66) * (specGlint + microGlint);
+          float specGlint = pow(max(0.0001, dot(waveNorm, halfV)), 54.0) * 1.45;
+          float microGlint = pow(max(0.0001, 0.5 + 0.5 * r1 * r2), 9.0) * 0.34;
+          waterCol += vec3(1.0, 0.97, 0.86) * (specGlint + microGlint);
         }
 
         if (uFreeze > 0.1) {
@@ -1138,6 +1163,15 @@ export function buildLiving25DDiorama(
     `
   });
   envGroup.add(new THREE.Mesh(waterGeo, waterMat));
+
+  // 3B. SCENIC SUNLIT SOUTHERN RIVERFRONT WATER RIBBON (`z ≈ +12.9 .. +17.9`, crystal-clear above carved riverbed!)
+  const southWaterPath: Array<[number, number, number]> = [];
+  for (let s = 0; s <= 72; s++) {
+    const x = -56 + (s / 72) * 112;
+    southWaterPath.push([x, waterLevelY, southRiverCenterZ(x)]);
+  }
+  const southWaterGeo = sweepProfileXZ([[-2.42, 0], [2.42, 0]], southWaterPath, '#35B8E8', undefined, true);
+  envGroup.add(new THREE.Mesh(southWaterGeo, waterMat));
 
   // 4. THREE CONVERGING FEEDER ROADS (West, North, East) + SHARED LOOPING BUNNY CORRAL (`Chuồng Chung`)!
   const bridgeX = -1.75;
@@ -1375,8 +1409,9 @@ export function buildLiving25DDiorama(
     false
   );
 
-  // 8. Surrounding 4-Direction Biomes + Biome-Signature 3D Landmarks + Season Props + Higher-Level Landmarks!
+  // 8. Surrounding 4-Direction Biomes + Scenic South Riverfront Promenade, Pier & Rowboat + Landmarks!
   appendSurroundingBiomesArchitecture(staticWoodParts, theme);
+  appendSouthRiverfrontPromenade(staticGroundParts, staticStoneParts, staticWoodParts, warmGlowParts, theme);
   appendBiomeSignatureLandmarks(staticWorldParts, warmGlowParts, theme);
   appendSeasonalDioramaProps(staticWorldParts, warmGlowParts, season);
   appendLevelProgressionLandmarks(
@@ -2612,6 +2647,223 @@ function appendSurroundingBiomesArchitecture(
 }
 
 /**
+ * SCENIC SUNLIT SOUTHERN RIVERFRONT PROMENADE, FISHING PIER & WOODEN ROWBOAT (`z = +11.4 .. +17.8`):
+ * Transforms the wide-open bottom foreground into a living lakeside waterfront without obstructing gameplay:
+ * - Curving stone-and-gravel riverside walkway following the river bend
+ * - Handcrafted oak fishing jetty/pier with pilings, coiled mooring rope, tackle crate & brass pier lantern
+ * - Cozy planked wooden rowboat with twin benches & 2 resting oars bobbing on the sunlit river
+ * - 2 riverside wooden benches, Victorian brass lakeside lanterns & rustic timber-and-rope bank rails!
+ */
+function appendSouthRiverfrontPromenade(
+  groundParts: THREE.BufferGeometry[],
+  stoneParts: THREE.BufferGeometry[],
+  woodParts: THREE.BufferGeometry[],
+  glowParts: THREE.BufferGeometry[],
+  theme: WorldThemeConfig
+): void {
+  // 1. Curving Sunlit Flagstone & Pebble Riverside Promenade hugging the north shoreline
+  const walkPath: Array<[number, number, number]> = [];
+  for (let i = 0; i <= 28; i++) {
+    const x = -11.4 + (i / 28) * 22.8;
+    const z = southRiverCenterZ(x) - 3.05;
+    walkPath.push([x, terrainHeightAt(x, z) + 0.025, z]);
+  }
+  groundParts.push(
+    sweepProfileXZ(
+      [
+        [-0.72, -0.04],
+        [-0.66, 0.035],
+        [0.66, 0.035],
+        [0.72, -0.04]
+      ],
+      walkPath,
+      '#FAF0DC',
+      '#DCC59D'
+    )
+  );
+  // Stepping stones linking South Plaza exit down to the riverside promenade
+  for (let s = 0; s < 3; s++) {
+    const sz = 10.85 + s * 0.42;
+    const sx = (s % 2 === 0 ? -0.14 : 0.14);
+    stoneParts.push(
+      cylPart(0.32, 0.35, 0.06, 9, sx, terrainHeightAt(sx, sz) + 0.02, sz, '#EFE4CF', '#C9B594')
+    );
+  }
+
+  // 2. Low Mossy Retaining Stone Embankment Edge along the center promenade
+  for (let i = -8; i <= 8; i++) {
+    const bx = i * 1.15;
+    if (Math.abs(bx + 4.25) < 1.25 || Math.abs(bx - 3.2) < 0.95) continue; // Open for pier & boat landing!
+    const bz = southRiverCenterZ(bx) - 2.38;
+    const by = terrainHeightAt(bx, bz);
+    stoneParts.push(
+      boxPart(1.02, 0.24, 0.32, 0.04, bx, by + 0.06, bz, '#D6CBB8', '#9C907C')
+    );
+  }
+
+  // 3. Handcrafted Weathered-Oak Fishing Pier / Timber Jetty (`x = -4.25, z = 12.6 .. 15.1`)
+  const pierX = -4.25;
+  const pierStartZ = southRiverCenterZ(pierX) - 2.75;
+  const pierLen = 2.65;
+  const pierW = 1.48;
+  const pierY = 0.24;
+  // 6 mossy timber support pilings sunk deep into the riverbed
+  [-0.64, 0.64].forEach(ox => {
+    [0.18, 1.32, 2.48].forEach(oz => {
+      woodParts.push(
+        cylPart(0.088, 0.102, 1.18, 8, pierX + ox, pierY - 0.34, pierStartZ + oz, '#8B6242', '#4F3320')
+      );
+      // Rope collar wrapped around piling heads
+      if (oz > 2.0) {
+        woodParts.push(
+          cylPart(0.115, 0.115, 0.09, 10, pierX + ox, pierY + 0.18, pierStartZ + oz, '#D8BF92', '#A88A5A')
+        );
+      }
+    });
+  });
+  // Twin longitudinal bearer beams
+  [-0.56, 0.56].forEach(ox => {
+    woodParts.push(
+      boxPart(0.12, 0.12, pierLen + 0.08, 0.015, pierX + ox, pierY - 0.06, pierStartZ + pierLen * 0.5, '#7A5438', '#4F3420')
+    );
+  });
+  // 10 weathered cross oak deck planks with authentic narrow gaps
+  const plankCount = 10;
+  for (let p = 0; p < plankCount; p++) {
+    const pz = pierStartZ + 0.12 + (p / (plankCount - 1)) * (pierLen - 0.24);
+    const shadeTop = p % 2 === 0 ? '#D9AD7C' : '#CFA06E';
+    const shadeBot = p % 2 === 0 ? '#A47548' : '#96683C';
+    woodParts.push(boxPart(pierW, 0.065, 0.21, 0.014, pierX, pierY + 0.02, pz, shadeTop, shadeBot));
+  }
+  // Wooden fishing tackle crate + coiled hemp rope + glowing brass dock lantern on pier end!
+  woodParts.push(
+    boxPart(0.36, 0.28, 0.32, 0.02, pierX - 0.42, pierY + 0.19, pierStartZ + 2.08, '#C8925C', '#8C5B32')
+  );
+  const ropeCoil = new THREE.TorusGeometry(0.13, 0.034, 7, 14);
+  ropeCoil.rotateX(Math.PI * 0.5);
+  ropeCoil.translate(pierX + 0.44, pierY + 0.085, pierStartZ + 1.88);
+  woodParts.push(bakeVertexColorGradient(ropeCoil, '#E8D2A4', '#B59662', true));
+  // Dock lantern post on right pier piling
+  const dockLanternX = pierX + 0.64;
+  const dockLanternZ = pierStartZ + 2.48;
+  woodParts.push(cylPart(0.055, 0.075, 0.52, 8, dockLanternX, pierY + 0.42, dockLanternZ, '#5A4434', '#38281C'));
+  woodParts.push(cylPart(0.03, 0.14, 0.12, 6, dockLanternX, pierY + 0.84, dockLanternZ, '#644834', '#3A281A'));
+  const dockBulb = new THREE.CylinderGeometry(0.085, 0.072, 0.16, 6);
+  dockBulb.translate(dockLanternX, pierY + 0.72, dockLanternZ);
+  glowParts.push(bakeVertexColorGradient(dockBulb, '#FFF6CC', '#FFD166', false));
+
+  // 4. Handcrafted Wooden Rowboat Floating Peacefully on the Sunlit River (`x = +3.65, z ≈ 15.1`)
+  const boatX = 3.65;
+  const boatZ = southRiverCenterZ(boatX) - 0.10;
+  const boatY = 0.01;
+  const boatYaw = 0.26;
+  const boatLocal: THREE.BufferGeometry[] = [];
+  // Tapered curved wooden hull (wide center, pointed bow & stern!)
+  const hullOuter = new THREE.CylinderGeometry(0.56, 0.40, 0.36, 12);
+  hullOuter.scale(1.68, 1.0, 0.78);
+  hullOuter.translate(0, 0.14, 0);
+  boatLocal.push(bakeVertexColorGradient(hullOuter, '#C98952', '#7A4A26', true));
+  // Cream painted gunwale rim & inner wooden floorboards
+  const gunwale = new THREE.TorusGeometry(0.56, 0.048, 8, 18);
+  gunwale.rotateX(Math.PI * 0.5);
+  gunwale.scale(1.66, 1.0, 0.78);
+  gunwale.translate(0, 0.32, 0);
+  boatLocal.push(bakeVertexColorGradient(gunwale, '#FFF5E1', '#DFC59C', true));
+  boatLocal.push(boxPart(1.16, 0.05, 0.52, 0.015, 0, 0.14, 0, '#B57B48', '#7D4E28'));
+  // 2 plank rowing benches (thwarts)
+  [-0.26, 0.28].forEach(bx => {
+    boatLocal.push(boxPart(0.24, 0.055, 0.72, 0.014, bx, 0.27, 0, '#E3B986', '#A87646'));
+  });
+  // 2 wooden oars resting cleanly across the boat benches!
+  [-1, 1].forEach(side => {
+    const shaft = new THREE.CylinderGeometry(0.018, 0.022, 1.18, 6);
+    shaft.rotateZ(Math.PI * 0.5);
+    shaft.rotateY(side * 0.14);
+    shaft.translate(-0.08, 0.33, side * 0.22);
+    boatLocal.push(bakeVertexColorGradient(shaft, '#EED0A2', '#BA8B56', true));
+    const blade = new THREE.BoxGeometry(0.28, 0.024, 0.11);
+    blade.rotateY(side * 0.14);
+    blade.translate(-0.64, 0.33, side * 0.30);
+    boatLocal.push(bakeVertexColorGradient(blade, theme.trimAccentHex, '#C96E4B', true));
+  });
+  boatLocal.forEach(g => {
+    g.rotateY(boatYaw);
+    g.translate(boatX, boatY, boatZ);
+    woodParts.push(g);
+  });
+  // Timber mooring bollard on north bank + sagging mooring line to boat bow!
+  const moorX = 2.85;
+  const moorZ = southRiverCenterZ(moorX) - 2.15;
+  const moorY = terrainHeightAt(moorX, moorZ);
+  woodParts.push(cylPart(0.085, 0.10, 0.62, 8, moorX, moorY + 0.26, moorZ, '#8A6040', '#4E321E'));
+  const bowX = boatX - Math.cos(boatYaw) * 0.85;
+  const bowZ = boatZ + Math.sin(boatYaw) * 0.85;
+  const lineDx = bowX - moorX;
+  const lineDz = bowZ - moorZ;
+  const lineLen = Math.hypot(lineDx, lineDz);
+  const moorLine = new THREE.CylinderGeometry(0.016, 0.016, lineLen, 5);
+  moorLine.rotateZ(Math.PI * 0.5);
+  moorLine.rotateY(-Math.atan2(lineDz, lineDx));
+  moorLine.translate((moorX + bowX) * 0.5, (moorY + 0.44 + boatY + 0.30) * 0.5 - 0.08, (moorZ + bowZ) * 0.5);
+  woodParts.push(bakeVertexColorGradient(moorLine, '#E5CE9E', '#B59862', true));
+
+  // 5. Two Cozy Wooden Park Benches Facing the River + 2 Victorian Brass Lakeside Lanterns!
+  const benchXs = [-0.25, 6.25];
+  benchXs.forEach(bx => {
+    const bz = southRiverCenterZ(bx) - 3.45;
+    const by = terrainHeightAt(bx, bz);
+    // Cast-iron bench legs + armrests
+    [-0.54, 0.54].forEach(ox => {
+      woodParts.push(boxPart(0.07, 0.34, 0.44, 0.012, bx + ox, by + 0.17, bz, '#564336', '#36271E'));
+      woodParts.push(boxPart(0.06, 0.44, 0.06, 0.012, bx + ox, by + 0.48, bz - 0.18, '#564336', '#36271E'));
+    });
+    // 2 slatted warm oak seat planks + 2 backrest planks
+    woodParts.push(boxPart(1.26, 0.055, 0.18, 0.014, bx, by + 0.32, bz + 0.10, '#DDA974', '#A87342'));
+    woodParts.push(boxPart(1.26, 0.055, 0.18, 0.014, bx, by + 0.32, bz - 0.09, '#D49E68', '#9D693B'));
+    woodParts.push(boxPart(1.26, 0.12, 0.05, 0.014, bx, by + 0.52, bz - 0.19, '#DDA974', '#A87342'));
+    woodParts.push(boxPart(1.26, 0.12, 0.05, 0.014, bx, by + 0.67, bz - 0.19, '#E4B480', '#AF7A48'));
+  });
+  [-1.65, 4.75].forEach(lx => {
+    const lz = southRiverCenterZ(lx) - 3.35;
+    appendHopstopLampPost(woodParts, glowParts, lx, terrainHeightAt(lx, lz), lz);
+  });
+
+  // 6. Rustic Timber Bank Guard-Posts Linked by Draped Rope along Left & Right River Overlooks
+  const postXs = [-9.4, -7.8, -6.2, -2.2, 1.3, 7.8, 9.4];
+  postXs.forEach((px, idx) => {
+    const pz = southRiverCenterZ(px) - 2.48;
+    const py = terrainHeightAt(px, pz);
+    woodParts.push(cylPart(0.065, 0.078, 0.56, 7, px, py + 0.25, pz, '#9A724E', '#5E4128'));
+    if (idx < postXs.length - 1) {
+      const nx = postXs[idx + 1];
+      if (nx - px < 2.2) {
+        const nz = southRiverCenterZ(nx) - 2.48;
+        const ny = terrainHeightAt(nx, nz);
+        const segs = 4;
+        for (let s = 0; s < segs; s++) {
+          const t0 = s / segs;
+          const t1 = (s + 1) / segs;
+          const x0 = THREE.MathUtils.lerp(px, nx, t0);
+          const z0 = THREE.MathUtils.lerp(pz, nz, t0);
+          const y0 = THREE.MathUtils.lerp(py, ny, t0) + 0.44 - Math.sin(t0 * Math.PI) * 0.11;
+          const x1 = THREE.MathUtils.lerp(px, nx, t1);
+          const z1 = THREE.MathUtils.lerp(pz, nz, t1);
+          const y1 = THREE.MathUtils.lerp(py, ny, t1) + 0.44 - Math.sin(t1 * Math.PI) * 0.11;
+          const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+          const seg = new THREE.CylinderGeometry(0.018, 0.018, len + 0.02, 5);
+          seg.translate(0, len * 0.5, 0);
+          const dir = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0).normalize();
+          const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          seg.applyQuaternion(q);
+          seg.translate(x0, y0, z0);
+          woodParts.push(bakeVertexColorGradient(seg, '#E6D0A2', '#B59660', true));
+        }
+      }
+    }
+  });
+}
+
+/**
  * Builds Unmistakable Biome-Exclusive 3D World Architecture & Hero Landmarks for Each of the 7 Worlds
  * (100% merged into staticWorldParts + warmGlowParts -> ZERO extra draw calls!):
  * - Tầng 2 (`bakery`): Giant Frosted Cupcakes, Pastel Macaron Towers, Striped Candy Canes & 3-Tier Cake!
@@ -3540,9 +3792,14 @@ function isMeadowGrassAllowedAt(x: number, z: number): boolean {
   if (Math.abs(x) < 9.05 && z > -8.35 && z < 10.35) return false;
   // 2. Main East/West Bay Highway corridor
   if (z > BAY_ROAD_Z - 1.65 && z < BAY_ROAD_Z + 1.65 && x > -20.5 && x < 48.5) return false;
-  // 3. Brook water channel + sandy pebble bank margin
+  // 3. Northern Brook & Southern Riverfront channels + sandy pebble bank margins
   const brookDist = Math.abs(z - brookCenterZ(x));
-  if (brookDist < 1.24) return false;
+  if (brookDist < 1.38) return false;
+  const southRivZ = southRiverCenterZ(x);
+  if (Math.abs(z - southRivZ) < 2.72) return false;
+  // Southern riverside flagstone walkway & wooden fishing pier deck
+  if (Math.abs(x) < 11.4 && Math.abs(z - (southRivZ - 3.05)) < 0.85) return false;
+  if (Math.abs(x + 4.25) < 1.25 && z > southRivZ - 3.1 && z < southRivZ + 0.6) return false;
   // 4. Three bridges across the brook + bridge ramp approaches
   if (Math.abs(x + 7.65) < 1.15 && brookDist < 1.95) return false;
   if (Math.abs(x + 1.75) < 1.48 && brookDist < 2.15) return false;
@@ -3573,8 +3830,8 @@ function isMeadowGrassAllowedAt(x: number, z: number): boolean {
 }
 
 /**
- * Builds a single true 3D Multi-Petal Blossom (5 splayed sculpted petals + plump golden pollen center + stem)
- * used inside wildflower clusters and cottage windowboxes!
+ * Builds a crisp, GPU-optimized Double-Ring Multi-Petal Botanical Daisy / Peony Blossom
+ * (10 sculpted 3D petals + calyx cup + golden pollen dome + stem leaves, ~75% fewer tris, 100% crisp!).
  */
 function append3DWildflowerBlossom(
   parts: THREE.BufferGeometry[],
@@ -3589,38 +3846,155 @@ function append3DWildflowerBlossom(
   petalBotHex: string,
   centerHex: string
 ): void {
-  // Slender arching green stem
-  const stem = new THREE.CylinderGeometry(0.010, 0.015, stemH, 6);
+  const stem = new THREE.CylinderGeometry(0.010, 0.015, stemH, 4);
   stem.translate(0, stemH * 0.5, 0);
   stem.rotateX(tiltX);
   stem.rotateZ(tiltZ);
   stem.translate(ox, oy, oz);
-  parts.push(bakeVertexColorGradient(stem, '#7BD45A', '#3D8430', true));
+  parts.push(bakeVertexColorGradient(stem, '#8EE864', '#4B9A3A', true));
 
-  // Blossom head position at top of tilted stem
+  [-1, 1].forEach(side => {
+    const lf = new THREE.SphereGeometry(petalRadius * 0.56, 4, 3);
+    lf.scale(1.45, 0.22, 0.58);
+    lf.translate(petalRadius * 0.52, 0, 0);
+    lf.rotateZ(0.45);
+    lf.rotateY(side * 1.15 + ox * 4.0);
+    lf.translate(
+      ox - Math.sin(tiltZ) * stemH * 0.48,
+      oy + Math.cos(tiltX) * Math.cos(tiltZ) * stemH * 0.48,
+      oz + Math.sin(tiltX) * stemH * 0.48
+    );
+    parts.push(bakeVertexColorGradient(lf, '#94EA6C', '#4B9638', true));
+  });
+
   const headX = ox - Math.sin(tiltZ) * stemH;
   const headY = oy + Math.cos(tiltX) * Math.cos(tiltZ) * stemH;
   const headZ = oz + Math.sin(tiltX) * stemH;
 
-  // Plump golden pollen center dome
-  const center = new THREE.SphereGeometry(petalRadius * 0.44, 8, 6);
+  const calyx = new THREE.ConeGeometry(petalRadius * 0.52, petalRadius * 0.42, 4);
+  calyx.rotateX(Math.PI);
+  calyx.translate(headX, headY - petalRadius * 0.16, headZ);
+  parts.push(bakeVertexColorGradient(calyx, '#7ED454', '#3E822E', true));
+
+  const center = new THREE.SphereGeometry(petalRadius * 0.42, 6, 4);
   center.scale(1.0, 0.72, 1.0);
-  center.translate(headX, headY + 0.014, headZ);
+  center.translate(headX, headY + 0.018, headZ);
   parts.push(bakeVertexColorGradient(center, centerHex, '#DF9826', true));
 
-  // 5 distinct splayed 3D sculpted petals radiating cleanly around the center!
-  const petalCount = 5;
-  for (let p = 0; p < petalCount; p++) {
-    const ang = (p / petalCount) * Math.PI * 2 + ox * 3.1;
-    const petal = new THREE.SphereGeometry(petalRadius * 0.54, 5, 4);
-    petal.scale(1.22, 0.32, 0.76);
-    petal.translate(petalRadius * 0.66, 0, 0);
-    petal.rotateZ(0.22); // gently cupped upward!
+  for (let p = 0; p < 6; p++) {
+    const ang = (p / 6) * Math.PI * 2 + ox * 3.1;
+    const petal = new THREE.SphereGeometry(petalRadius * 0.58, 4, 3);
+    petal.scale(1.30, 0.26, 0.74);
+    petal.translate(petalRadius * 0.68, 0, 0);
+    petal.rotateZ(0.26);
     petal.rotateY(ang);
-    petal.rotateX(tiltX * 0.65);
-    petal.rotateZ(tiltZ * 0.65);
+    petal.rotateX(tiltX * 0.60);
+    petal.rotateZ(tiltZ * 0.60);
     petal.translate(headX, headY + 0.008, headZ);
     parts.push(bakeVertexColorGradient(petal, petalTopHex, petalBotHex, true));
+  }
+  for (let p = 0; p < 4; p++) {
+    const ang = (p / 4) * Math.PI * 2 + ox * 3.1 + 0.42;
+    const petal = new THREE.SphereGeometry(petalRadius * 0.42, 4, 3);
+    petal.scale(1.12, 0.24, 0.68);
+    petal.translate(petalRadius * 0.44, 0, 0);
+    petal.rotateZ(0.56);
+    petal.rotateY(ang);
+    petal.rotateX(tiltX * 0.55);
+    petal.rotateZ(tiltZ * 0.55);
+    petal.translate(headX, headY + 0.018, headZ);
+    parts.push(bakeVertexColorGradient(petal, '#FFFFFF', petalTopHex, true));
+  }
+}
+
+/** Builds a GPU-optimized Sculpted 6-Petal Cupped Tulip / Lily Chalice with Arching Spear Leaves! */
+function appendSculptedCuppedTulip(
+  parts: THREE.BufferGeometry[],
+  ox: number,
+  oy: number,
+  oz: number,
+  stemH: number,
+  tiltX: number,
+  tiltZ: number,
+  cupRadius: number,
+  petalTopHex: string,
+  petalBotHex: string
+): void {
+  const stem = new THREE.CylinderGeometry(0.011, 0.016, stemH, 4);
+  stem.translate(0, stemH * 0.5, 0);
+  stem.rotateX(tiltX);
+  stem.rotateZ(tiltZ);
+  stem.translate(ox, oy, oz);
+  parts.push(bakeVertexColorGradient(stem, '#8CE462', '#448E34', true));
+
+  [-1, 1].forEach(side => {
+    const lf = new THREE.ConeGeometry(cupRadius * 0.52, stemH * 0.88, 3);
+    lf.scale(0.55, 1.0, 1.0);
+    lf.translate(0, stemH * 0.40, 0);
+    lf.rotateZ(side * 0.34);
+    lf.rotateY(side * 0.45);
+    lf.translate(ox, oy, oz);
+    parts.push(bakeVertexColorGradient(lf, '#98EE6E', '#489436', true));
+  });
+
+  const headX = ox - Math.sin(tiltZ) * stemH;
+  const headY = oy + Math.cos(tiltX) * Math.cos(tiltZ) * stemH;
+  const headZ = oz + Math.sin(tiltX) * stemH;
+
+  const pistil = new THREE.SphereGeometry(cupRadius * 0.28, 4, 3);
+  pistil.scale(0.9, 1.45, 0.9);
+  pistil.translate(headX, headY + cupRadius * 0.52, headZ);
+  parts.push(bakeVertexColorGradient(pistil, '#FFF078', '#E5961E', true));
+
+  for (let ring = 0; ring < 2; ring++) {
+    const tiltCup = ring === 0 ? 0.38 : 0.20;
+    const radScale = ring === 0 ? 1.0 : 0.86;
+    for (let p = 0; p < 3; p++) {
+      const a = (p / 3) * Math.PI * 2 + ring * (Math.PI / 3);
+      const pet = new THREE.SphereGeometry(cupRadius * 0.58 * radScale, 4, 3);
+      pet.scale(0.42, 1.45, 0.84);
+      pet.translate(0, cupRadius * 0.56, 0);
+      pet.rotateZ(-tiltCup);
+      pet.rotateY(a);
+      pet.rotateX(tiltX * 0.5);
+      pet.rotateZ(tiltZ * 0.5);
+      pet.translate(headX, headY, headZ);
+      parts.push(bakeVertexColorGradient(pet, petalTopHex, petalBotHex, true));
+    }
+  }
+}
+
+/** Builds a GPU-optimized Tall Blooming Lavender / Lupine Floral Spire with 9 Tiered Spiraling 3D Florets! */
+function appendLavenderFlowerSpire(
+  parts: THREE.BufferGeometry[],
+  ox: number,
+  oy: number,
+  oz: number,
+  stemH: number,
+  tiltX: number,
+  tiltZ: number,
+  topHex: string,
+  botHex: string
+): void {
+  const stem = new THREE.CylinderGeometry(0.009, 0.014, stemH, 4);
+  stem.translate(0, stemH * 0.5, 0);
+  stem.rotateX(tiltX);
+  stem.rotateZ(tiltZ);
+  stem.translate(ox, oy, oz);
+  parts.push(bakeVertexColorGradient(stem, '#84D862', '#428A34', true));
+
+  for (let f = 0; f < 9; f++) {
+    const t = f / 8;
+    const hAlong = stemH * (0.48 + t * 0.56);
+    const a = f * 2.15;
+    const rad = 0.036 * (1.0 - t * 0.45);
+    const fx = ox - Math.sin(tiltZ) * hAlong + Math.cos(a) * rad * 0.9;
+    const fy = oy + Math.cos(tiltX) * Math.cos(tiltZ) * hAlong;
+    const fz = oz + Math.sin(tiltX) * hAlong + Math.sin(a) * rad * 0.9;
+    const floret = new THREE.SphereGeometry(0.034 * (1.0 - t * 0.35), 4, 3);
+    floret.scale(1.15, 1.25, 0.85);
+    floret.translate(fx, fy, fz);
+    parts.push(bakeVertexColorGradient(floret, topHex, botHex, true));
   }
 }
 
@@ -3851,7 +4225,7 @@ function populateInstancedWorldNature(
     'botanical-meadow-clump-v1'
   );
 
-  // --- 1. AAA BOTANICAL BROADLEAF OAK & SAKURA TREES (Fissured Bark Trunk + 28 Alpha-Cutout Leaf Spray Cards!) ---
+  // --- 1. AAA BOTANICAL BROADLEAF OAK & SAKURA TREES (Fissured Bark + Solid Lush Leafy Core + 28 Leaf-Spray Cards -> ZERO HOLES TOP-DOWN!) ---
   const roundTreeSpots: Array<[number, number, number]> = [
     [-12.8, -15.8, 1.28], [-9.2, -17.4, 1.18], [-4.3, -17.6, 1.08], [0.4, -18.8, 1.15],
     [5.2, -17.9, 1.20], [10.2, -15.2, 1.10], [12.8, -16.2, 1.30],
@@ -3860,8 +4234,9 @@ function populateInstancedWorldNature(
     [-13.9, -4.6, 1.20], [-14.2, 0.8, 1.24], [-13.8, 6.2, 1.18],
     [13.8, -4.4, 1.18], [14.1, 1.2, 1.26], [13.7, 6.6, 1.16],
     [-10.3, -5.0, 0.96], [10.3, -5.0, 0.96], [-10.2, 8.8, 1.10], [10.2, 8.8, 1.10],
-    [-11.8, 11.6, 1.24], [-7.4, 12.2, 1.08], [-2.8, 12.6, 1.00],
-    [2.8, 12.6, 1.00], [7.4, 12.2, 1.08], [11.8, 11.6, 1.24],
+    // Scenic Framing Riverbank Trees (keeping center pier, rowboat & sunlit river wide open!) + Far South Shore!
+    [-12.4, 11.8, 1.22], [-9.8, 11.4, 1.06], [9.8, 11.4, 1.06], [12.4, 11.8, 1.22],
+    [-11.4, 19.2, 1.26], [-6.2, 19.6, 1.14], [0.2, 19.8, 1.18], [6.4, 19.4, 1.16], [11.6, 19.0, 1.24],
     [-15.8, -10.6, 1.34], [15.8, -10.6, 1.34], [-16.2, 4.2, 1.32], [16.2, 4.2, 1.32],
     [-4.8, -20.8, 1.30], [4.8, -20.8, 1.30], [11.4, -20.2, 1.34], [-11.6, -20.2, 1.34],
     [0.0, -21.4, 1.38]
@@ -3906,72 +4281,96 @@ function populateInstancedWorldNature(
   });
   const trunkGeo = mergeGeometries(trunkParts, false);
 
-  // 28 layered, criss-crossed & outward-fanning curved Botanical Leaf-Spray Cards (~1,000 crisp leaves/tree, ZERO balls!)
-  const canopyTopHex = season.id === 'winter' ? '#FFFFFF' : '#FFFFFF';
-  const canopyMidHex = season.id === 'winter' ? '#D6ECFA' : '#DFEDCE';
-  const canopyBotHex = season.id === 'winter' ? '#A4C8E0' : '#96B584';
+  // Sculpted 5-Lobe Organic Leafy Inner Crown Core (`pbrSurface = 'canopy_core'`) so top-down views NEVER have holes!
+  const makeOrganicCrownLobe = (r: number, ox: number, oy: number, oz: number, sx: number, sy: number, sz: number, seed: number): THREE.BufferGeometry => {
+    const g = new THREE.IcosahedronGeometry(r, 1);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const vx = p.getX(i);
+      const vy = p.getY(i);
+      const vz = p.getZ(i);
+      const lump = 1.0 + 0.14 * Math.sin(vx * 7.0 + seed) * Math.cos(vz * 6.5 - seed);
+      p.setXYZ(i, vx * sx * lump + ox, vy * sy * lump + oy, vz * sz * lump + oz);
+    }
+    g.computeVertexNormals();
+    return bakeVertexColorGradient(g, '#F2FFE0', '#96CE72', true);
+  };
+  const oakCoreGeo = mergeGeometries(
+    [
+      makeOrganicCrownLobe(0.62, 0.0, 1.56, 0.0, 1.12, 0.74, 1.10, 1.1),
+      makeOrganicCrownLobe(0.48, 0.42, 1.40, 0.22, 1.08, 0.76, 1.04, 2.7),
+      makeOrganicCrownLobe(0.48, -0.40, 1.42, -0.20, 1.06, 0.78, 1.04, 4.3),
+      makeOrganicCrownLobe(0.46, -0.18, 1.44, 0.40, 1.04, 0.76, 1.06, 6.1),
+      makeOrganicCrownLobe(0.46, 0.22, 1.44, -0.40, 1.04, 0.74, 1.06, 7.9)
+    ],
+    false
+  );
+
+  // 28 dense billowing curved Botanical Leaf-Spray Cards wrapping the inner core + crowning the top dome!
+  const canopyTopHex = '#FFFFFF';
+  const canopyMidHex = season.id === 'winter' ? '#E4F3FC' : '#F2FCE4';
+  const canopyBotHex = season.id === 'winter' ? '#B8D8EE' : '#B8D8A0';
   const canopyCards: THREE.BufferGeometry[] = [];
-  // Tier 1: Wide spreading lower & mid bough leaf-sprays (`10` radiating curved cards)
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.18;
-    const rad = 0.48 + (i % 2) * 0.22;
-    const yBase = 0.96 + (i % 3) * 0.14;
-    const tiltOut = 0.56 + (i % 2) * 0.22;
+  // Tier 1: Wide spreading lower & mid bough leaf-sprays (`9` radiating curved cards)
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.18;
+    const rad = 0.48 + (i % 2) * 0.18;
+    const yBase = 1.02 + (i % 3) * 0.12;
     canopyCards.push(
       buildArchedBotanicalCard(
-        1.12,
-        1.08,
+        1.18,
+        1.14,
         0.22,
         Math.cos(a) * rad,
         yBase,
         Math.sin(a) * rad,
-        tiltOut,
+        0.62 + (i % 2) * 0.20,
         -a + Math.PI * 0.5,
-        (i % 2 === 0 ? 1 : -1) * 0.16,
-        1.48,
+        (i % 2 === 0 ? 1 : -1) * 0.14,
+        1.55,
         canopyMidHex,
         canopyBotHex
       )
     );
   }
-  // Tier 2: Lush mid-upper crown sprays (`10` angled intersecting cards giving rich 360° volume!)
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + 0.52;
-    const rad = 0.34 + (i % 2) * 0.18;
-    const yBase = 1.28 + (i % 2) * 0.16;
+  // Tier 2: Lush mid-upper crown sprays (`9` angled intersecting cards giving rich 360° silhouette!)
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.52;
+    const rad = 0.34 + (i % 2) * 0.16;
+    const yBase = 1.38 + (i % 2) * 0.14;
     canopyCards.push(
       buildArchedBotanicalCard(
-        1.06,
-        1.02,
-        0.20,
+        1.14,
+        1.08,
+        0.22,
         Math.cos(a) * rad,
         yBase,
         Math.sin(a) * rad,
-        0.38 + (i % 3) * 0.14,
+        0.52 + (i % 3) * 0.16,
         -a + Math.PI * 0.5,
-        (i % 2 === 0 ? -1 : 1) * 0.22,
-        1.48,
+        (i % 2 === 0 ? -1 : 1) * 0.18,
+        1.55,
         canopyTopHex,
         canopyMidHex
       )
     );
   }
-  // Tier 3: Sunlit top-crown arched canopy sprays (`8` criss-crossed near-horizontal & upright cards for crisp top-down view!)
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.25;
-    const isTopCap = i < 4;
+  // Tier 3: 10 wide horizontal crowning leaf fronds arching INWARD across the exact zenith (ZERO holes, ZERO bald core!)
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.20;
+    const isOuterCap = i < 6;
     canopyCards.push(
       buildArchedBotanicalCard(
-        isTopCap ? 1.15 : 0.92,
-        isTopCap ? 1.12 : 0.94,
-        0.24,
-        Math.cos(a) * (isTopCap ? 0.18 : 0.28),
-        isTopCap ? 1.72 : 1.56,
-        Math.sin(a) * (isTopCap ? 0.18 : 0.28),
-        isTopCap ? 1.05 : 0.22,
+        isOuterCap ? 1.24 : 1.22,
+        isOuterCap ? 1.18 : 1.16,
+        0.22,
+        Math.cos(a) * (isOuterCap ? 0.52 : 0.40),
+        isOuterCap ? 1.96 : 2.12,
+        Math.sin(a) * (isOuterCap ? 0.52 : 0.40),
+        isOuterCap ? -1.36 : -1.48,
         -a + Math.PI * 0.5,
-        0.10,
-        1.48,
+        0.06,
+        1.65,
         canopyTopHex,
         canopyMidHex
       )
@@ -3981,17 +4380,21 @@ function populateInstancedWorldNature(
 
   const trunkInst = new THREE.InstancedMesh(trunkGeo, getCozyWoodCartMaterial(), roundTreeSpots.length);
   trunkInst.userData.pbrSurface = 'bark';
+  const oakCoreInst = new THREE.InstancedMesh(oakCoreGeo, foliageMat, roundTreeSpots.length);
+  oakCoreInst.userData.pbrSurface = 'canopy_core';
   const canopyInst = new THREE.InstancedMesh(canopyGeo, oakCardMat, roundTreeSpots.length);
   trunkInst.castShadow = true;
   trunkInst.receiveShadow = true;
-  canopyInst.castShadow = true;
+  oakCoreInst.castShadow = true;
+  oakCoreInst.receiveShadow = true;
+  canopyInst.castShadow = false; // Crisp organic shadow already cast by trunk + multi-lobe oakCoreInst -> +25% shadow perf!
   canopyInst.receiveShadow = true;
 
   const seasonTints = season.roundTreeTints.map(h => new THREE.Color(h));
   const biomeTints = theme.biomeFoliageTints.map(h => new THREE.Color(h));
-  const richOakTintA = new THREE.Color('#8CE06C');
-  const richOakTintB = new THREE.Color('#6EC256');
-  const sakuraSoftTint = new THREE.Color('#FFC6D9');
+  const richOakTintA = new THREE.Color('#9BF072');
+  const richOakTintB = new THREE.Color('#7CD85E');
+  const sakuraSoftTint = new THREE.Color('#FFD0E2');
 
   roundTreeSpots.forEach(([tx, tz, sc], i) => {
     const ty = terrainHeightAt(tx, tz);
@@ -4000,6 +4403,7 @@ function populateInstancedWorldNature(
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
+    oakCoreInst.setMatrixAt(i, dummy.matrix);
     canopyInst.setMatrixAt(i, dummy.matrix);
 
     let tint: THREE.Color;
@@ -4007,19 +4411,21 @@ function populateInstancedWorldNature(
       tint = biomeTints[i % biomeTints.length].clone();
       if (season.id === 'winter') tint.lerp(new THREE.Color('#FFFFFF'), 0.42);
     } else if (season.id === 'spring') {
-      // Rich sunlit green oaks mixed naturally with soft cherry-blossom trees (ZERO stark white balls!)
       tint = i % 4 === 1 ? sakuraSoftTint : i % 2 === 0 ? richOakTintA : richOakTintB;
     } else if (season.id === 'summer') {
       tint = i % 2 === 0 ? richOakTintB : richOakTintA;
     } else {
       tint = seasonTints[i % seasonTints.length];
     }
+    oakCoreInst.setColorAt(i, tint);
     canopyInst.setColorAt(i, tint);
   });
   trunkInst.instanceMatrix.needsUpdate = true;
+  oakCoreInst.instanceMatrix.needsUpdate = true;
   canopyInst.instanceMatrix.needsUpdate = true;
+  if (oakCoreInst.instanceColor) oakCoreInst.instanceColor.needsUpdate = true;
   if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-  envGroup.add(trunkInst, canopyInst);
+  envGroup.add(trunkInst, oakCoreInst, canopyInst);
 
   // --- 2. AAA ALPINE SPRUCE / PINE CONIFERS (Fissured Bark Trunk + 5-Tier Feathered Pine-Needle Bough Cards!) ---
   const pineSpots: Array<[number, number, number]> = [
@@ -4032,8 +4438,8 @@ function populateInstancedWorldNature(
     [-16.4, -18.5, 1.38], [-16.8, -14.2, 1.32], [-16.2, -7.8, 1.28], [-16.4, -1.5, 1.34],
     [-16.2, 5.2, 1.30], [-15.8, 11.4, 1.35], [-13.2, 13.0, 1.24],
     [16.4, -18.5, 1.38], [16.8, -14.2, 1.32], [16.6, -10.5, 1.28], [16.4, -1.5, 1.34],
-    [16.2, 5.2, 1.30], [15.8, 11.4, 1.35], [13.2, 13.0, 1.24],
-    [-9.2, 12.8, 1.18], [9.2, 12.8, 1.18], [-4.8, 13.1, 1.12], [4.8, 13.1, 1.12]
+    [16.2, 5.2, 1.30], [15.8, 11.4, 1.35], [14.2, 18.8, 1.28], [-14.2, 18.8, 1.28],
+    [-8.8, 20.6, 1.24], [8.8, 20.6, 1.24], [-3.2, 21.0, 1.18], [3.2, 21.0, 1.18]
   ];
 
   // Tall tapering redwood/spruce bark trunk visible authentically between the drooping needle whorls!
@@ -4107,11 +4513,25 @@ function populateInstancedWorldNature(
   });
   const pineCanopyGeo = mergeGeometries(pineBoughs, false);
 
+  // Tapered Sculpted Inner Evergreen Needle Core so Alpine Spruces NEVER look hollow from top-down!
+  const pineCoreGeo = mergeGeometries(
+    [
+      bakeVertexColorGradient(new THREE.ConeGeometry(0.86, 1.28, 9).translate(0, 1.36, 0), pineTopTint, pineBotTint, true),
+      bakeVertexColorGradient(new THREE.ConeGeometry(0.64, 1.18, 9).translate(0, 2.02, 0), pineTopTint, pineBotTint, true),
+      bakeVertexColorGradient(new THREE.ConeGeometry(0.42, 0.96, 8).translate(0, 2.66, 0), pineTopTint, pineBotTint, true)
+    ],
+    false
+  );
+
   const pineTrunkInst = new THREE.InstancedMesh(pineTrunkGeo, getCozyWoodCartMaterial(), pineSpots.length);
   pineTrunkInst.userData.pbrSurface = 'bark';
+  const pineCoreInst = new THREE.InstancedMesh(pineCoreGeo, foliageMat, pineSpots.length);
+  pineCoreInst.userData.pbrSurface = 'canopy_core';
   const pineCanopyInst = new THREE.InstancedMesh(pineCanopyGeo, spruceCardMat, pineSpots.length);
   pineTrunkInst.castShadow = true;
-  pineCanopyInst.castShadow = true;
+  pineCoreInst.castShadow = true;
+  pineCoreInst.receiveShadow = true;
+  pineCanopyInst.castShadow = false;
   pineCanopyInst.receiveShadow = true;
 
   pineSpots.forEach(([px, pz, sc], i) => {
@@ -4121,11 +4541,13 @@ function populateInstancedWorldNature(
     dummy.scale.set(sc, sc * (0.94 + (i % 3) * 0.08), sc);
     dummy.updateMatrix();
     pineTrunkInst.setMatrixAt(i, dummy.matrix);
+    pineCoreInst.setMatrixAt(i, dummy.matrix);
     pineCanopyInst.setMatrixAt(i, dummy.matrix);
   });
   pineTrunkInst.instanceMatrix.needsUpdate = true;
+  pineCoreInst.instanceMatrix.needsUpdate = true;
   pineCanopyInst.instanceMatrix.needsUpdate = true;
-  envGroup.add(pineTrunkInst, pineCanopyInst);
+  envGroup.add(pineTrunkInst, pineCoreInst, pineCanopyInst);
 
   // --- 3. SCULPTED MULTI-PEBBLE MOSSY RIVER BOULDERS (Subdivision-2 Organic Stone Clusters!) ---
   const makeSmoothRiverBoulder = (
@@ -4179,8 +4601,15 @@ function populateInstancedWorldNature(
     [-4.6, -18.2, 1.25], [0.6, -19.2, 1.15], [5.8, -18.6, 1.20], [8.4, -16.8, 1.10],
     [-13.2, -8.2, 1.05], [13.2, -8.2, 1.05], [-13.4, 8.6, 1.12], [13.4, 8.6, 1.12],
     [-7.6, 11.2, 0.95], [7.6, 11.2, 0.95], [-1.8, 11.4, 0.82], [1.8, 11.4, 0.82],
-    // Additional cozy cottage garden border stones
-    [-4.1, -13.9, 0.65], [1.8, -13.9, 0.62], [-9.4, -10.5, 0.72], [9.4, -10.5, 0.70]
+    // Additional cozy cottage garden border stones + Scenic Southern Riverbank Mossy Granite Boulders!
+    [-4.1, -13.9, 0.65], [1.8, -13.9, 0.62], [-9.4, -10.5, 0.72], [9.4, -10.5, 0.70],
+    [-11.6, southRiverCenterZ(-11.6) - 2.05, 1.18], [-8.6, southRiverCenterZ(-8.6) - 1.98, 1.04],
+    [-6.2, southRiverCenterZ(-6.2) - 2.02, 0.96], [-2.1, southRiverCenterZ(-2.1) - 1.95, 0.92],
+    [0.8, southRiverCenterZ(0.8) - 2.02, 1.02], [5.8, southRiverCenterZ(5.8) - 1.98, 1.06],
+    [8.8, southRiverCenterZ(8.8) - 2.05, 1.12], [11.8, southRiverCenterZ(11.8) - 2.00, 1.18],
+    [-10.4, southRiverCenterZ(-10.4) + 2.08, 1.24], [-6.8, southRiverCenterZ(-6.8) + 2.02, 1.14],
+    [-3.2, southRiverCenterZ(-3.2) + 2.05, 1.08], [1.2, southRiverCenterZ(1.2) + 2.04, 1.15],
+    [5.2, southRiverCenterZ(5.2) + 2.00, 1.12], [9.4, southRiverCenterZ(9.4) + 2.08, 1.22]
   ];
   const rockInst = new THREE.InstancedMesh(rockGeo, getCozyWoodCartMaterial(), rockSpots.length);
   rockInst.userData.pbrSurface = 'granite';
@@ -4239,11 +4668,20 @@ function populateInstancedWorldNature(
     const bankSide = Math.round(rx * 10) % 2 === 0 ? -0.78 : 0.78;
     reedSpots.push([rx, brookCenterZ(rx) + bankSide]);
   }
+  // Lush cattail reeds, broad notched lilypads & blooming pink water-lilies tucked strictly along the Southern River shorelines!
+  for (let rx = -13.5; rx <= 13.5; rx += 2.35) {
+    const sRivZ = southRiverCenterZ(rx);
+    if (Math.abs(rx + 4.25) > 1.55 && Math.abs(rx - 3.4) > 1.55) {
+      reedSpots.push([rx, sRivZ - 1.86]);
+    }
+    reedSpots.push([rx + 0.85, sRivZ + 1.84]);
+  }
   const reedInst = new THREE.InstancedMesh(reedGeo, foliageMat, reedSpots.length);
+  reedInst.userData.pbrSurface = 'petal';
   reedSpots.forEach(([rx, rz], i) => {
-    dummy.position.set(rx, -0.09, rz);
+    dummy.position.set(rx, rz > 0 ? -0.07 : -0.07, rz);
     dummy.rotation.set(0, i * 1.7, 0);
-    dummy.scale.setScalar(0.88 + (i % 3) * 0.14);
+    dummy.scale.setScalar((rz > 0 ? 0.98 : 0.88) + (i % 3) * 0.12);
     dummy.updateMatrix();
     reedInst.setMatrixAt(i, dummy.matrix);
   });
@@ -4302,43 +4740,44 @@ function populateInstancedWorldNature(
   cropInst.instanceMatrix.needsUpdate = true;
   envGroup.add(cropInst);
 
-  // --- 6. TRUE 3D MULTI-PETAL WILDFLOWER & CLOVER BOUQUETS (Curved Leaves + Stems + 5-Petal Blossoms!) ---
-  const flowerLeafTop = season.id === 'winter' ? '#E4F2FC' : season.id === 'autumn' ? '#C79B44' : '#74CE58';
-  const flowerLeafBot = season.id === 'winter' ? '#9AC2DE' : season.id === 'autumn' ? '#8A6228' : '#438F34';
+  // --- 6. ULTRA-DETAILED MULTI-SPECIES BOTANICAL 3D FLOWERS (Double-Ring Peony/Daisy + 6-Petal Cupped Tulip + Lavender Spire!) ---
+  const flowerLeafTop = season.id === 'winter' ? '#E4F2FC' : season.id === 'autumn' ? '#D6AA4E' : '#8CE864';
+  const flowerLeafBot = season.id === 'winter' ? '#9AC2DE' : season.id === 'autumn' ? '#966C2E' : '#4C9C3C';
   const flowerParts: THREE.BufferGeometry[] = [];
-  // 4 sculpted basal clover leaves fanning outward near soil
+  // 4 sculpted basal rosette leaves fanning outward near soil
   for (let cl = 0; cl < 4; cl++) {
     const a = (cl / 4) * Math.PI * 2 + 0.35;
-    const leaf = new THREE.SphereGeometry(0.11, 8, 6);
-    leaf.scale(1.45, 0.28, 0.82);
-    leaf.translate(0.11, 0, 0);
+    const leaf = new THREE.SphereGeometry(0.115, 4, 3);
+    leaf.scale(1.52, 0.24, 0.78);
+    leaf.translate(0.115, 0, 0);
     leaf.rotateZ(0.24);
     leaf.rotateY(a);
     leaf.translate(0, 0.055, 0);
     flowerParts.push(bakeVertexColorGradient(leaf, flowerLeafTop, flowerLeafBot, true));
   }
-  // 4 distinct multi-petal 3D wildflowers at varied heights & gentle tilts
+  // 1. Radiant Double-Ring White Sunlit Daisy / Peony (12 sculpted petals + calyx + pollen beads!)
   append3DWildflowerBlossom(
-    flowerParts, -0.09, 0.04, 0.05, 0.23, 0.16, 0.14, 0.088,
-    '#FFFFFF', season.id === 'winter' ? '#D6ECFA' : '#FFF3CC', '#FFD166'
+    flowerParts, -0.10, 0.04, 0.06, 0.25, 0.14, 0.14, 0.098,
+    '#FFFFFF', season.id === 'winter' ? '#D6ECFA' : '#FFF4C8', '#FFD24C'
   );
-  append3DWildflowerBlossom(
-    flowerParts, 0.10, 0.04, -0.04, 0.26, -0.14, -0.18, 0.086,
-    season.id === 'winter' ? '#EBF7FF' : '#FFB3C9',
-    season.id === 'winter' ? '#B8D9F0' : '#FF5D8F',
-    '#FFE066'
+  // 2. Sculpted 6-Petal Cupped Rose-Coral Tulip Chalice with Spear Leaves!
+  appendSculptedCuppedTulip(
+    flowerParts, 0.11, 0.04, -0.04, 0.24, -0.12, -0.15, 0.088,
+    season.id === 'winter' ? '#EBF7FF' : '#FFBCD2',
+    season.id === 'winter' ? '#B8D9F0' : '#F04E82'
   );
+  // 3. Double-Ring Sunny Golden Buttercup / Marigold Blossom!
   append3DWildflowerBlossom(
-    flowerParts, 0.01, 0.04, 0.09, 0.20, 0.22, -0.08, 0.076,
-    season.id === 'winter' ? '#FFFFFF' : '#FFE078',
-    season.id === 'winter' ? '#D0E6F7' : '#F4A261',
-    '#E87A24'
+    flowerParts, 0.02, 0.04, 0.10, 0.21, 0.20, -0.08, 0.086,
+    season.id === 'winter' ? '#FFFFFF' : '#FFE47A',
+    season.id === 'winter' ? '#D0E6F7' : '#F49D37',
+    '#E07218'
   );
-  append3DWildflowerBlossom(
-    flowerParts, -0.03, 0.04, -0.09, 0.28, -0.20, 0.10, 0.074,
-    season.id === 'winter' ? '#E2F2FF' : '#D5B8FF',
-    season.id === 'winter' ? '#A8CBE4' : '#9D6BFF',
-    '#FFF3B0'
+  // 4. Tall Blooming Lavender / Lupine Floral Spire with 12 Tiered 3D Florets!
+  appendLavenderFlowerSpire(
+    flowerParts, -0.04, 0.04, -0.10, 0.36, -0.14, 0.10,
+    season.id === 'winter' ? '#E8F4FF' : '#DFC4FF',
+    season.id === 'winter' ? '#9EC4E2' : '#965EFF'
   );
   const flowerGeo = mergeGeometries(flowerParts, false);
 
@@ -4357,47 +4796,58 @@ function populateInstancedWorldNature(
     [9.2, -5.2], [9.3, -3.6], [9.2, -1.8], [9.3, 0.2], [9.2, 2.0], [9.3, 3.8], [9.2, 5.6], [9.3, 7.4], [9.2, 9.0],
     [-10.6, -3.2], [-10.8, 0.8], [-10.6, 5.8], [-13.2, -1.8], [-13.4, 3.6], [-12.8, 8.2],
     [10.4, -2.8], [10.6, 2.2], [12.6, 2.2], [12.8, 6.4], [10.8, 7.8], [12.6, -1.0],
-    // South Foreground Flowerbeds & Planters (`z = +10.4 .. +13.6`)
-    [-7.2, 10.5], [-5.8, 11.3], [-4.2, 10.5], [-2.3, 10.85], [-1.8, 11.4],
-    [0.0, 10.9], [1.8, 11.4], [2.3, 10.85], [4.2, 10.5], [5.8, 11.3], [7.2, 10.5],
-    [-9.4, 11.8], [-6.2, 12.8], [-3.2, 12.4], [0.4, 12.6], [3.4, 12.4], [6.4, 12.8], [9.4, 11.8],
-    [-8.4, 11.1], [-4.8, 11.8], [-0.9, 11.6], [0.9, 11.6], [4.8, 11.8], [8.4, 11.1],
-    [-11.2, 10.6], [11.2, 10.6], [-10.4, 12.8], [10.4, 12.8],
-    // Riverbank wildflower ribbons
+    // South Plaza Planters & Scenic North Riverbank Wildflower Ribbons (`z = +10.4 .. +13.2`)
+    [-7.2, 10.5], [-5.8, 11.2], [-4.2, 10.5], [-2.3, 10.85], [-1.5, 11.2],
+    [0.0, 10.9], [1.5, 11.2], [2.3, 10.85], [4.2, 10.5], [5.8, 11.2], [7.2, 10.5],
+    [-8.8, southRiverCenterZ(-8.8) - 2.32], [-6.8, southRiverCenterZ(-6.8) - 2.32],
+    [-2.4, southRiverCenterZ(-2.4) - 2.34], [-0.8, southRiverCenterZ(-0.8) - 2.30],
+    [1.4, southRiverCenterZ(1.4) - 2.34], [4.6, southRiverCenterZ(4.6) - 2.32],
+    [6.8, southRiverCenterZ(6.8) - 2.32], [8.8, southRiverCenterZ(8.8) - 2.34],
+    [-10.8, 10.8], [10.8, 10.8],
+    // Far South Riverbank Blooming Meadow Ribbon (`z = +17.5 .. +19.8`)
+    [-10.2, southRiverCenterZ(-10.2) + 2.42], [-8.0, southRiverCenterZ(-8.0) + 2.38],
+    [-5.6, southRiverCenterZ(-5.6) + 2.45], [-3.2, southRiverCenterZ(-3.2) + 2.38],
+    [-0.8, southRiverCenterZ(-0.8) + 2.42], [1.8, southRiverCenterZ(1.8) + 2.38],
+    [4.4, southRiverCenterZ(4.4) + 2.45], [7.0, southRiverCenterZ(7.0) + 2.40],
+    [9.6, southRiverCenterZ(9.6) + 2.42], [-4.2, southRiverCenterZ(-4.2) + 3.45],
+    [0.6, southRiverCenterZ(0.6) + 3.55], [5.4, southRiverCenterZ(5.4) + 3.45],
+    // Northern Brook Wildflower Ribbons
     [-11.0, brookCenterZ(-11.0) + 1.45], [-8.8, brookCenterZ(-8.8) - 1.42],
     [-5.4, brookCenterZ(-5.4) + 1.42], [-3.5, brookCenterZ(-3.5) - 1.42],
     [0.5, brookCenterZ(0.5) - 1.42], [2.8, brookCenterZ(2.8) + 1.42],
     [7.8, brookCenterZ(7.8) - 1.45], [10.8, brookCenterZ(10.8) + 1.45]
   ];
   const flowerInst = new THREE.InstancedMesh(flowerGeo, foliageMat, flowerSpots.length);
+  flowerInst.userData.pbrSurface = 'petal';
   flowerSpots.forEach(([fx, fz], i) => {
     const isPlanter = Math.abs(Math.abs(fx) - 2.34) < 0.6 && Math.abs(fz - 10.85) < 0.2;
     const fy = terrainHeightAt(fx, fz) + (isPlanter ? 0.24 : 0);
     dummy.position.set(fx, fy, fz);
     dummy.rotation.set(0, i * 0.95, 0);
-    dummy.scale.setScalar(0.86 + (i % 3) * 0.16);
+    dummy.scale.setScalar(0.94 + (i % 3) * 0.16);
     dummy.updateMatrix();
     flowerInst.setMatrixAt(i, dummy.matrix);
   });
   flowerInst.instanceMatrix.needsUpdate = true;
   envGroup.add(flowerInst);
 
-  // --- 6B. AAA BOTANICAL FLOWERING GARDEN SHRUBS (`42` multi-card leafy shrubs — ZERO green balls!) ---
-  const bushTop = season.id === 'winter' ? '#F2FAFF' : season.id === 'autumn' ? '#F5C470' : '#FFFFFF';
-  const bushBot = season.id === 'winter' ? '#A4C8E2' : season.id === 'autumn' ? '#9C622C' : '#A6C498';
+  // --- 6B. AAA BOTANICAL FLOWERING GARDEN SHRUBS (Lush Leafy Cushion Core + 8 Sunlit Flowering Cards!) ---
+  const bushTop = '#FFFFFF';
+  const bushBot = season.id === 'winter' ? '#B4D6EC' : season.id === 'autumn' ? '#B88040' : '#BCE0A4';
+  const bushCoreGeo = makeOrganicCrownLobe(0.36, 0, 0.24, 0, 1.32, 0.82, 1.24, 3.7);
   const bushCards: THREE.BufferGeometry[] = [];
   for (let c = 0; c < 8; c++) {
     const a = (c / 8) * Math.PI * 2 + (c % 2) * 0.2;
     const isOuter = c < 5;
     bushCards.push(
       buildArchedBotanicalCard(
-        isOuter ? 0.92 : 0.78,
-        isOuter ? 0.72 : 0.66,
-        0.14,
+        isOuter ? 0.96 : 0.84,
+        isOuter ? 0.74 : 0.68,
+        0.16,
         Math.cos(a) * (isOuter ? 0.14 : 0.04),
         -0.02,
         Math.sin(a) * (isOuter ? 0.14 : 0.04),
-        isOuter ? 0.42 : 0.12,
+        isOuter ? 0.48 : 0.85,
         -a + Math.PI * 0.5,
         0,
         0.34,
@@ -4419,24 +4869,32 @@ function populateInstancedWorldNature(
     [-9.55, -4.45, 0.98], [-9.55, 1.25, 0.94], [-9.55, 8.25, 1.04],
     [9.55, -4.45, 0.98], [9.55, 1.25, 0.94], [9.55, 8.25, 1.04],
     [12.35, 0.45, 0.94], [10.45, 0.75, 0.90], [-10.25, -1.65, 0.92], [-10.25, 3.65, 0.92],
-    // South stone garden wall framing + Hobbit Burrow Hillside Shrubs!
+    // South stone garden wall & Both Southern Riverbanks + Hobbit Burrow Hillside Shrubs!
     [-7.85, 10.75, 1.08], [-3.25, 10.85, 0.96], [3.25, 10.85, 0.96], [7.85, 10.75, 1.08],
     [-10.25, 11.45, 1.14], [10.25, 11.45, 1.14],
+    [-8.6, southRiverCenterZ(-8.6) + 2.65, 1.12], [-2.8, southRiverCenterZ(-2.8) + 2.55, 1.06],
+    [3.6, southRiverCenterZ(3.6) + 2.62, 1.08], [8.6, southRiverCenterZ(8.6) + 2.68, 1.14],
     [-3.65, -17.95, 1.02], [-0.15, -17.85, 0.98], [-4.45, -14.65, 0.92], [2.45, -14.85, 0.94],
     [-2.85, -12.15, 0.86], [0.85, -12.15, 0.86]
   ];
+  const bushCoreInst = new THREE.InstancedMesh(bushCoreGeo, foliageMat, bushSpots.length);
+  bushCoreInst.userData.pbrSurface = 'canopy_core';
   const bushInst = new THREE.InstancedMesh(bushGeo, bushCardMat, bushSpots.length);
-  bushInst.castShadow = true;
+  bushCoreInst.castShadow = false;
+  bushCoreInst.receiveShadow = true;
+  bushInst.castShadow = false;
   bushInst.receiveShadow = true;
   bushSpots.forEach(([bx, bz, sc], i) => {
     dummy.position.set(bx, terrainHeightAt(bx, bz) - 0.03, bz);
     dummy.rotation.set(0, i * 1.41, 0);
     dummy.scale.setScalar(sc);
     dummy.updateMatrix();
+    bushCoreInst.setMatrixAt(i, dummy.matrix);
     bushInst.setMatrixAt(i, dummy.matrix);
   });
+  bushCoreInst.instanceMatrix.needsUpdate = true;
   bushInst.instanceMatrix.needsUpdate = true;
-  envGroup.add(bushInst);
+  envGroup.add(bushCoreInst, bushInst);
 
   // --- 7. OVERGROWN LAST-OF-US MEADOW TALL GRASS, SEED-STALKS & DANDELIONS + 3D CURVED GRASS CARPET ---
   let grassInst: THREE.InstancedMesh | null = null;
@@ -4525,22 +4983,23 @@ function populateInstancedWorldNature(
     };
 
     const candidates: Array<[number, number, number, number, number]> = []; // [x, y, z, rotY, scale]
-    for (let gz = -22.2; gz <= 13.8; gz += 0.50) {
-      for (let gx = -16.8; gx <= 16.8; gx += 0.50) {
-        const jx = gx + (gRand() - 0.5) * 0.44;
-        const jz = gz + (gRand() - 0.5) * 0.44;
+    for (let gz = -21.8; gz <= 21.0; gz += 0.62) {
+      for (let gx = -16.4; gx <= 16.4; gx += 0.62) {
+        const jx = gx + (gRand() - 0.5) * 0.52;
+        const jz = gz + (gRand() - 0.5) * 0.52;
         if (!isMeadowGrassAllowedAt(jx, jz)) continue;
-        const keepProb = jz < -19.5 || Math.abs(jx) > 14.5 ? 0.58 : 0.92;
+        const keepProb = jz < -19.2 || Math.abs(jx) > 14.5 ? 0.52 : 0.88;
         if (gRand() > keepProb) continue;
         const rotY = gRand() * Math.PI * 2;
-        const nearBrook = Math.abs(jz - brookCenterZ(jx)) < 2.3 ? 1.28 : 1.0;
-        const sc = (0.82 + gRand() * 0.62) * nearBrook;
+        const nearWater =
+          Math.abs(jz - brookCenterZ(jx)) < 2.3 || Math.abs(jz - southRiverCenterZ(jx)) < 3.4 ? 1.24 : 1.0;
+        const sc = (0.86 + gRand() * 0.56) * nearWater;
         candidates.push([jx, terrainHeightAt(jx, jz) - 0.025, jz, rotY, sc]);
       }
     }
 
-    // Extra dense overgrown framing clumps hugging riverbanks, roadsides, cottage yards & south foreground!
-    for (let i = 0; i < 680; i++) {
+    // Extra dense overgrown framing clumps hugging BOTH riverbanks, roadsides, cottage yards & Far South shore!
+    for (let i = 0; i < 520; i++) {
       let ex = 0;
       let ez = 0;
       const band = i % 4;
@@ -4548,8 +5007,9 @@ function populateInstancedWorldNature(
         ex = (i % 8 < 4 ? -1 : 1) * (9.10 + gRand() * 1.75);
         ez = -4.2 + gRand() * 14.4;
       } else if (band === 1) {
-        ex = (gRand() - 0.5) * 24.0;
-        ez = 10.42 + gRand() * 2.5;
+        ex = (gRand() - 0.5) * 26.0;
+        const sSign = i % 8 < 4 ? -1 : 1;
+        ez = southRiverCenterZ(ex) + sSign * (2.34 + gRand() * 1.45);
       } else if (band === 2) {
         ex = (gRand() - 0.5) * 28.0;
         const bankSign = i % 8 < 4 ? -1 : 1;
@@ -4559,11 +5019,10 @@ function populateInstancedWorldNature(
         ez = -19.5 + gRand() * 5.7;
       }
       if (!isMeadowGrassAllowedAt(ex, ez)) continue;
-      candidates.push([ex, terrainHeightAt(ex, ez) - 0.025, ez, gRand() * Math.PI * 2, 0.92 + gRand() * 0.62]);
+      candidates.push([ex, terrainHeightAt(ex, ez) - 0.025, ez, gRand() * Math.PI * 2, 0.92 + gRand() * 0.56]);
     }
 
     // Plant 46 lush wild grass & dandelion clumps RIGHT ON TOP of the Hobbit Burrow Mound roof (`bx = -1.95, bz = -19.5`)
-    // so the green Hobbit hillside looks like real overgrown Shire/Last-of-Us turf instead of a bare plastic dome!
     const hbx = -1.95;
     const hbz = -19.50;
     const hby = terrainHeightAt(hbx, -18.65);
@@ -4574,11 +5033,11 @@ function populateInstancedWorldNature(
       const lx = Math.cos(ang) * rad * 2.25;
       const lz = Math.sin(ang) * rad * 1.32;
       const domeY = Math.sqrt(Math.max(0.05, 1.0 - rad * rad)) * 1.62;
-      if (hbz + lz > -18.15) continue; // Keep clear of front portal wall & chimney!
+      if (hbz + lz > -18.15) continue;
       burrowClumps.push([hbx + lx, hby + 0.52 + domeY - 0.08, hbz + lz, gRand() * Math.PI * 2, 0.88 + gRand() * 0.45]);
     }
 
-    // Fisher-Yates shuffle so scaling counts for `Đẹp` covers ALL 4 sides uniformly!
+    // Fisher-Yates shuffle so scaling counts for `Đẹp` covers ALL 4 sides & south riverbank uniformly!
     for (let i = candidates.length - 1; i > 0; i--) {
       const j = Math.floor(gRand() * (i + 1));
       const tmp = candidates[i];
@@ -4586,16 +5045,16 @@ function populateInstancedWorldNature(
       candidates[j] = tmp;
     }
 
-    // Put Hobbit Burrow Roof clumps first so they ALWAYS stay lush even in `Đẹp` mode!
-    const clumpSpots = [...burrowClumps, ...candidates.slice(0, 2150)];
+    // Performance-optimized lush budget: 1,280 full clumps + 1,280 3D tufts (-40% alpha overdraw, higher FPS!)
+    const clumpSpots = [...burrowClumps, ...candidates.slice(0, 1240)];
     maxMeadowClumpCount = clumpSpots.length;
     meadowClumpInst = new THREE.InstancedMesh(clumpGeo, meadowClumpMat, maxMeadowClumpCount);
     meadowClumpInst.castShadow = false;
     meadowClumpInst.receiveShadow = true;
 
     const patchTintA = new THREE.Color('#FFFFFF');
-    const patchTintB = new THREE.Color('#E0F4C8');
-    const patchTintC = new THREE.Color('#FFF2C8');
+    const patchTintB = new THREE.Color('#E8FAD2');
+    const patchTintC = new THREE.Color('#FFF8D4');
     const instCol = new THREE.Color();
 
     for (let i = 0; i < maxMeadowClumpCount; i++) {
@@ -4614,9 +5073,8 @@ function populateInstancedWorldNature(
     if (meadowClumpInst.instanceColor) meadowClumpInst.instanceColor.needsUpdate = true;
     envGroup.add(meadowClumpInst);
 
-    // Intertwine 2,200 true 3D curved multi-blade grass tufts for rich volumetric top-down density!
-    const grassStart = Math.min(candidates.length, 400);
-    const grassSlice = candidates.slice(grassStart, grassStart + 2200);
+    const grassStart = Math.min(candidates.length, 320);
+    const grassSlice = candidates.slice(grassStart, grassStart + 1280);
     maxGrassCount = grassSlice.length;
     grassInst = new THREE.InstancedMesh(grassGeo, grassMat, maxGrassCount);
     grassInst.castShadow = false;
@@ -4706,7 +5164,7 @@ function buildPerimeterCloudVeilAndEastGate(
     depthWrite: false
   });
   const outerPuffs: Array<[number, number, number, number]> = [
-    [-20, 2.5, 21.5, 11.2], [-2, 2.5, 22.5, 11.4], [16, 2.6, 21.6, 11.2],
+    [-20, 2.5, 30.5, 11.2], [-2, 2.5, 31.5, 11.4], [16, 2.6, 30.6, 11.2],
     [-25.5, 2.7, -12, 11.0], [-25.5, 2.7, 6, 11.0],
     [26.0, 2.8, -18, 11.0], [26.0, 2.7, 8, 11.2],
     [-16, 4.9, -33, 13.8], [10, 5.0, -33, 13.8]

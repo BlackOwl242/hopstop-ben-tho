@@ -3,6 +3,11 @@ import { X } from 'lucide-react';
 import { ALL_FORMATIONS, getFormationViName } from '../core/formations';
 import { BunnyColor, CartClass, PlayerMetaProgress } from '../core/types';
 import {
+  getBunnyEvolutionPerks,
+  getBunnyEvolutionTier,
+  getCartStarPerks
+} from '../core/upgradeBonuses';
+import {
   AppLanguage,
   BUNNY_COLOR_EN_NAMES,
   CART_CLASS_EN,
@@ -195,6 +200,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                   mode="bunny"
                   bunnyColor={inspectBunny}
                   rabbitSpecies={inspectSpecies}
+                  evolutionTier={getBunnyEvolutionTier(meta.sanctuaryZones, inspectBunny)}
                   worldTierIndex={activeWorld.tierIndex}
                 />
 
@@ -213,6 +219,18 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                       ? currentSpeciesSpec.viDesc
                       : currentSpeciesEn?.desc ?? currentSpeciesSpec.enName}
                   </p>
+                  {(() => {
+                    const bTier = getBunnyEvolutionTier(meta.sanctuaryZones, inspectBunny);
+                    const bp = getBunnyEvolutionPerks(bTier);
+                    const hopPct = Math.round((bp.hopSpeedMult - 1) * 100);
+                    return (
+                      <div className="mt-1.5 rounded-xl bg-[#FFF6E0] px-2.5 py-1 text-[10.5px] font-extrabold text-[#7D4D0E]">
+                        {lang === 'vi'
+                          ? `${bp.viStage}: ${bp.viVisual}${bTier > 0 ? ` (+${hopPct}% tốc độ đón, +${bp.bonusCoinsPerWin} Xu/màn)` : ''}`
+                          : `${bp.enStage}: ${bp.enVisual}${bTier > 0 ? ` (+${hopPct}% hop speed, +${bp.bonusCoinsPerWin} coins/win)` : ''}`}
+                      </div>
+                    );
+                  })()}
 
                   {/* Single-row color switcher with generous touch targets */}
                   <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F0E3D2] pt-2">
@@ -304,6 +322,11 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
 
                 {CART_CLASSES_ORDER.map(item => {
                   const stars = meta.cartStars[item.cls] ?? 1;
+                  const nextStar = Math.min(3, stars + 1) as 1 | 2 | 3;
+                  const curPerks = getCartStarPerks(stars);
+                  const nextPerks = getCartStarPerks(nextStar);
+                  const curSpdPct = Math.round((curPerks.driveSpeedMult - 1) * 100);
+                  const nextSpdPct = Math.round((nextPerks.driveSpeedMult - 1) * 100);
                   const nextCost = item.baseCost * stars;
                   const canAfford = meta.coins >= nextCost && stars < 3;
                   const selected = item.cls === inspectCart;
@@ -348,6 +371,7 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                             disabled={!canAfford}
                             onClick={e => {
                               e.stopPropagation();
+                              setInspectCart(item.cls);
                               onUpgradeCartStar(item.cls, nextCost);
                             }}
                             className="cozy-btn shrink-0 rounded-xl bg-[#7AE582] px-2.5 py-1.5 text-[11px] font-black leading-tight text-[#234E26]"
@@ -361,9 +385,33 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1.5 border-t border-[#F2E6D6] pt-1 text-[11px] leading-snug text-[#7D5E46]">
-                        {roleText}
-                      </p>
+                      <div className="mt-1.5 border-t border-[#F2E6D6] pt-1.5 space-y-1 text-[11px] leading-snug">
+                        <p className="text-[#7D5E46]">{roleText}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {stars > 1 && (
+                            <span className="rounded-lg bg-[#E9F9EE] px-2 py-0.5 text-[10px] font-black text-[#1E6B38]">
+                              {tr(
+                                lang,
+                                `Active: +${curSpdPct}% Speed • +${curPerks.coinBonusPct}% Coins`,
+                                `Đang có: +${curSpdPct}% tốc độ chạy • +${curPerks.coinBonusPct}% Xu`
+                              )}
+                            </span>
+                          )}
+                          <span className="rounded-lg bg-[#FFF4DC] px-2 py-0.5 text-[10px] font-extrabold text-[#8A5410]">
+                            {stars < 3
+                              ? tr(
+                                  lang,
+                                  `★${nextStar} Upgrade: ${nextPerks.enVisual} (+${nextSpdPct}% Speed, +${nextPerks.coinBonusPct}% Coins)`,
+                                  `Lên ★${nextStar}: ${nextPerks.viVisual} (+${nextSpdPct}% tốc độ, +${nextPerks.coinBonusPct}% Xu)`
+                                )
+                              : tr(
+                                  lang,
+                                  `Max 3D: ${curPerks.enVisual}`,
+                                  `Tối đa 3D: ${curPerks.viVisual}`
+                                )}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   );
                 })}

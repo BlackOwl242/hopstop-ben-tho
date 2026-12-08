@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { BoosterKind, BunnyColor, PlayerMetaProgress } from '../core/types';
+import {
+  BunnyEvolutionTier,
+  getBunnyEvolutionPerks,
+  getBunnyEvolutionTier
+} from '../core/upgradeBonuses';
 import { AppLanguage, tr } from '../i18n/locale';
 import { Turntable3DPreview } from './Turntable3DPreview';
 
@@ -215,13 +220,23 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
           <div className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 pb-1">
             {tab === 'sanctuary' ? (
               <>
-                <Turntable3DPreview lang={lang} mode="bunny" bunnyColor={selectedMascot} />
+                <Turntable3DPreview
+                  lang={lang}
+                  mode="bunny"
+                  bunnyColor={selectedMascot}
+                  evolutionTier={getBunnyEvolutionTier(meta.sanctuaryZones, selectedMascot)}
+                />
                 {SANCTUARY_ZONES.map(z => {
-                  const lv = meta.sanctuaryZones?.[z.id] ?? 0;
+                  const lv = Math.max(0, Math.min(3, meta.sanctuaryZones?.[z.id] ?? 0)) as BunnyEvolutionTier;
+                  const nextLv = Math.min(3, lv + 1) as BunnyEvolutionTier;
+                  const curPerks = getBunnyEvolutionPerks(lv);
+                  const nextPerks = getBunnyEvolutionPerks(nextLv);
                   const cost = z.baseCost + lv * 50;
                   const canAfford = meta.coins >= cost && lv < 3;
                   const zTitle = lang === 'vi' ? z.titleVi : z.titleEn;
                   const zDesc = lang === 'vi' ? z.descVi : z.descEn;
+                  const hopPct = Math.round((curPerks.hopSpeedMult - 1) * 100);
+                  const nextHopPct = Math.round((nextPerks.hopSpeedMult - 1) * 100);
                   return (
                     <div
                       key={z.id}
@@ -258,6 +273,7 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
                             disabled={!canAfford}
                             onClick={e => {
                               e.stopPropagation();
+                              setSelectedMascot(z.mascotColor);
                               onUpgradeZone(z.id, cost);
                             }}
                             className="cozy-btn shrink-0 rounded-xl bg-[#FFD166] px-2.5 py-1.5 text-[11px] font-black leading-tight text-[#4A3525]"
@@ -275,9 +291,33 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1.5 border-t border-[#F2E6D6] pt-1 text-[11px] leading-snug text-[#7D5E46]">
-                        {zDesc}
-                      </p>
+                      <div className="mt-1.5 border-t border-[#F2E6D6] pt-1.5 space-y-1 text-[11px] leading-snug">
+                        <p className="text-[#7D5E46]">{zDesc}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {lv > 0 && (
+                            <span className="rounded-lg bg-[#E9F9EE] px-2 py-0.5 text-[10px] font-black text-[#1E6B38]">
+                              {tr(
+                                lang,
+                                `Active: +${hopPct}% Hop • +${curPerks.bonusCoinsPerWin} Coins/Win`,
+                                `Đang có: +${hopPct}% tốc độ nhảy • +${curPerks.bonusCoinsPerWin} Xu/màn`
+                              )}
+                            </span>
+                          )}
+                          <span className="rounded-lg bg-[#FFF4DC] px-2 py-0.5 text-[10px] font-extrabold text-[#8A5410]">
+                            {lv < 3
+                              ? tr(
+                                  lang,
+                                  `Next Lv${nextLv}: ${nextPerks.enVisual} (+${nextHopPct}% Hop, +${nextPerks.bonusCoinsPerWin} Coins)`,
+                                  `Cấp ${nextLv}: ${nextPerks.viVisual} (+${nextHopPct}% nhảy, +${nextPerks.bonusCoinsPerWin} Xu)`
+                                )
+                              : tr(
+                                  lang,
+                                  `Max 3D: ${curPerks.enVisual}`,
+                                  `Tối đa 3D: ${curPerks.viVisual}`
+                                )}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   );
                 })}

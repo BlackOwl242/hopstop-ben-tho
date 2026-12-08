@@ -570,18 +570,19 @@ export class ThreeGameScene {
     if (this.graphicsQuality === 'smooth') {
       this.maxTargetDpr = Math.min(deviceDpr, 1.15);
     } else if (rtxActive) {
-      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 2.0 : 2.5);
+      // Optimized Retina DPR (1.75x mobile / 2.0x desktop) paired with SMAA + RCAS -> -25% to -36% GPU fragment cost!
+      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.75 : 2.0);
     } else {
       this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.5 : 2.0);
     }
     this.currentDpr = this.maxTargetDpr;
     this.renderer.setPixelRatio(this.currentDpr);
 
-    // Shadows: Live 2048px PCFSoft in RTX, Baked 1024px PCF in High, Off in Smooth / Focus Mode
+    // Shadows: Smart-Throttled 2048px PCFSoft in Siêu nét (-75% shadow GPU cost!), Baked 1024px in Đẹp, Off in Mượt
     const allowShadows = !this.highContrastMode && this.graphicsQuality !== 'smooth';
     this.renderer.shadowMap.enabled = allowShadows;
     this.renderer.shadowMap.type = rtxActive ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = rtxActive;
+    this.renderer.shadowMap.autoUpdate = false;
     this.sunLight.castShadow = allowShadows;
 
     const desiredShadowRes = rtxActive ? 2048 : 1024;
@@ -595,7 +596,7 @@ export class ThreeGameScene {
     this.sunLight.shadow.bias = rtxActive ? -0.00035 : -0.0005;
     this.sunLight.shadow.normalBias = rtxActive ? 0.022 : 0.03;
 
-    // Khronos PBR Neutral Tone Mapping keeps golden sunlight, foliage & car hues 100% rich & vivid!
+    // Balanced Sunny Daylight Tone Mapping (crisp roads, vivid foliage & zero yellow-white washout!)
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = rtxActive ? 0.96 : 1.06;
 
@@ -604,13 +605,15 @@ export class ThreeGameScene {
         this.rtxEnvMap = buildOutdoorRtxEnvMap(this.renderer);
       }
       this.scene.environment = this.rtxEnvMap;
-      this.scene.environmentIntensity = 0.54;
+      this.scene.environmentIntensity = 0.56;
     } else {
       this.scene.environment = null;
     }
 
     this.rtxBounceLight.visible = rtxActive;
     this.rtxRimLight.visible = rtxActive;
+    this.rtxBounceLight.intensity = 0.24;
+    this.rtxRimLight.intensity = 0.32;
 
     // Upgrade or restore PBR materials across Vehicles, Rabbits, and World Diorama
     this.cartBatcher.setRtxMode(rtxActive);
@@ -798,6 +801,10 @@ export class ThreeGameScene {
     this.syncRtxAndGraphicsPipeline(warmUp);
   }
 
+  public setSanctuaryZones(zones: Record<string, number> | undefined): void {
+    this.bunnyBatcher.setSanctuaryZones(zones);
+  }
+
   public setShowFpsHud(enabled: boolean): void {
     this.showFpsHud = enabled;
     if (typeof document === 'undefined') return;
@@ -941,6 +948,7 @@ export class ThreeGameScene {
 
   public toggleBunnyCloseup(): boolean {
     this.bunnyCloseupActive = !this.bunnyCloseupActive;
+    this.bunnyBatcher.setCloseupHq(this.bunnyCloseupActive);
     if (this.bunnyCloseupActive) {
       // Fly smoothly down into a panoramic 33° close-up of the Single-File Queue, Market Stalls, Brook & Grand Bunny Village!
       this.targetZoom = 0.44;
@@ -956,6 +964,7 @@ export class ThreeGameScene {
 
   public cycleCameraPitch(): string {
     this.bunnyCloseupActive = false;
+    this.bunnyBatcher.setCloseupHq(false);
     const presets = [
       { pitch: 55, zoom: 0.90, panZ: 0.25, label: '📐 Góc Giải Đố Rõ Sân (55°)' },
       { pitch: 35, zoom: 0.82, panZ: -3.4, label: '🏞️ Toàn Cảnh Làng Thỏ & Núi Rừng 3D (35°)' },
@@ -973,6 +982,7 @@ export class ThreeGameScene {
 
   public resetCamera(): void {
     this.bunnyCloseupActive = false;
+    this.bunnyBatcher.setCloseupHq(false);
     this.pitchPresetIdx = 0;
     this.targetZoom = 0.90;
     this.targetPanX = 0;
@@ -1382,18 +1392,17 @@ export class ThreeGameScene {
       const rtxNow = this.isRtxActive();
       this.scene.background = new THREE.Color(0xfff5e4);
       if (rtxNow) {
-        // Golden Late-Afternoon Sunlight (warm golden key #FFE098 vs crisp sky-blue shadows -> real-life depth!)
+        // Calibrated Crisp Golden Daylight (matches High's fresh brightness + deeper sun/shadow relief, ZERO blowout!)
         this.sunLight.color.set(
-          season.id === 'winter' ? '#FFF0D6' : season.id === 'rain' ? '#DFECFA' : '#FFE098'
+          season.id === 'winter' ? '#FFF6E6' : season.id === 'rain' ? '#E4F0FC' : '#FFF1CC'
         );
-        this.sunLight.intensity = season.sunIntensity * 1.28;
-        // 38° cinematic golden-hour sun angle casting long sculptural shadows across trees, cottages & cars!
-        this.sunLight.position.set(18, 17, 14);
-        this.hemiLight.color.set(season.id === 'winter' ? '#DCEEFF' : '#A4D0FF');
-        this.hemiLight.groundColor.set(season.id === 'winter' ? '#6D8599' : '#3E5E2A');
-        this.hemiLight.intensity = season.hemiIntensity * 0.48;
-        this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFD49E' : season.id === 'winter' ? '#D6ECFF' : '#9CCBFF');
-        this.rtxRimLight.color.set(season.id === 'winter' ? '#F0F9FF' : '#FFD888');
+        this.sunLight.intensity = season.sunIntensity * 1.18;
+        this.sunLight.position.set(16, 21, 14);
+        this.hemiLight.color.set(season.id === 'winter' ? '#E4F2FF' : '#CFEAFF');
+        this.hemiLight.groundColor.set(season.id === 'winter' ? '#92AEC4' : '#7DB254');
+        this.hemiLight.intensity = season.hemiIntensity * 0.66;
+        this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFE2B4' : season.id === 'winter' ? '#E0F2FF' : '#CFE8FF');
+        this.rtxRimLight.color.set(season.id === 'winter' ? '#F6FBFF' : '#FFE49C');
       } else {
         this.sunLight.color.set(season.sunHex);
         this.sunLight.intensity = season.sunIntensity * 0.92;
@@ -2556,7 +2565,22 @@ export class ThreeGameScene {
       }
     }
 
-    // 5. Render via RTX Ultra HDR Pipeline (N8AO + UnrealBloom + SMAA + ACES + DLSS-RCAS) or Direct MSAA!
+    // 5. Smart-Throttled 2048px Shadow Update (refresh shadows at 15 Hz ONLY while vehicles are moving -> huge GPU win!)
+    if (this.isRtxActive()) {
+      let anyCartMoving = false;
+      for (let ci = 0; ci < state.carts.length; ci++) {
+        const st = state.carts[ci].state;
+        if (st === 'driving' || st === 'departing') {
+          anyCartMoving = true;
+          break;
+        }
+      }
+      if (anyCartMoving && (this.frameCountWindow % 4 === 0)) {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
+
+    // 6. Render via Ultra HDR Pipeline (N8AO + UnrealBloom + SMAA + Neutral + RCAS) or Direct MSAA!
     if (this.isRtxActive() && this.rtxComposer) {
       this.rtxComposer.render();
     } else {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BunnyColor } from '../../core/types';
+import { BunnyEvolutionTier, getBunnyEvolutionTier } from '../../core/upgradeBonuses';
 import {
   ALL_BUNNY_COLORS,
   ALL_RABBIT_SPECIES_IDS,
@@ -16,6 +17,7 @@ import {
   getSoftContactShadowMaterial,
   getVelvetFurNormalMap
 } from '../shaders/CozyToyMaterial';
+import { getRabbitGroomedFurPbr } from '../shaders/PhotorealPbrTextures';
 
 export type { RabbitSpeciesId };
 export type BunnyEarVariant = 'lop' | 'alt';
@@ -183,7 +185,207 @@ const showroomHqGeometryMap = new Map<RabbitSpeciesId, THREE.BufferGeometry>();
 let sharedInstancedCoatMat: THREE.MeshToonMaterial | null = null;
 let sharedRtxInstancedCoatMat: THREE.MeshPhysicalMaterial | null = null;
 let sharedRabbitOutlineMat: THREE.MeshBasicMaterial | null = null;
-const singleCoatMatByColor = new Map<BunnyColor, THREE.MeshToonMaterial>();
+let sharedAccessoryMat: THREE.MeshPhysicalMaterial | null = null;
+let fallbackWhiteDataTex: THREE.DataTexture | null = null;
+const singleCoatMatByColor = new Map<BunnyColor, THREE.Material>();
+const evolutionAccessoryGeoCache = new Map<1 | 2 | 3, THREE.BufferGeometry>();
+
+function getFallbackFurTex(): THREE.Texture {
+  const furPbr = getRabbitGroomedFurPbr();
+  if (furPbr?.map) return furPbr.map;
+  if (!fallbackWhiteDataTex) {
+    fallbackWhiteDataTex = new THREE.DataTexture(new Uint8Array([235, 232, 226, 255]), 1, 1);
+    fallbackWhiteDataTex.needsUpdate = true;
+  }
+  return fallbackWhiteDataTex;
+}
+
+/**
+ * Shared Glossy Enameled Gold & Velvet Material for 3D Bunny Evolution Gear
+ * (Golden Bell Collar, Blooming Spring Flower Garland, Royal Jeweled Crown & Velvet Cape),
+ * synchronized 1:1 with the GPU skeletal bunny animation (`RABBIT_VERTEX_ANIM_BODY`)!
+ */
+function getBunnyEvolutionAccessoryMaterial(): THREE.MeshPhysicalMaterial {
+  if (sharedAccessoryMat) return sharedAccessoryMat;
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.24,
+    metalness: 0.28,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 0.95
+  });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTime = rabbitSoulUniforms.uTime;
+    shader.vertexShader =
+      RABBIT_VERTEX_ANIM_DECLARATIONS +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         ${RABBIT_VERTEX_ANIM_BODY}`
+      );
+  };
+  mat.customProgramCacheKey = () => 'hopstop-bunny-evo-accessory-pbr-v1';
+  sharedAccessoryMat = mat;
+  return mat;
+}
+
+/**
+ * Builds Unmistakable Sculpted 3D Bunny Evolution Accessories synchronized to head & body bones (`aEarRig`):
+ * - Tier 1: Satin Silk Neckerchief Collar + Twin Bow Loops + Gleaming Golden Bell Pendant
+ * - Tier 2: Tier 1 Collar + Blooming 3D Spring Rose & Leaf Garland Wreath circling the crown
+ * - Tier 3: Sculpted 5-Point Jeweled Royal Golden Crown + Draped Royal Velvet Cape with Ermine Trim!
+ */
+export function getBunnyEvolutionAccessoryGeometry(tier: 1 | 2 | 3): THREE.BufferGeometry {
+  const cached = evolutionAccessoryGeoCache.get(tier);
+  if (cached) return cached;
+
+  const parts: THREE.BufferGeometry[] = [];
+  const headFlags: boolean[] = [];
+  const pushPart = (g: THREE.BufferGeometry, attachToHead: boolean) => {
+    const nonIdx = g.index ? g.toNonIndexed() : g;
+    if (!nonIdx.attributes.normal) nonIdx.computeVertexNormals();
+    if (!nonIdx.attributes.uv) {
+      nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(nonIdx.attributes.position.count * 2), 2));
+    }
+    parts.push(nonIdx);
+    headFlags.push(attachToHead);
+  };
+
+  // --- TIER 1+: SATIN RIBBON COLLAR + GOLDEN BELL PENDANT (Anchored to neck/torso!) ---
+  const collarRing = new THREE.TorusGeometry(0.165, 0.024, 7, 18);
+  collarRing.rotateX(Math.PI * 0.5);
+  collarRing.rotateZ(0.14);
+  collarRing.translate(0.032, 0.342, 0);
+  pushPart(
+    bakeVertexColorGradient(
+      collarRing,
+      tier >= 3 ? '#E03152' : '#FF7597',
+      tier >= 3 ? '#8F122C' : '#C9385E',
+      true
+    ),
+    false
+  );
+
+  // Cute front bow loops + golden bell hanging cleanly at chest front (`x = +0.20, y = 0.31`)
+  [-1, 1].forEach(side => {
+    const bowLoop = new THREE.SphereGeometry(0.036, 7, 5);
+    bowLoop.scale(0.65, 0.85, 1.38);
+    bowLoop.translate(0.195, 0.328, side * 0.044);
+    pushPart(bakeVertexColorGradient(bowLoop, tier >= 3 ? '#FF4D73' : '#FF96B0', '#B5244A', true), false);
+  });
+  const goldBell = new THREE.SphereGeometry(0.038, 10, 8);
+  goldBell.translate(0.208, 0.296, 0);
+  pushPart(bakeVertexColorGradient(goldBell, '#FFF4A8', '#D98E14', true), false);
+  const bellBand = new THREE.TorusGeometry(0.036, 0.008, 5, 12);
+  bellBand.rotateX(Math.PI * 0.5);
+  bellBand.translate(0.208, 0.296, 0);
+  pushPart(bakeVertexColorGradient(bellBand, '#FFE066', '#B8720E', true), false);
+
+  // --- TIER 2: BLOOMING 3D SPRING FLOWER GARLAND WREATH (Rides smoothly with head!) ---
+  if (tier === 2) {
+    const vine = new THREE.TorusGeometry(0.132, 0.014, 6, 18);
+    vine.rotateX(Math.PI * 0.5);
+    vine.rotateZ(-0.18);
+    vine.translate(0.068, 0.608, 0);
+    pushPart(bakeVertexColorGradient(vine, '#8CE864', '#3D8430', true), true);
+
+    const roseCols: Array<[string, string]> = [
+      ['#FFE0EC', '#FF5C8D'],
+      ['#FFF6B0', '#F5AD28'],
+      ['#FFFFFF', '#FFD8E6'],
+      ['#E4D0FF', '#9D6BFF'],
+      ['#FFD0B0', '#F26B4E']
+    ];
+    for (let f = 0; f < 7; f++) {
+      const a = -Math.PI * 0.65 + (f / 6) * Math.PI * 1.30;
+      const fx = 0.068 + Math.cos(a) * 0.136;
+      const fz = Math.sin(a) * 0.136;
+      const fy = 0.614 + Math.cos(a) * 0.018;
+      const [cTop, cBot] = roseCols[f % roseCols.length];
+      // 4 sculpted mini rose petals + golden heart + green leaf
+      const bud = new THREE.SphereGeometry(0.036, 7, 5);
+      bud.scale(1.0, 0.72, 1.0);
+      bud.translate(fx, fy + 0.012, fz);
+      pushPart(bakeVertexColorGradient(bud, cTop, cBot, true), true);
+      const heart = new THREE.SphereGeometry(0.016, 5, 4);
+      heart.translate(fx, fy + 0.026, fz);
+      pushPart(bakeVertexColorGradient(heart, '#FFF4A0', '#E59618', true), true);
+      const leaf = new THREE.ConeGeometry(0.022, 0.056, 4);
+      leaf.rotateZ(-Math.PI * 0.35);
+      leaf.rotateY(-a + 0.6);
+      leaf.translate(fx, fy + 0.004, fz);
+      pushPart(bakeVertexColorGradient(leaf, '#9CF072', '#449234', true), true);
+    }
+  }
+
+  // --- TIER 3: JEWELED 5-POINT ROYAL GOLDEN CROWN + VELVET ROYAL CAPE WITH ERMINE TRIM! ---
+  if (tier >= 3) {
+    // 1. Gleaming 5-point Golden Crown perched proudly atop the forehead/crown (`headW = 1.0`)
+    const cx = 0.062;
+    const cy = 0.648;
+    const band = new THREE.CylinderGeometry(0.098, 0.084, 0.058, 12);
+    band.rotateZ(-0.16);
+    band.translate(cx, cy, 0);
+    pushPart(bakeVertexColorGradient(band, '#FFF6B8', '#D98C12', true), true);
+
+    const velvetCap = new THREE.SphereGeometry(0.078, 10, 7);
+    velvetCap.scale(1.0, 0.68, 1.0);
+    velvetCap.translate(cx, cy + 0.032, 0);
+    pushPart(bakeVertexColorGradient(velvetCap, '#F0385E', '#8F102B', true), true);
+
+    const jewelCols = ['#FF3B6B', '#4CE0FF', '#64F09A', '#4CE0FF', '#FF3B6B'];
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * Math.PI * 2;
+      const sx = cx + Math.cos(a) * 0.082;
+      const sz = Math.sin(a) * 0.082;
+      const spike = new THREE.ConeGeometry(0.028, 0.086, 5);
+      spike.translate(sx, cy + 0.064, sz);
+      pushPart(bakeVertexColorGradient(spike, '#FFFAD0', '#E09614', true), true);
+
+      const orb = new THREE.SphereGeometry(0.018, 6, 5);
+      orb.translate(sx, cy + 0.112, sz);
+      pushPart(bakeVertexColorGradient(orb, jewelCols[p], '#FFFFFF', true), true);
+    }
+    const topOrb = new THREE.SphereGeometry(0.024, 7, 6);
+    topOrb.translate(cx, cy + 0.092, 0);
+    pushPart(bakeVertexColorGradient(topOrb, '#FFF8C4', '#E59C18', true), true);
+
+    // 2. Draped Royal Crimson Velvet Mantle Cape flowing down the bunny's back with white ermine trim!
+    const cape = new THREE.CylinderGeometry(0.175, 0.245, 0.27, 12, 2, true, Math.PI * 0.56, Math.PI * 0.88);
+    cape.rotateZ(0.24);
+    cape.translate(-0.048, 0.228, 0);
+    pushPart(bakeVertexColorGradient(cape, '#E63258', '#8B102C', true), false);
+
+    // Snowy white ermine fur shoulder trim collar crowning the royal cape
+    const ermine = new THREE.TorusGeometry(0.172, 0.032, 7, 16, Math.PI * 1.15);
+    ermine.rotateX(Math.PI * 0.5);
+    ermine.rotateY(Math.PI * 0.42);
+    ermine.rotateZ(0.14);
+    ermine.translate(0.015, 0.352, 0);
+    pushPart(bakeVertexColorGradient(ermine, '#FFFFFF', '#EDE5D8', true), false);
+  }
+
+  // Stamp exact `aEarRig` per sub-part so head crowns nod cleanly and neck collars/capes hug the torso!
+  parts.forEach((g, idx) => {
+    const count = g.attributes.position.count;
+    const rig = new Float32Array(count * 4);
+    const hw = headFlags[idx] ? 1.0 : 0.0;
+    for (let i = 0; i < count; i++) {
+      rig[i * 4] = 0;
+      rig[i * 4 + 1] = 0;
+      rig[i * 4 + 2] = hw;
+      rig[i * 4 + 3] = 0.5;
+    }
+    g.setAttribute('aEarRig', new THREE.BufferAttribute(rig, 4));
+  });
+
+  const merged = mergeGeometries(parts, false);
+  merged.computeBoundingSphere();
+  evolutionAccessoryGeoCache.set(tier, merged);
+  return merged;
+}
 const pendingListeners: Array<() => void> = [];
 const pendingShowroomListeners: Array<() => void> = [];
 let assetsLoadStarted = false;
@@ -232,14 +434,16 @@ function applyRabbitCoatTintShaderPatch(
     shader.uniforms.uCoatColor = { value: coatColor };
     shader.uniforms.uRimStrength = { value: rimStrength };
     shader.uniforms.uTime = rabbitSoulUniforms.uTime;
+    shader.uniforms.uFurDetailMap = { value: getFallbackFurTex() };
 
     shader.vertexShader =
       RABBIT_VERTEX_ANIM_DECLARATIONS +
-      'varying vec3 vBunnyLocalPos;\nvarying float vBlinkSeed;\n' +
+      'varying vec3 vBunnyLocalPos;\nvarying float vBlinkSeed;\nvarying float vWhiskerFlag;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vBunnyLocalPos = position;
+         vWhiskerFlag = aEarRig.w;
          ${RABBIT_VERTEX_ANIM_BODY}
          #ifdef USE_INSTANCING
            vBlinkSeed = bPhase * 0.21 + float( gl_InstanceID ) * 0.371;
@@ -253,20 +457,27 @@ function applyRabbitCoatTintShaderPatch(
          vec3 nView = normalize(vNormal + vec3(1e-5));
          vec3 vDir = normalize(vViewPosition + vec3(1e-5));
          float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
-         // Golden-Hour Subsurface Plush Fur Rim Glow (warm golden sun halo along velvety ears & cheeks!)
-         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.4);
-         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.12, 1.01, 0.80) * (0.045 + velvetRim * 0.20);`
+         // Textured Backlit Golden Peach-Fuzz Fur Silhouette Halo + Dewy Liquid-Glass Eye Sparkle!
+         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.1);
+         float fuzzTex = mix(0.75, 1.25, bunnyFurStrand);
+         vec3 furHalo = diffuseColor.rgb * vec3(1.16, 1.08, 0.86) * (0.065 + velvetRim * 0.24 * fuzzTex) * (1.0 - bunnyEyeGloss);
+         // Warm translucent rose subsurface glow inside pink nose & soft inner ears!
+         vec3 pinkSub = vec3(1.0, 0.48, 0.56) * bunnyPinkSoft * 0.14;
+         // Crisp twin sunlit sky specular glint on living liquid-glass bunny eyes!
+         vec3 eyeHalf = normalize(normalize(vec3(0.42, 0.64, 0.64)) + vDir);
+         float eyeSpark = pow(max(0.0001, dot(nView, eyeHalf)), 72.0) * 1.45 * bunnyEyeGloss;
+         totalEmissiveRadiance += furHalo + pinkSub + vec3(1.0, 0.99, 0.95) * eyeSpark;`
       : `#include <emissivemap_fragment>
          vec3 nView = normalize(vNormal + vec3(1e-5));
          vec3 vDir = normalize(vViewPosition + vec3(1e-5));
          float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
          // Crisp Warm Cocoa #4A2812 Fresnel silhouette ink rim + cheerful sunlit bounce!
          float inkEdge = 1.0 - smoothstep(0.13, 0.25, ndotv);
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.060, 0.030), inkEdge * 0.74);
-         totalEmissiveRadiance += diffuseColor.rgb * (0.15 * (1.0 - inkEdge));`;
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.060, 0.030), inkEdge * 0.72 * (1.0 - step(0.85, vWhiskerFlag)));
+         totalEmissiveRadiance += diffuseColor.rgb * (0.17 * (1.0 - inkEdge));`;
 
-    shader.fragmentShader =
-      'uniform vec3 uCoatColor;\nuniform float uRimStrength;\nuniform float uTime;\nvarying vec3 vBunnyLocalPos;\nvarying float vBlinkSeed;\n' +
+    let frag =
+      'uniform vec3 uCoatColor;\nuniform float uRimStrength;\nuniform float uTime;\nuniform sampler2D uFurDetailMap;\nvarying vec3 vBunnyLocalPos;\nvarying float vBlinkSeed;\nvarying float vWhiskerFlag;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -274,31 +485,57 @@ function applyRabbitCoatTintShaderPatch(
         )
         .replace(
           '#include <map_fragment>',
-          `#ifdef USE_MAP
+          `float bunnyEyeGloss = 0.0;
+           float bunnyPinkSoft = 0.0;
+           float bunnyFurStrand = 0.85;
+           #ifdef USE_MAP
              vec4 sampledDiffuseColor = texture2D( map, vMapUv );
              float coatMask = sampledDiffuseColor.a;
              vec3 targetCoat = uCoatColor;
              #if defined( USE_INSTANCING_COLOR ) || defined( USE_COLOR )
                targetCoat *= vColor;
              #endif
-             // Sunlit, high-contrast saturated plush fur shading (bright & punchy, zero chalky bleach!)
+
+             // Seamless continuous object-space directional groomed fur strands (ZERO UV seams!)
+             vec2 furObjUv = vec2( atan( vBunnyLocalPos.z, vBunnyLocalPos.x + 1e-4 ) * 1.25, vBunnyLocalPos.y * 5.4 );
+             vec3 furSample = texture2D( uFurDetailMap, furObjUv ).rgb;
+             bunnyFurStrand = dot( furSample, vec3( 0.3333 ) );
+             float groomedLockShade = mix( 0.84, 1.13, smoothstep( 0.56, 0.99, bunnyFurStrand ) );
+
+             // Sunlit, vivid saturated plush fur shading with groomed combed micro-tuft depth!
              float furLuma = clamp( dot( sampledDiffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.0, 1.0 );
-             float furMicroShade = mix( 0.84, 1.10, smoothstep( 0.30, 0.96, furLuma ) );
-             // Pure chromatic top-to-bottom sunlit depth (matching vivid cars 1-to-1!)
+             float furMicroShade = mix( 0.84, 1.10, smoothstep( 0.30, 0.96, furLuma ) ) * mix( 1.0, groomedLockShade, coatMask );
              float heightBright = smoothstep( 0.05, 0.64, vBunnyLocalPos.y );
-             vec3 sunlitCoat = mix( targetCoat * 0.92, targetCoat * 1.14, heightBright );
+             vec3 sunlitCoat = mix( targetCoat * 0.94, targetCoat * 1.16, heightBright );
              vec3 richCoat = sunlitCoat * furMicroShade;
-             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.05, richCoat, coatMask );
+             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.06, richCoat, coatMask );
+
+             // Detect sparkling liquid-glass eyes & warm translucent pink nose/inner-ears!
+             bool inEyeBox = coatMask < 0.08 && vBunnyLocalPos.x > 0.105 && vBunnyLocalPos.y > 0.422 && vBunnyLocalPos.y < 0.515 && abs( vBunnyLocalPos.z ) > 0.068 && abs( vBunnyLocalPos.z ) < 0.152;
+             if ( inEyeBox && furLuma < 0.28 ) {
+               bunnyEyeGloss = 1.0;
+             }
+             if ( coatMask < 0.35 && sampledDiffuseColor.r > sampledDiffuseColor.b + 0.10 && sampledDiffuseColor.r > 0.48 ) {
+               bunnyPinkSoft = 1.0;
+             }
+
+             // Silky pearlescent 3D rabbit whiskers!
+             if ( vWhiskerFlag > 0.85 ) {
+               finalAlbedo = vec3( 0.99, 0.96, 0.91 );
+               bunnyEyeGloss = 0.0;
+               bunnyPinkSoft = 0.0;
+             }
 
              // Natural staggered ~3.6s eyelid blink across front eye sockets!
              float blinkCycle = fract( uTime * 0.27 + vBlinkSeed );
              float blinkAmt = smoothstep( 0.945, 0.972, blinkCycle ) * ( 1.0 - smoothstep( 0.972, 0.998, blinkCycle ) );
-             if ( blinkAmt > 0.01 && coatMask < 0.06 && vBunnyLocalPos.x > 0.11 && vBunnyLocalPos.y > 0.422 && vBunnyLocalPos.y < 0.515 && abs( vBunnyLocalPos.z ) > 0.068 && abs( vBunnyLocalPos.z ) < 0.152 ) {
+             if ( blinkAmt > 0.01 && vWhiskerFlag < 0.85 && inEyeBox ) {
                float lidLine = mix( 0.514, 0.424, blinkAmt );
                float closedMask = smoothstep( lidLine - 0.004, lidLine + 0.004, vBunnyLocalPos.y );
                float lashStroke = ( 1.0 - smoothstep( 0.0, 0.0045, abs( vBunnyLocalPos.y - lidLine ) ) ) * step( 0.35, blinkAmt );
                vec3 lidCol = mix( richCoat * 0.96, vec3( 0.16, 0.07, 0.04 ), lashStroke * 0.85 );
                finalAlbedo = mix( finalAlbedo, lidCol, closedMask );
+               bunnyEyeGloss *= ( 1.0 - closedMask );
              }
 
              sampledDiffuseColor.rgb = finalAlbedo;
@@ -307,6 +544,16 @@ function applyRabbitCoatTintShaderPatch(
            #endif`
         )
         .replace('#include <emissivemap_fragment>', rimChunk);
+
+    if (rtxPlushMode) {
+      frag = frag.replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         roughnessFactor = mix( roughnessFactor, 0.03, bunnyEyeGloss );
+         roughnessFactor = mix( roughnessFactor, 0.52, bunnyPinkSoft );`
+      );
+    }
+    shader.fragmentShader = frag;
   };
   mat.customProgramCacheKey = () => cacheTag;
 }
@@ -409,8 +656,52 @@ function extractSpeciesGeometriesFromGltf(
             }
             geo.setAttribute('aEarRig', new THREE.BufferAttribute(fallbackRig, 4));
           }
-          geo.computeBoundingSphere();
-          targetMap.set(sid, geo);
+          // Append 6 delicate curved 3D rabbit whiskers (3 per cheek, head-bone locked `aEarRig = (0,0,1,1)`)!
+          const baseNonIdx = geo.index ? geo.toNonIndexed() : geo;
+          if (!baseNonIdx.attributes.normal) baseNonIdx.computeVertexNormals();
+          if (!baseNonIdx.attributes.uv) {
+            baseNonIdx.setAttribute(
+              'uv',
+              new THREE.BufferAttribute(new Float32Array(baseNonIdx.attributes.position.count * 2), 2)
+            );
+          }
+          for (const attr of Object.keys(baseNonIdx.attributes)) {
+            if (attr !== 'position' && attr !== 'normal' && attr !== 'uv' && attr !== 'aEarRig') {
+              baseNonIdx.deleteAttribute(attr);
+            }
+          }
+          const whiskerGeos: THREE.BufferGeometry[] = [baseNonIdx];
+          for (const side of [-1, 1]) {
+            const whiskerSpecs: Array<[number, number, number]> = [
+              [0.440, 0.18, 0.108],
+              [0.429, 0.02, 0.122],
+              [0.418, -0.15, 0.104]
+            ];
+            for (const [wy, pitchY, wLen] of whiskerSpecs) {
+              const wg = new THREE.ConeGeometry(0.0042, wLen, 4, 1);
+              wg.translate(0, wLen * 0.5, 0);
+              wg.rotateX(side * (Math.PI * 0.5 - 0.18));
+              wg.rotateZ(pitchY);
+              wg.rotateY(side * -0.16);
+              wg.translate(0.205, wy, side * 0.068);
+              const wn = wg.toNonIndexed();
+              wn.computeVertexNormals();
+              const wCount = wn.attributes.position.count;
+              wn.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(wCount * 2), 2));
+              const wRig = new Float32Array(wCount * 4);
+              for (let k = 0; k < wCount; k++) {
+                wRig[k * 4] = 0;
+                wRig[k * 4 + 1] = 0;
+                wRig[k * 4 + 2] = 1.0; // Follow head nod & yaw 100%!
+                wRig[k * 4 + 3] = 1.0; // Whisker material flag!
+              }
+              wn.setAttribute('aEarRig', new THREE.BufferAttribute(wRig, 4));
+              whiskerGeos.push(wn);
+            }
+          }
+          const enrichedGeo = mergeGeometries(whiskerGeos, false) ?? baseNonIdx;
+          enrichedGeo.computeBoundingSphere();
+          targetMap.set(sid, enrichedGeo);
         }
       }
     }
@@ -485,40 +776,51 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       );
       sharedInstancedCoatMat = instMat;
 
-      // Physically-Based Backlit Velvet Plush Material with Micro-Fur Normal Weave for Ultra Mode!
-      const furNormal = getVelvetFurNormalMap();
+      // Physically-Based Backlit Groomed Plush Fur + Sparkling Liquid-Glass Eyes for Ultra Mode!
+      const furPbr = getRabbitGroomedFurPbr();
+      const furNormal = furPbr?.normalMap ?? getVelvetFurNormalMap();
       const rtxInstMat = new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
         map: loadedTex,
         normalMap: furNormal,
-        normalScale: new THREE.Vector2(0.46, 0.46),
-        roughness: 0.74,
+        normalScale: new THREE.Vector2(0.76, 0.76),
+        roughnessMap: furPbr?.roughnessMap ?? null,
+        roughness: 0.76,
         metalness: 0.0,
-        sheen: 0.95,
-        sheenRoughness: 0.40,
-        sheenColor: new THREE.Color('#FFF0CC'),
-        envMapIntensity: 0.72
+        sheen: 1.0,
+        sheenRoughness: 0.36,
+        sheenColor: new THREE.Color('#FFF4D6'),
+        envMapIntensity: 0.80
       });
       applyRabbitCoatTintShaderPatch(
         rtxInstMat,
         new THREE.Color(0xffffff),
-        'ultra-rabbit-inst-plush-v4-golden',
-        0.18,
+        'ultra-rabbit-inst-plush-v5-groomed',
+        0.20,
         true
       );
       sharedRtxInstancedCoatMat = rtxInstMat;
 
       for (const col of ALL_BUNNY_COLORS) {
-        const cMat = new THREE.MeshToonMaterial({
+        const cMat = new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
           map: loadedTex,
-          gradientMap: getCatSnackToonGradientMap()
+          normalMap: furNormal,
+          normalScale: new THREE.Vector2(0.78, 0.78),
+          roughnessMap: furPbr?.roughnessMap ?? null,
+          roughness: 0.74,
+          metalness: 0.0,
+          sheen: 1.0,
+          sheenRoughness: 0.34,
+          sheenColor: new THREE.Color('#FFF4D6'),
+          envMapIntensity: 0.82
         });
         applyRabbitCoatTintShaderPatch(
           cMat,
           linearCoatColors[col],
-          'catsnack-rabbit-single-toon-v6-vivid',
-          0.12
+          'ultra-rabbit-single-plush-v5-groomed',
+          0.20,
+          true
         );
         singleCoatMatByColor.set(col, cMat);
       }
@@ -598,11 +900,12 @@ export interface BunnyMeshOptions {
   seated?: boolean;
   scale?: number;
   species?: RabbitSpeciesId;
+  evolutionTier?: BunnyEvolutionTier;
 }
 
 /**
- * Standalone 3D Plush Rabbit `THREE.Group` with silky single-pass Warm Cocoa Fresnel Rim
- * & live GPU hinged floppy-ear / upright-ear / head animation for the 360° Studio Turntable Modal!
+ * Standalone 3D Plush Rabbit `THREE.Group` with Groomed Fur PBR, 3D Whiskers, Sparkling Glass Eyes,
+ * and Visible 3D Upgrade Evolution Gear (`Lv 1 Collar Bell`, `Lv 2 Flower Garland`, `Lv 3 Royal Crown & Cape`)!
  */
 export function createBunnyMesh3D(
   color: BunnyColor,
@@ -610,16 +913,22 @@ export function createBunnyMesh3D(
   opts: BunnyMeshOptions = {}
 ): THREE.Group {
   const species = opts.species ?? SIGNATURE_SPECIES_BY_COLOR[color];
+  const evolutionTier = opts.evolutionTier ?? 0;
   const group = new THREE.Group();
   const geo = showroomHqGeometryMap.get(species) ?? getRabbitSpeciesGeometry(species);
 
   const mesh = new THREE.Mesh(geo, getRabbitSingleMaterial(color));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-
-  // Uses the silky single-pass Fresnel Warm Cocoa rim built into the velvet shader
-  // (eliminates BackSide normal-extrusion crease artifacts on lion manes & ears!).
   group.add(mesh);
+
+  // Attach visible 3D Sanctuary Evolution Gear (`Lv 1 -> Lv 3`) directly on the Showroom / Sanctuary bunny!
+  if (evolutionTier === 1 || evolutionTier === 2 || evolutionTier === 3) {
+    const accGeo = getBunnyEvolutionAccessoryGeometry(evolutionTier);
+    const accMesh = new THREE.Mesh(accGeo, getBunnyEvolutionAccessoryMaterial());
+    accMesh.castShadow = true;
+    group.add(accMesh);
+  }
 
   if (!assetsLoaded) {
     ensureBlenderRabbitModelsLoaded(() => {
@@ -657,6 +966,12 @@ export class BunnyInstancedBatcher {
   private readonly maxShadows: number;
   private shadowCount = 0;
   private rtxMode = false;
+  private closeupHq = false;
+  private sanctuaryZones: Record<string, number> = {};
+  private readonly accMeshes = new Map<1 | 2 | 3, THREE.InstancedMesh>();
+  private readonly accAnimAttrs = new Map<1 | 2 | 3, THREE.InstancedBufferAttribute>();
+  private readonly accCounts = new Map<1 | 2 | 3, number>();
+  private readonly maxAccPerTier: number;
 
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -709,6 +1024,26 @@ export class BunnyInstancedBatcher {
       this.root.add(inst);
     }
 
+    // 3 Zero-Overhead Instanced Evolution Accessory Pools (`Lv 1 Collar Bell`, `Lv 2 Flower Wreath`, `Lv 3 Royal Crown & Cape`)
+    this.maxAccPerTier = Math.max(128, maxPerSpecies * 2);
+    const accMat = getBunnyEvolutionAccessoryMaterial();
+    ([1, 2, 3] as const).forEach(tier => {
+      const aGeo = getBunnyEvolutionAccessoryGeometry(tier).clone();
+      const aAnim = new THREE.InstancedBufferAttribute(new Float32Array(this.maxAccPerTier * 4), 4);
+      aAnim.setUsage(THREE.DynamicDrawUsage);
+      aGeo.setAttribute('aBunnyAnim', aAnim);
+      const aInst = new THREE.InstancedMesh(aGeo, accMat, this.maxAccPerTier);
+      aInst.count = 0;
+      aInst.castShadow = false;
+      aInst.receiveShadow = false;
+      aInst.frustumCulled = false;
+      aInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.accMeshes.set(tier, aInst);
+      this.accAnimAttrs.set(tier, aAnim);
+      this.accCounts.set(tier, 0);
+      this.root.add(aInst);
+    });
+
     ensureBlenderRabbitModelsLoaded(() => {
       this.refreshSpeciesMeshes();
     });
@@ -716,9 +1051,12 @@ export class BunnyInstancedBatcher {
 
   private refreshSpeciesMeshes(): void {
     const instMat = getRabbitInstancedMaterial(this.rtxMode);
+    // Performance Smart-LOD: Use crisp 970-tri mesh with Groomed Fur PBR + 3D Whiskers at gameplay overview
+    // (saves ~250k vertex transforms/frame!) and swap instantly to full 3,380-tri HQ mesh during `Soi thỏ` close-up!
+    const useHqMesh = this.rtxMode && this.closeupHq;
     for (const species of ALL_RABBIT_SPECIES_IDS) {
       const baseGeo =
-        this.rtxMode && showroomHqGeometryMap.has(species)
+        useHqMesh && showroomHqGeometryMap.has(species)
           ? showroomHqGeometryMap.get(species)!
           : getRabbitSpeciesGeometry(species);
       const finalGeo = baseGeo.clone();
@@ -737,16 +1075,32 @@ export class BunnyInstancedBatcher {
     }
   }
 
+  public setSanctuaryZones(zones: Record<string, number> | undefined): void {
+    this.sanctuaryZones = zones ? { ...zones } : {};
+  }
+
+  public setCloseupHq(enabled: boolean): void {
+    if (this.closeupHq === enabled) return;
+    this.closeupHq = enabled;
+    if (enabled && this.rtxMode && !showroomHqLoaded) {
+      ensureShowroomHqRabbitModelsLoaded(() => {
+        if (this.rtxMode && this.closeupHq) this.refreshSpeciesMeshes();
+      });
+    }
+    if (this.rtxMode) {
+      this.refreshSpeciesMeshes();
+    }
+  }
+
   /**
-   * Switches between fast 970-tri gameplay LOD + Cel-Toon (`false`)
-   * and full 3,380-tri QuadriFlow plush + Backlit PBR Velvet Sheen + Live Shadows (`true`)!
+   * Switches between Cel-Toon (`false`) and Groomed Plush Fur PBR + Sparkling Glass Eyes + Live Shadows (`true`)!
    */
   public setRtxMode(enabled: boolean): void {
     if (this.rtxMode === enabled) return;
     this.rtxMode = enabled;
-    if (enabled && !showroomHqLoaded) {
+    if (enabled && this.closeupHq && !showroomHqLoaded) {
       ensureShowroomHqRabbitModelsLoaded(() => {
-        if (this.rtxMode) this.refreshSpeciesMeshes();
+        if (this.rtxMode && this.closeupHq) this.refreshSpeciesMeshes();
       });
     }
     this.refreshSpeciesMeshes();
@@ -758,6 +1112,9 @@ export class BunnyInstancedBatcher {
       this.colorDirty.set(species, false);
       this.animDirty.set(species, false);
     }
+    this.accCounts.set(1, 0);
+    this.accCounts.set(2, 0);
+    this.accCounts.set(3, 0);
     this.shadowCount = 0;
   }
 
@@ -825,6 +1182,24 @@ export class BunnyInstancedBatcher {
     }
     this.counts.set(chosenSpecies, idx + 1);
 
+    // Push matching 3D Sanctuary Evolution Gear (`Lv 1 Collar Bell`, `Lv 2 Flower Garland`, `Lv 3 Royal Crown & Cape`)!
+    const evoTier = getBunnyEvolutionTier(this.sanctuaryZones, color);
+    if (evoTier === 1 || evoTier === 2 || evoTier === 3) {
+      const aIdx = this.accCounts.get(evoTier) ?? 0;
+      if (aIdx < this.maxAccPerTier) {
+        const aInst = this.accMeshes.get(evoTier)!;
+        const aAnim = this.accAnimAttrs.get(evoTier)!;
+        aInst.setMatrixAt(aIdx, this.tmpMat);
+        const arr = aAnim.array as Float32Array;
+        const ao = aIdx * 4;
+        arr[ao] = animPhase;
+        arr[ao + 1] = strideAmp;
+        arr[ao + 2] = earEnergy;
+        arr[ao + 3] = headLookAmp;
+        this.accCounts.set(evoTier, aIdx + 1);
+      }
+    }
+
     // Soft warm honey-cocoa contact oval underneath every standing/hopping bunny (Panel 08 grounding!)
     if (groundShadowY !== undefined && this.shadowCount < this.maxShadows) {
       const liftFade = Math.max(0.62, 1.0 - Math.max(0, y - groundShadowY) * 0.9);
@@ -869,5 +1244,19 @@ export class BunnyInstancedBatcher {
       this.shadowInst.instanceMatrix.addUpdateRange(0, this.shadowCount * 16);
       this.shadowInst.instanceMatrix.needsUpdate = true;
     }
+    ([1, 2, 3] as const).forEach(tier => {
+      const aInst = this.accMeshes.get(tier)!;
+      const aAnim = this.accAnimAttrs.get(tier)!;
+      const used = this.accCounts.get(tier) ?? 0;
+      aInst.count = used;
+      if (used > 0) {
+        aInst.instanceMatrix.clearUpdateRanges();
+        aInst.instanceMatrix.addUpdateRange(0, used * 16);
+        aInst.instanceMatrix.needsUpdate = true;
+        aAnim.clearUpdateRanges();
+        aAnim.addUpdateRange(0, used * 4);
+        aAnim.needsUpdate = true;
+      }
+    });
   }
 }

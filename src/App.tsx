@@ -68,6 +68,7 @@ import {
   LevelSimulationState,
   PlayerMetaProgress
 } from './core/types';
+import { computeUpgradeVictoryCoinBonus } from './core/upgradeBonuses';
 import { ThreeGameScene } from './render/ThreeGameScene';
 import {
   ALL_SEASON_IDS,
@@ -693,6 +694,7 @@ export const App: React.FC = () => {
 
     sceneControllerRef.current = sceneCtrl;
     sceneCtrl.setMenuShowcaseMode(viewModeRef.current === 'menu', true);
+    sceneCtrl.setSanctuaryZones(metaRef.current.sanctuaryZones);
     sceneCtrl.rebuildForLevel(simRef.current, metaRef.current.cartStars);
     if (graphicsQualityRef.current !== 'high') {
       sceneCtrl.setGraphicsQuality(graphicsQualityRef.current, false);
@@ -710,7 +712,10 @@ export const App: React.FC = () => {
       lastTime = now;
 
       const sim = simRef.current;
-      const stepEv = stepSimulation(sim, dt);
+      const stepEv = stepSimulation(sim, dt, {
+        cartStars: metaRef.current.cartStars,
+        sanctuaryZones: metaRef.current.sanctuaryZones
+      });
 
       let hudUrgent = false;
       if (stepEv.bunnySeatedPitchIndex !== null) {
@@ -739,6 +744,11 @@ export const App: React.FC = () => {
         );
 
         setMeta(prev => {
+          const upgradeBonus = computeUpgradeVictoryCoinBonus(
+            prev,
+            sim.carts.map(c => c.cartClass)
+          );
+          sim.coinsEarnedInLevel += upgradeBonus;
           const earned = sim.coinsEarnedInLevel;
           const nextLv = Math.max(prev.highestLevel, sim.levelNumber + 1);
           const prevBest = prev.levelStars?.[sim.levelNumber] ?? 0;
@@ -2155,13 +2165,15 @@ export const App: React.FC = () => {
             setMeta(prev => {
               const curLv = prev.sanctuaryZones?.[zoneId] ?? 0;
               if (prev.coins < cost || curLv >= 3) return prev;
+              const nextZones = {
+                ...(prev.sanctuaryZones ?? {}),
+                [zoneId]: curLv + 1
+              };
+              sceneControllerRef.current?.setSanctuaryZones(nextZones);
               return {
                 ...prev,
                 coins: prev.coins - cost + 25,
-                sanctuaryZones: {
-                  ...(prev.sanctuaryZones ?? {}),
-                  [zoneId]: curLv + 1
-                }
+                sanctuaryZones: nextZones
               };
             });
             soundJuice.playLevelVictory();

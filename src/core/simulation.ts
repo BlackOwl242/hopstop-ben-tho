@@ -16,11 +16,17 @@ import { findBestHintCartId } from './endlessGenerator';
 import { getCartDimensions } from './formations';
 import {
   BunnyColor,
+  CartClass,
   CartEntity,
   CorralBunnyAgent,
   LevelSimulationState,
   Waypoint2D
 } from './types';
+import {
+  getBunnyEvolutionPerks,
+  getBunnyEvolutionTier,
+  getCartStarPerks
+} from './upgradeBonuses';
 
 export const BAY_ROAD_Z = -6.35;
 export const BAY_SLANT_ANGLE = -Math.PI * 0.5 - 0.36; // Authentic -21° slanted parking bay!
@@ -969,7 +975,14 @@ function collectAcceptingDockedCarts(state: LevelSimulationState, out: CartEntit
   return out.length;
 }
 
-export function stepSimulation(state: LevelSimulationState, dt: number): StepEvents {
+export function stepSimulation(
+  state: LevelSimulationState,
+  dt: number,
+  upgrades?: {
+    cartStars?: Record<CartClass, 1 | 2 | 3>;
+    sanctuaryZones?: Record<string, number>;
+  }
+): StepEvents {
   _stepEvents.bunnySeatedPitchIndex = null;
   _stepEvents.cartDeparted = false;
   _stepEvents.levelWon = false;
@@ -1047,10 +1060,12 @@ export function stepSimulation(state: LevelSimulationState, dt: number): StepEve
     }
   }
 
-  // 2. Update cart driving along Perimeter Highway Waypoints & departing carts (zero closure allocation!)
-  const driveSpeed = 25.5;
+  // 2. Update cart driving along Perimeter Highway Waypoints & departing carts (scales with ★1..★3 Car Upgrades!)
+  const baseDriveSpeed = 25.5;
   for (let ci = 0; ci < state.carts.length; ci++) {
     const c = state.carts[ci];
+    const cartStar = upgrades?.cartStars?.[c.cartClass] ?? 1;
+    const driveSpeed = baseDriveSpeed * getCartStarPerks(cartStar).driveSpeedMult;
     if (c.shakeTimer > 0) c.shakeTimer = Math.max(0, c.shakeTimer - dt * 4.2);
     if (c.bounceY > 0) c.bounceY = Math.max(0, c.bounceY - dt * 2.4);
 
@@ -1098,10 +1113,12 @@ export function stepSimulation(state: LevelSimulationState, dt: number): StepEve
     }
   }
 
-  // 3. Update Parabolic Flying Bunnies hopping from any of the 4 Exit Gates onto Cart Seat Cushions!
+  // 3. Update Parabolic Flying Bunnies hopping onto Cart Seat Cushions (scales with Lv 0..3 Bunny Evolution!)
   for (let i = state.flyingBunnies.length - 1; i >= 0; i--) {
     const fb = state.flyingBunnies[i];
-    fb.progress += dt / fb.duration;
+    const bTier = getBunnyEvolutionTier(upgrades?.sanctuaryZones, fb.color);
+    const hopMult = getBunnyEvolutionPerks(bTier).hopSpeedMult;
+    fb.progress += (dt * hopMult) / fb.duration;
     if (fb.progress >= 1) {
       let targetCart: CartEntity | undefined;
       for (let ci = 0; ci < state.carts.length; ci++) {

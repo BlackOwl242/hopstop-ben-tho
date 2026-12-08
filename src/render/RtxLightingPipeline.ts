@@ -8,6 +8,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { N8AOPass } from 'n8ao';
 import { getCozyCraftGrainMap } from './shaders/CozyToyMaterial';
 import {
+  getBotanicalPetalPbr,
+  getCanopyCoreFoliagePbr,
   getPhotorealBarkPbr,
   getPhotorealCourtyardPlazaPbr,
   getPhotorealFieldstonePbr,
@@ -106,12 +108,12 @@ export function buildOutdoorRtxEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
       varying vec3 vDir;
       void main() {
         float y = vDir.y;
-        vec3 zenith = vec3(0.24, 0.56, 0.96);
-        vec3 horizon = vec3(1.12, 0.92, 0.64);
-        vec3 ground = vec3(0.32, 0.46, 0.22);
+        vec3 zenith = vec3(0.36, 0.72, 1.06);
+        vec3 horizon = vec3(1.26, 1.14, 0.88);
+        vec3 ground = vec3(0.56, 0.74, 0.38);
         vec3 col = y >= 0.0
-          ? mix(horizon, zenith, smoothstep(0.0, 0.58, y))
-          : mix(horizon * 0.76, ground, smoothstep(0.0, 0.42, -y));
+          ? mix(horizon, zenith, smoothstep(0.0, 0.56, y))
+          : mix(horizon * 0.86, ground, smoothstep(0.0, 0.42, -y));
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -119,17 +121,17 @@ export function buildOutdoorRtxEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(24, 24, 16), skyDomeMat);
   envScene.add(skyDome);
 
-  // Radiant golden-hour sun disc aligned with key DirectionalLight `[18, 17, 14]` for crisp specular glints!
-  const sunDiscGeo = new THREE.SphereGeometry(2.3, 14, 10);
-  const sunDiscMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 2.85, 1.75) });
+  // Radiant golden sunlight disc aligned with key DirectionalLight `[16, 22, 14]` for bright crisp glints!
+  const sunDiscGeo = new THREE.SphereGeometry(2.5, 14, 10);
+  const sunDiscMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.4, 3.6, 2.3) });
   const sunDisc = new THREE.Mesh(sunDiscGeo, sunDiscMat);
-  sunDisc.position.set(16, 15, 12);
+  sunDisc.position.set(15, 20, 13);
   envScene.add(sunDisc);
 
-  // Cool sky-blue fill bounce card opposite the sun for authentic golden-vs-blue photographic separation!
+  // Bright airy sky-blue fill bounce card opposite the sun for joyful sunny outdoor reflections!
   const fillGeo = new THREE.PlaneGeometry(14, 9);
   const fillMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0.64, 0.88, 1.18),
+    color: new THREE.Color(0.86, 1.08, 1.30),
     side: THREE.DoubleSide
   });
   const fillCard = new THREE.Mesh(fillGeo, fillMat);
@@ -163,6 +165,8 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
   const shinglePbr = enabled ? getPhotorealShingleRoofPbr() : null;
   const stuccoPbr = enabled ? getPhotorealStuccoPbr() : null;
   const granitePbr = enabled ? getPhotorealGraniteRockPbr() : null;
+  const petalPbr = enabled ? getBotanicalPetalPbr() : null;
+  const canopyCorePbr = enabled ? getCanopyCoreFoliagePbr() : null;
 
   envGroup.traverse(obj => {
     const mesh = obj as THREE.Mesh;
@@ -202,13 +206,13 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
           color: stdMat.color.clone(),
           map: stdMat.map,
           normalMap: cardNormal,
-          normalScale: new THREE.Vector2(0.95, 0.95),
-          alphaTest: stdMat.alphaTest || 0.36,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          alphaTest: stdMat.alphaTest || 0.34,
           vertexColors: stdMat.vertexColors,
           side: THREE.DoubleSide,
-          roughness: isGroundClump ? 0.68 : 0.60,
+          roughness: isGroundClump ? 0.68 : 0.62,
           metalness: 0.0,
-          envMapIntensity: 0.56
+          envMapIntensity: 0.58
         });
         pbr.onBeforeCompile = shader => {
           shader.uniforms.uTime = windUniforms.uTime;
@@ -247,16 +251,100 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
             shader.fragmentShader.replace(
               '#include <emissivemap_fragment>',
               `#include <emissivemap_fragment>
-               // Golden-Hour Subsurface Backlit Leaf Translucency (Last-of-Us sunlit canopy & grass glow!)
+               // Natural Sunlit Chlorophyll Leaf Translucency (rich emerald depth, ZERO neon glow blowout!)
                vec3 fV = normalize(vViewPosition + vec3(1e-5));
-               vec3 sunView = normalize(vec3(0.55, 0.48, 0.42));
-               float backTrans = pow(clamp(dot(-fV, sunView) * 0.5 + 0.5, 0.0, 1.0), 2.2);
-               vec3 goldenLeafGlow = diffuseColor.rgb * vec3(1.12, 1.02, 0.72) * (0.045 + 0.14 * backTrans * clamp(vLeafHeight, 0.2, 1.0));
+               vec3 sunView = normalize(vec3(0.52, 0.60, 0.42));
+               float backTrans = pow(clamp(dot(-fV, sunView) * 0.5 + 0.5, 0.0, 1.0), 2.1);
+               vec3 goldenLeafGlow = diffuseColor.rgb * vec3(1.08, 1.04, 0.80) * (0.045 + 0.095 * backTrans * clamp(vLeafHeight, 0.30, 1.0));
                totalEmissiveRadiance += goldenLeafGlow;`
             );
         };
         pbr.customProgramCacheKey = () =>
-          `ultra-botanical-card-pbr-v1-${isGroundClump ? 'g' : 't'}-${windStrength.toFixed(2)}`;
+          `ultra-botanical-card-pbr-v3-${isGroundClump ? 'g' : 't'}-${windStrength.toFixed(2)}`;
+        rtxMat = pbr;
+      } else if (pbrSurface === 'canopy_core' && canopyCorePbr) {
+        const pbr = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: canopyCorePbr.map,
+          normalMap: canopyCorePbr.normalMap,
+          normalScale: new THREE.Vector2(0.82, 0.82),
+          roughnessMap: canopyCorePbr.roughnessMap,
+          vertexColors: true,
+          roughness: 0.66,
+          metalness: 0.0,
+          envMapIntensity: 0.56
+        });
+        const windUniforms = stdMat.userData?.windUniforms as { uTime: { value: number } } | undefined;
+        const windStrength = Number(stdMat.userData?.windStrength ?? 1.0);
+        pbr.onBeforeCompile = shader => {
+          if (windUniforms) {
+            shader.uniforms.uTime = windUniforms.uTime;
+            shader.uniforms.uWindStrength = { value: windStrength };
+            shader.vertexShader =
+              'uniform float uTime;\nuniform float uWindStrength;\n' +
+              shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                 #ifdef USE_INSTANCING
+                   float wPhase = instanceMatrix[3].x * 0.55 + instanceMatrix[3].z * 0.42;
+                 #else
+                   float wPhase = position.x * 0.5 + position.z * 0.4;
+                 #endif
+                 float swayH = max(position.y - 0.30, 0.0);
+                 transformed.x += sin(uTime * 1.9 + wPhase) * 0.044 * swayH * uWindStrength;
+                 transformed.z += cos(uTime * 1.5 + wPhase * 1.3) * 0.022 * swayH * uWindStrength;`
+              );
+          }
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             totalEmissiveRadiance += diffuseColor.rgb * vec3(1.06, 1.03, 0.82) * 0.045;`
+          );
+        };
+        pbr.customProgramCacheKey = () => `ultra-canopy-core-pbr-v2-${windStrength.toFixed(2)}`;
+        rtxMat = pbr;
+      } else if (pbrSurface === 'petal' && petalPbr) {
+        const pbr = new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          map: petalPbr.map,
+          normalMap: petalPbr.normalMap,
+          normalScale: new THREE.Vector2(0.68, 0.68),
+          roughnessMap: petalPbr.roughnessMap,
+          vertexColors: true,
+          roughness: 0.48,
+          metalness: 0.0,
+          clearcoat: 0.16,
+          clearcoatRoughness: 0.34,
+          envMapIntensity: 0.62
+        });
+        const windUniforms = stdMat.userData?.windUniforms as { uTime: { value: number } } | undefined;
+        const windStrength = Number(stdMat.userData?.windStrength ?? 1.0);
+        pbr.onBeforeCompile = shader => {
+          if (windUniforms) {
+            shader.uniforms.uTime = windUniforms.uTime;
+            shader.uniforms.uWindStrength = { value: windStrength };
+            shader.vertexShader =
+              'uniform float uTime;\nuniform float uWindStrength;\n' +
+              shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                 #ifdef USE_INSTANCING
+                   float wPhase = instanceMatrix[3].x * 0.45 + instanceMatrix[3].z * 0.35;
+                 #else
+                   float wPhase = position.x * 0.4 + position.z * 0.3;
+                 #endif
+                 float swayH = clamp(position.y, 0.0, 1.2);
+                 transformed.x += sin(uTime * 2.0 + wPhase) * 0.048 * swayH * uWindStrength;
+                 transformed.z += cos(uTime * 1.6 + wPhase * 1.2) * 0.026 * swayH * uWindStrength;`
+              );
+          }
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             totalEmissiveRadiance += diffuseColor.rgb * vec3(1.08, 1.04, 0.90) * 0.055;`
+          );
+        };
+        pbr.customProgramCacheKey = () => `ultra-botanical-petal-pbr-v2-${windStrength.toFixed(2)}`;
         rtxMat = pbr;
       } else if (pbrSurface === 'cobblestone' && plazaPbr) {
         rtxMat = new THREE.MeshPhysicalMaterial({
@@ -493,23 +581,21 @@ const ULTRA_RCAS_SHADER = {
       vec3 sharp = (e + w * (b + d + f + h)) / max(1.0 + 4.0 * w, 0.0001);
       sharp = clamp(sharp, 0.0, 1.0);
 
-      // Photographic Golden-Hour Sunlight Color Grading + Subtle Diagonal Sunbeams (Last-of-Us warmth & depth!)
+      // Balanced Crisp Golden-Daylight Grading (fresh & sunlit like High, with deeper contrast & ZERO yellow blowout!)
       float lS = luma(sharp);
-      // Warm golden-sun highlight lift + crisp emerald/cool shadow contrast (eliminates dullness/xỉn màu!)
-      vec3 shadowTone = vec3(0.95, 0.99, 1.04);
-      vec3 sunHighlightTone = vec3(1.07, 1.01, 0.89);
-      vec3 graded = sharp * mix(shadowTone, sunHighlightTone, smoothstep(0.18, 0.86, lS));
-      // Gentle filmic S-curve micro-contrast + rich natural chroma (1.15)
-      graded = mix(graded, graded * graded * (3.0 - 2.0 * graded), 0.14);
+      vec3 shadowTone = vec3(0.96, 0.99, 1.03);
+      vec3 sunHighlightTone = vec3(1.03, 1.00, 0.94);
+      vec3 graded = sharp * mix(shadowTone, sunHighlightTone, smoothstep(0.20, 0.88, lS));
+      graded = mix(graded, graded * graded * (3.0 - 2.0 * graded), 0.10);
       float lG = luma(graded);
-      graded = mix(vec3(lG), graded, 1.15);
+      graded = mix(vec3(lG), graded, 1.12);
 
-      // Subtle golden late-afternoon sun-glow & soft sunbeams streaming from upper-right sky!
+      // Subtle warm golden sky glow at upper-right corner
       float sunCorner = clamp(1.0 - length((vUv - vec2(0.88, 0.96)) * vec2(1.15, 1.35)), 0.0, 1.0);
       float rayAngle = atan(vUv.y - 1.04, vUv.x - 0.94);
       float rays = 0.55 + 0.45 * sin(rayAngle * 14.0) * cos(rayAngle * 7.0 + 0.8);
-      float sunVeil = pow(sunCorner, 2.2) * (0.045 + 0.035 * rays);
-      graded += vec3(1.0, 0.88, 0.56) * sunVeil;
+      float sunVeil = pow(sunCorner, 2.3) * (0.024 + 0.020 * rays);
+      graded += vec3(1.0, 0.92, 0.68) * sunVeil;
 
       gl_FragColor = vec4(clamp(graded, 0.0, 1.0), centerSample.a);
     }
@@ -550,20 +636,20 @@ export class RtxPostComposer {
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(safeW, safeH);
 
-    // 1. Crisp Golden-Hour Contact Ambient Occlusion (deep sculpted crevices under tires, grass & stone walls!)
+    // 1. Performance-Optimized Sunlit Contact Ambient Occlusion (halfRes = 2.2x faster, warm bright shadow tint!)
     let attachedN8ao = false;
     try {
       const aoPass = new N8AOPass(scene, camera, safeW, safeH);
       aoPass.configuration.gammaCorrection = false; // Handled cleanly once by OutputPass!
-      aoPass.configuration.aoRadius = 1.00;
-      aoPass.configuration.distanceFalloff = 1.40;
-      aoPass.configuration.intensity = 1.82;
-      aoPass.configuration.color = new THREE.Color(0x362618);
-      aoPass.configuration.halfRes = isMobile;
-      aoPass.configuration.aoSamples = isMobile ? 8 : 16;
-      aoPass.configuration.denoiseSamples = isMobile ? 4 : 8;
-      aoPass.configuration.denoiseRadius = 8;
-      aoPass.configuration.denoiseIterations = 2;
+      aoPass.configuration.aoRadius = 0.74;
+      aoPass.configuration.distanceFalloff = 1.25;
+      aoPass.configuration.intensity = 1.08;
+      aoPass.configuration.color = new THREE.Color(0x4c3d28);
+      aoPass.configuration.halfRes = true;
+      aoPass.configuration.aoSamples = isMobile ? 4 : 6;
+      aoPass.configuration.denoiseSamples = 4;
+      aoPass.configuration.denoiseRadius = 6;
+      aoPass.configuration.denoiseIterations = 1;
       this.composer.addPass(aoPass);
       this.n8aoPass = aoPass;
       attachedN8ao = true;

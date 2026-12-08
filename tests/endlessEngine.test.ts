@@ -28,6 +28,13 @@ import {
   handleTapCart,
   stepSimulation
 } from '../src/core/simulation';
+import {
+  computeUpgradeVictoryCoinBonus,
+  getBunnyEvolutionPerks,
+  getCartStarPerks
+} from '../src/core/upgradeBonuses';
+import { createCartVisualRig } from '../src/render/models/CartEvolutionFactory';
+import { getBunnyEvolutionAccessoryGeometry } from '../src/render/models/RabbitFactory';
 import { BunnyColor, CartEntity, PlayerMetaProgress } from '../src/core/types';
 import { buildLiving25DDiorama, disposeDioramaGroup } from '../src/render/DioramaWorldBuilder';
 import { applyDioramaRtxPbrUpgrade } from '../src/render/RtxLightingPipeline';
@@ -732,5 +739,56 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
 
     disposeDioramaGroup(stdGroup);
     expect(stdGroup.children.length).toBe(0);
+  });
+
+  it('visibly evolves 3D car & bunny models across upgrade tiers and awards real speed + coin perks', () => {
+    const sim = generateEndlessLevelState(5);
+    const sampleCart = sim.carts[0];
+
+    const rig1 = createCartVisualRig(sampleCart, 0, 1);
+    const rig2 = createCartVisualRig(sampleCart, 0, 2);
+    const rig3 = createCartVisualRig(sampleCart, 0, 3);
+    const countVerts = (root: THREE.Object3D) => {
+      let total = 0;
+      root.traverse(o => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m.geometry?.attributes?.position) {
+          total += m.geometry.attributes.position.count;
+        }
+      });
+      return total;
+    };
+    const v1 = countVerts(rig1.bodyGroup);
+    const v2 = countVerts(rig2.bodyGroup);
+    const v3 = countVerts(rig3.bodyGroup);
+    expect(v2).toBeGreaterThan(v1);
+    expect(v3).toBeGreaterThan(v2);
+
+    const acc1 = getBunnyEvolutionAccessoryGeometry(1);
+    const acc2 = getBunnyEvolutionAccessoryGeometry(2);
+    const acc3 = getBunnyEvolutionAccessoryGeometry(3);
+    expect(acc1.attributes.position.count).toBeGreaterThan(0);
+    expect(acc2.attributes.position.count).toBeGreaterThan(acc1.attributes.position.count);
+    expect(acc3.attributes.position.count).toBeGreaterThan(acc1.attributes.position.count);
+    expect(acc3.attributes.aEarRig).toBeDefined();
+
+    expect(getCartStarPerks(3).driveSpeedMult).toBeGreaterThan(getCartStarPerks(1).driveSpeedMult);
+    expect(getBunnyEvolutionPerks(3).hopSpeedMult).toBeGreaterThan(getBunnyEvolutionPerks(0).hopSpeedMult);
+    const bonus = computeUpgradeVictoryCoinBonus(
+      {
+        cartStars: {
+          scooter: 3,
+          stroller: 2,
+          trolley: 1,
+          wagon: 1,
+          double_decker: 1,
+          twin_color: 1,
+          rainbow: 1
+        },
+        sanctuaryZones: { berry_patch: 3, dutch_pond: 2 }
+      },
+      ['scooter', 'stroller']
+    );
+    expect(bonus).toBeGreaterThan(15);
   });
 });
