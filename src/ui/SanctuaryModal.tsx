@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
+import { CarrotCoinIcon } from './GameIcons';
 import { BoosterKind, BunnyColor, PlayerMetaProgress } from '../core/types';
 import {
   BunnyEvolutionTier,
@@ -283,7 +284,10 @@ export const SanctuaryModal: React.FC<SanctuaryModalProps> = ({
                                 ? tr(lang, 'Build', 'Xây Ngay')
                                 : tr(lang, `Up ★${lv + 1}`, `Nâng ★${lv + 1}`)}
                             </div>
-                            <div className="text-[10.5px]">🥕 {cost}</div>
+                            <div className="mt-0.5 inline-flex items-center justify-center gap-0.5 text-[10.5px]">
+                              <CarrotCoinIcon className="h-3.5 w-3.5 shrink-0" />
+                              <span>{cost}</span>
+                            </div>
                           </button>
                         ) : (
                           <span className="shrink-0 rounded-xl bg-[#D8F3DC] px-2.5 py-1.5 text-[11px] font-black text-[#2D6A4F]">

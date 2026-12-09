@@ -21,10 +21,11 @@ export function testOBBOverlap(a: OBB2D, b: OBB2D, padding = 0): boolean {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
 
-  const hla = a.length * 0.5 + padding;
-  const hwa = a.width * 0.5 + padding;
-  const hlb = b.length * 0.5;
-  const hwb = b.width * 0.5;
+  const halfPad = padding * 0.5;
+  const hla = a.length * 0.5 + halfPad;
+  const hwa = a.width * 0.5 + halfPad;
+  const hlb = b.length * 0.5 + halfPad;
+  const hwb = b.width * 0.5 + halfPad;
 
   // Unrolled 4-axis SAT test (uA, vA, uB, vB) -> ZERO heap array allocations on hot tap/sweep loops!
   // Axis 0: (ca, sa)

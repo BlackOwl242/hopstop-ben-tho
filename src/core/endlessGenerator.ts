@@ -1,10 +1,11 @@
 import { ALL_BUNNY_COLORS, resolveWorldThemeForLevel } from '../themes/WorldThemeRegistry';
 import { checkCartExitSweep, testOBBOverlap } from './collision';
-import { CORRAL_CAPACITY } from './corralTracks';
+import { CORRAL_CAPACITY, sampleCorralLoop } from './corralTracks';
 import { getCartDimensions, pickFormationForLevel, sampleFormationManifold } from './formations';
 import {
   BunnyColor,
   CartEntity,
+  GiantBunnyEntity,
   HutchSpawner,
   LevelSimulationState
 } from './types';
@@ -15,7 +16,7 @@ import {
  * - Tight enough that partial-fill traps & bay-capacity decisions genuinely punish blind/greedy clicks!
  */
 export function computeCorralCapacityForQueue(totalBunnies: number): number {
-  return Math.min(CORRAL_CAPACITY, Math.max(18, Math.round(totalBunnies * 0.14)));
+  return Math.min(CORRAL_CAPACITY, Math.max(20, Math.round(totalBunnies * 0.145)));
 }
 
 export function mulberry32(seed: number): () => number {
@@ -46,6 +47,7 @@ export interface DifficultyProfile {
   allowWagons: boolean;
   includeBossBus: boolean;
   megaTier: 0 | 1 | 2 | 3; // 0: std, 1: 16-seat Bendy Bus, 2: 24-seat Mega Coach, 3: 40-seat Parade Train!
+  giantBunnyCount: number; // 0 on Lv 1–3, 1 on Lv 4+ / Hard, 2 on Boss levels!
   mysteryCount: number;
   iceCartsCount: number;
   includeKeyLock: boolean;
@@ -114,6 +116,16 @@ export function computeDifficultyProfile(level: number, failStreak = 0): Difficu
       : level >= 4
         ? 2
         : level >= 3
+          ? 1
+          : 0;
+
+  // Giant Bunny + Exclusive Matching-Color Royal Chariot debuts cleanly on Lv 4+ (2 Giants on Boss levels!)
+  const giantBunnyCount =
+    level < 4
+      ? 0
+      : tag === 'boss'
+        ? 2
+        : level === 4 || level === 5 || tag === 'hard' || level % 2 === 1
           ? 1
           : 0;
 
@@ -227,6 +239,7 @@ export function computeDifficultyProfile(level: number, failStreak = 0): Difficu
     allowWagons: level >= 2,
     includeBossBus: tag === 'boss',
     megaTier,
+    giantBunnyCount,
     mysteryCount,
     iceCartsCount,
     includeKeyLock,
@@ -382,12 +395,13 @@ export function generateEndlessLevelState(
     profile.includeBossBus,
     layoutRng,
     profile.cartScale,
-    profile.megaTier
+    profile.megaTier,
+    profile.giantBunnyCount
   );
 
-  // Step 1: Non-overlapping tight OBB placement scaled proportionally to `profile.cartScale`
-  const placementPadding = Math.max(0.030, profile.cartScale * 0.085);
-  const broadphaseBound = profile.cartScale * 5.8 + 0.55;
+  // Step 1: Symmetric non-overlapping OBB placement (strict >= 0.042m OBB gap + 0.87 visual lotFitFactor -> 0% overlap!)
+  const placementPadding = Math.max(0.042, profile.cartScale * 0.085);
+  const broadphaseBound = profile.cartScale * 5.8 + 0.72;
   const placed: CartEntity[] = [];
   for (let i = 0; i < candidates.length && placed.length < profile.targetCartCount; i++) {
     const c = candidates[i];
@@ -482,6 +496,22 @@ export function generateEndlessLevelState(
   placed.forEach((c, idx) => {
     c.id = idx;
   });
+
+  // Step 2B-pre: Keep Giant Royal Chariots excavated behind >= 1 car when a clean 180° flip tucks them inside the lot!
+  if (levelNumber >= 4) {
+    for (const cart of placed) {
+      if (cart.cartClass !== 'giant_carrier') continue;
+      if (!checkCartExitSweep(cart, placed, 0).blocked) {
+        const origAngle = cart.angle;
+        cart.angle = (origAngle + Math.PI) % (Math.PI * 2);
+        if (checkCartExitSweep(cart, placed, 0).blocked && isGeometricallyPeelable(placed)) {
+          cart.lotAngle = cart.angle;
+        } else {
+          cart.angle = origAngle;
+        }
+      }
+    }
+  }
 
   // Step 2B: Balance Outer Entry Points (`8..20` clear rim carts on Lv 3+ so deep 3-blocker corridors form cleanly!)
   if (levelNumber >= 3 && placed.length >= 24) {
@@ -630,7 +660,7 @@ export function generateEndlessLevelState(
           cart.angle = (origAngle + delta + Math.PI * 2) % (Math.PI * 2);
           if (
             delta !== Math.PI &&
-            placed.some(o => o.id !== cart.id && testOBBOverlap(cart, o, 0.04))
+            placed.some(o => o.id !== cart.id && testOBBOverlap(cart, o, placementPadding))
           ) {
             continue;
           }
@@ -712,9 +742,10 @@ export function generateEndlessLevelState(
     return { spX, spZ, spawnPose };
   })();
 
-  // Exact corral capacity calibrated to ACTUAL total bunnies on this level (100% consistent across sim & bots!)
+  // Exact corral capacity calibrated to ACTUAL total normal bunnies on this level (100% consistent across sim & bots!)
   const actualTotalBunnies =
-    placed.reduce((s, c) => s + c.capacity, 0) + (baseSpawnerSlot ? 20 : 0);
+    placed.reduce((s, c) => s + (c.cartClass === 'giant_carrier' ? 0 : c.capacity), 0) +
+    (baseSpawnerSlot ? 20 : 0);
   const effectiveCorralCap = computeCorralCapacityForQueue(actualTotalBunnies);
   profile.corralCapacity = effectiveCorralCap;
 
@@ -744,7 +775,7 @@ export function generateEndlessLevelState(
   }
 
   let bestCandidate: CandidateSnapshot | null = null;
-  const maxAttempts = levelNumber <= 2 ? 2 : 6;
+  const maxAttempts = levelNumber <= 2 ? 2 : 10;
   const searchRandomTrials = placed.length >= 60 ? 10 : 18;
   const searchGreedyTrials = placed.length >= 60 ? 10 : 18;
   const solverBeamWidth = placed.length >= 60 ? 12 : 10;
@@ -772,7 +803,11 @@ export function generateEndlessLevelState(
             { gateSize: 3, directStarters: 0 },
             { gateSize: 2, directStarters: 0 },
             { gateSize: 2, directStarters: 1 },
-            { gateSize: 1, directStarters: 1 }
+            { gateSize: 1, directStarters: 1 },
+            { gateSize: 3, directStarters: 0 },
+            { gateSize: 3, directStarters: 0 },
+            { gateSize: 2, directStarters: 0 },
+            { gateSize: 2, directStarters: 0 }
           ];
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -874,7 +909,7 @@ export function generateEndlessLevelState(
             queue,
             4,
             trialCorralCap,
-            placed.length >= 60 ? 5 : 6,
+            placed.length >= 60 ? 6 : 8,
             topology,
             profile.maxWinningFirstMoves + 1
           )
@@ -944,6 +979,7 @@ export function generateEndlessLevelState(
       c.iceCount = 0;
       c.vineLocked = false;
       c.gatePhase = 'none';
+      if (c.cartClass === 'giant_carrier') return [];
       const arr: BunnyColor[] = [];
       if (c.cartClass === 'twin_color' && c.secondaryColor && c.primaryHalfCap) {
         for (let k = 0; k < c.primaryHalfCap; k++) arr.push(c.color);
@@ -985,11 +1021,31 @@ export function generateEndlessLevelState(
       }
     }
     if (thawed > 0) {
-      statusMessage = `🔥 Vương Miện Liên Thắng x${winStreak}: Đã hé lộ xe bí ẩn & làm tan 1 lớp băng!`;
+      statusMessage = `Vương Miện Liên Thắng x${winStreak}: Đã hé lộ xe bí ẩn & làm tan 1 lớp băng!`;
     }
   }
 
   const bays: Array<CartEntity | null> = Array.from({ length: 4 + unlockedPlusBays }, () => null);
+
+  // Pair 1-to-1 Royal Giant Bunnies standing prominently in the Corral for every `giant_carrier` on this level!
+  const giantBunnies: GiantBunnyEntity[] = [];
+  let giantIdSeq = 1;
+  for (const c of finalCarts) {
+    if (c.cartClass !== 'giant_carrier') continue;
+    const uStart = (0.04 + (giantIdSeq - 1) * 0.22) % 1;
+    const pt = sampleCorralLoop(1, uStart);
+    giantBunnies.push({
+      id: giantIdSeq++,
+      color: c.color,
+      state: 'corral',
+      targetCartId: null,
+      u: uStart,
+      x: pt.x,
+      y: pt.y,
+      z: pt.z,
+      yaw: -Math.atan2(pt.tz, pt.tx)
+    });
+  }
 
   return {
     levelNumber,
@@ -1005,10 +1061,11 @@ export function generateEndlessLevelState(
     carts: finalCarts,
     spawners: finalSpawners,
     flyingBunnies: [],
+    giantBunnies,
     corralCapacity: profile.corralCapacity,
     moveCount: 0,
     departedCarts: 0,
-    totalBunniesInitial: finalQueue.length,
+    totalBunniesInitial: finalQueue.length + giantBunnies.length,
     boardedBunniesCount: 0,
     coinsEarnedInLevel: 0,
     targetingBooster: null,
@@ -1100,7 +1157,7 @@ function assignWavesColorsAndObstacles(
         const id = p.id;
         if (removed.has(id)) continue;
         if ((topology.depthById.get(id) ?? 0) === 0) continue;
-        if (carts[id].capacity > maxCap) continue;
+        if (carts[id].cartClass === 'giant_carrier' || carts[id].capacity > maxCap) continue;
         const blockers = topology.directBlockersById.get(id) ?? [];
         if (blockers.every(bid => removed.has(bid))) {
           removed.add(id);
@@ -1168,7 +1225,10 @@ function assignWavesColorsAndObstacles(
     };
 
     const deepCandidates = topology.peelOrder.filter(
-      p => (topology.depthById.get(p.id) ?? 0) >= 1 && carts[p.id].capacity <= 6
+      p =>
+        (topology.depthById.get(p.id) ?? 0) >= 1 &&
+        carts[p.id].cartClass !== 'giant_carrier' &&
+        carts[p.id].capacity <= 6
     );
     shuffleInPlace(deepCandidates);
 
@@ -1348,8 +1408,7 @@ function assignWavesColorsAndObstacles(
     }
   }
 
-  // Calibrate `trialCorralCap <= groupSeats[0]` on Lv 3+ so the 2–3 opening `S2` bunnies
-  // NEVER pull a 4th `S2` bunny into the Corral if a player falls for an outer `S2` trap on Turn 1!
+  // Calibrate `trialCorralCap <= groupSeats[0]` on Lv 3+ so needle-eye puzzle tightness holds while outer bridges show 78+ marching bunnies!
   const trialCorralCap =
     levelNumber >= 3
       ? Math.max(10, Math.min(profile.corralCapacity, Math.max(10, groupSeats[0])))
@@ -1383,7 +1442,7 @@ function assignWavesColorsAndObstacles(
     g1Grew = false;
     for (const p of topology.peelOrder) {
       if (groupOfCart[p.id] !== -1) continue;
-      if (carts[p.id].capacity > 6) continue;
+      if (carts[p.id].cartClass === 'giant_carrier' || carts[p.id].capacity > 6) continue;
       const bs = topology.directBlockersById.get(p.id) ?? [];
       if (bs.length === 0) continue; // Keep remaining Depth-0 carts for decoys unless needed below
       if (bs.every(bid => peelableIn1Bay.has(bid))) {
@@ -1486,6 +1545,7 @@ function assignWavesColorsAndObstacles(
       !isOuterDepth0 &&
       !isGate &&
       g !== 1 &&
+      cart.cartClass !== 'giant_carrier' &&
       cart.capacity >= 4 &&
       cart.capacity <= 6 &&
       partnerCol !== chosenCol &&
@@ -1507,16 +1567,24 @@ function assignWavesColorsAndObstacles(
       cart.cartClass = 'rainbow';
       rainbowPlaced++;
       colorSeatTotals[chosenCol] += cart.capacity;
-    } else {
+    } else if (cart.cartClass !== 'giant_carrier') {
       colorSeatTotals[chosenCol] += cart.capacity;
     }
   }
 
-  // --- STEP E: Place Wave-Safe Obstacles (NEVER blocking the Golden Gatekeeper entry!) ---
+  // --- STEP E: Place Wave-Safe Obstacles (NEVER blocking the Golden Gatekeeper entry or hiding a Giant Carrier!) ---
   const mysteryCandidates = orderedByGroupAndDepth.filter(c => {
     const d = topology.depthById.get(c.id) ?? 0;
     const g = groupOfCart[c.id];
-    if (c.cartClass === 'rainbow' || c.capacity >= 24 || goldenGateIds.has(c.id) || directStarterIds.has(c.id)) return false;
+    if (
+      c.cartClass === 'rainbow' ||
+      c.cartClass === 'giant_carrier' ||
+      c.capacity >= 24 ||
+      goldenGateIds.has(c.id) ||
+      directStarterIds.has(c.id)
+    ) {
+      return false;
+    }
     if (d === 0 && g === 0) return false;
     return d >= 1 || (levelNumber >= 5 && g >= 1);
   });
@@ -1572,13 +1640,23 @@ function assignWavesColorsAndObstacles(
     }
   }
 
+  // Keep any remaining Depth-0 Giant Royal Chariot frost-sealed (`iceCount = 1`) on Lv 4+ so it unlocks right after
+  // the player's first clean departure instead of handing blind/greedy bots a trivial Turn-1 freebie!
+  if (levelNumber >= 4) {
+    for (const c of carts) {
+      if (c.cartClass === 'giant_carrier' && (topology.depthById.get(c.id) ?? 0) === 0 && c.iceCount === 0) {
+        c.iceCount = 1;
+      }
+    }
+  }
+
   // --- STEP E2: Place Linked 90° Rotator Vehicles ('↻') from Level 4+ (keeps Lv 1–3 focused on core gameplay!) ---
   if (levelNumber >= 4 && carts.length >= 14) {
     const targetRotators = levelNumber >= 10 ? 5 : levelNumber >= 5 ? 4 : 3;
     const rotCands = orderedByGroupAndDepth.filter(c => {
       if (goldenGateIds.has(c.id) || directStarterIds.has(c.id)) return false;
       if (c.mystery || c.iceCount > 0 || c.vineLocked || c.hasKey || c.gatePhase !== 'none') return false;
-      if (c.capacity > 6 || c.cartClass === 'double_decker') return false;
+      if (c.capacity > 6 || c.cartClass === 'double_decker' || c.cartClass === 'giant_carrier') return false;
       // Guarantee rotating 90° NEVER collides with any neighboring cart in the lot!
       const rotProbe = {
         x: c.x,
@@ -1587,10 +1665,11 @@ function assignWavesColorsAndObstacles(
         width: c.width,
         angle: (c.angle + Math.PI * 0.5) % (Math.PI * 2)
       };
+      const rotPad = Math.max(0.055, profile.cartScale * 0.11);
       for (let j = 0; j < carts.length; j++) {
         const o = carts[j];
         if (o.id === c.id) continue;
-        if (testOBBOverlap(rotProbe, o, 0.03)) return false;
+        if (testOBBOverlap(rotProbe, o, rotPad)) return false;
       }
       return true;
     });
@@ -1616,7 +1695,7 @@ function assignWavesColorsAndObstacles(
           width: chosen.width,
           angle: (chosen.angle + Math.PI * 0.5) % (Math.PI * 2)
         };
-        if (testOBBOverlap(candRot, chosenRot, 0.03)) {
+        if (testOBBOverlap(candRot, chosenRot, Math.max(0.055, profile.cartScale * 0.11))) {
           pairClash = true;
           break;
         }
@@ -1638,7 +1717,7 @@ function assignWavesColorsAndObstacles(
       const depth = topology.depthById.get(c.id) ?? 0;
       if (goldenGateIds.has(c.id)) return false;
       if (c.mystery || c.iceCount > 0 || c.vineLocked || c.gatePhase !== 'none' || c.isRotator) return false;
-      if (c.cartClass === 'rainbow' || c.capacity > 6) return false;
+      if (c.cartClass === 'rainbow' || c.cartClass === 'giant_carrier' || c.capacity > 6) return false;
       // Pick accessible early-wave cars (depth <= 2) so players can always rescue them within the countdown!
       return groupOfCart[c.id] <= 1 && depth <= 2;
     });
@@ -1683,6 +1762,7 @@ function assignWavesColorsAndObstacles(
   // --- STEP F: Assemble Exact Seat Streams per Group (100% Exact Conservation!) ---
   const waveBuckets: BunnyColor[][][] = [[], [], []];
   for (const c of orderedByGroupAndDepth) {
+    if (c.cartClass === 'giant_carrier') continue; // Paired 1-to-1 with a Royal Giant Bunny, never normal queue!
     const g = Math.max(0, groupOfCart[c.id]);
     const stream: BunnyColor[] = [];
     if (c.cartClass === 'twin_color' && c.secondaryColor && c.primaryHalfCap) {
@@ -1983,14 +2063,23 @@ export function simulateBoardTrials(
 
     const boardAllMatching = () => {
       let progress = true;
-      while (progress && corralPool.length > 0) {
+      while (progress) {
         progress = false;
         let matchBayIdx = -1;
         let matchCol: BunnyColor | null = null;
+        let matchedGiant = false;
 
         for (let bIdx = 0; bIdx < bays.length; bIdx++) {
           const b = bays[bIdx];
           if (!b || b.loaded >= b.capacity) continue;
+          if (b.cartClass === 'giant_carrier') {
+            // Giant Carrier EXCLUSIVELY boards its paired matching-color Giant Bunny waiting in the Corral!
+            matchBayIdx = bIdx;
+            matchCol = b.color;
+            matchedGiant = true;
+            break;
+          }
+          if (corralPool.length === 0) continue;
           if (b.cartClass === 'rainbow') {
             matchBayIdx = bIdx;
             matchCol = corralPool[0];
@@ -2019,6 +2108,18 @@ export function simulateBoardTrials(
 
         if (matchBayIdx !== -1 && matchCol !== null) {
           const b = bays[matchBayIdx]!;
+          if (matchedGiant) {
+            b.loaded = b.capacity;
+            b.reserved = b.capacity;
+            b.state = 'departed';
+            bays[matchBayIdx] = null;
+            for (let ci = 0; ci < carts.length; ci++) {
+              if (carts[ci].state === 'lot' && carts[ci].iceCount > 0) carts[ci].iceCount--;
+            }
+            flushSpawners();
+            progress = true;
+            continue;
+          }
           const pIdx = corralPool.indexOf(matchCol);
           if (pIdx === -1) break;
 
@@ -2036,7 +2137,7 @@ export function simulateBoardTrials(
             const need: Record<string, number> = {};
             for (let ci = 0; ci < carts.length; ci++) {
               const c = carts[ci];
-              if (c.state === 'departed' || c.cartClass === 'rainbow') continue;
+              if (c.state === 'departed' || c.cartClass === 'rainbow' || c.cartClass === 'giant_carrier') continue;
               if (c.cartClass === 'twin_color' && c.primaryHalfCap && c.secondaryColor) {
                 need[c.color] = (need[c.color] ?? 0) + Math.max(0, c.primaryHalfCap - (c.reservedPrimary ?? 0));
                 need[c.secondaryColor] =
@@ -2142,6 +2243,7 @@ export function simulateBoardTrials(
         }
 
         const evalMatch = (c: CartEntity, counts: Record<string, number>): number => {
+          if (c.cartClass === 'giant_carrier') return c.capacity;
           if (c.cartClass === 'rainbow') return c.capacity;
           if (c.cartClass === 'twin_color' && c.secondaryColor && c.primaryHalfCap) {
             return (
@@ -2407,6 +2509,7 @@ export function solveBoardWithBeamSearch(
   const cartPrimCap = new Int8Array(totalCarts);
   const cartIsTwin = new Uint8Array(totalCarts);
   const cartIsRainbow = new Uint8Array(totalCarts);
+  const cartIsGiantCarrier = new Uint8Array(totalCarts);
   const cartHasKey = new Uint8Array(totalCarts);
   const cartGate = new Int8Array(totalCarts); // 0=none, 1=even, 2=odd
 
@@ -2418,6 +2521,7 @@ export function solveBoardWithBeamSearch(
     cartPrimCap[i] = c.primaryHalfCap ?? c.capacity;
     cartIsTwin[i] = c.cartClass === 'twin_color' && c.secondaryColor && c.primaryHalfCap ? 1 : 0;
     cartIsRainbow[i] = c.cartClass === 'rainbow' ? 1 : 0;
+    cartIsGiantCarrier[i] = c.cartClass === 'giant_carrier' ? 1 : 0;
     cartHasKey[i] = c.hasKey ? 1 : 0;
     cartGate[i] = c.gatePhase === 'even' ? 1 : c.gatePhase === 'odd' ? 2 : 0;
   }
@@ -2483,6 +2587,18 @@ export function solveBoardWithBeamSearch(
         if (slot.loaded >= cap) continue;
 
         let pickCol = -1;
+        if (cartIsGiantCarrier[ci]) {
+          // Giant Carrier immediately boards its exclusive matching-color Giant Bunny waiting in the Corral!
+          node.bays.splice(bi, 1);
+          node.departed++;
+          for (let k = 0; k < totalCarts; k++) {
+            if (node.inLot[k] && node.ice[k] > 0) node.ice[k]--;
+          }
+          activateSpawner();
+          bi--;
+          progress = true;
+          continue;
+        }
         if (cartIsRainbow[ci]) {
           for (let col = 0; col < 6; col++) {
             if (node.corral[col] > 0) {
@@ -2586,7 +2702,9 @@ export function solveBoardWithBeamSearch(
 
       const cap = cartCap[ci];
       let avail = 0;
-      if (cartIsRainbow[ci]) {
+      if (cartIsGiantCarrier[ci]) {
+        avail = cap;
+      } else if (cartIsRainbow[ci]) {
         avail = cap;
       } else if (cartIsTwin[ci]) {
         avail =

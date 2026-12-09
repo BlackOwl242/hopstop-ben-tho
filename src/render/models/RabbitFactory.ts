@@ -1134,7 +1134,8 @@ export class BunnyInstancedBatcher {
     strideAmp = 0.85,
     earEnergy = 0.9,
     headLookAmp = 0.45,
-    groundShadowY?: number
+    groundShadowY?: number,
+    forceEvolutionTier?: 0 | 1 | 2 | 3
   ): void {
     const chosenSpecies = species ?? SIGNATURE_SPECIES_BY_COLOR[color];
     const idx = this.counts.get(chosenSpecies) ?? 0;
@@ -1182,8 +1183,8 @@ export class BunnyInstancedBatcher {
     }
     this.counts.set(chosenSpecies, idx + 1);
 
-    // Push matching 3D Sanctuary Evolution Gear (`Lv 1 Collar Bell`, `Lv 2 Flower Garland`, `Lv 3 Royal Crown & Cape`)!
-    const evoTier = getBunnyEvolutionTier(this.sanctuaryZones, color);
+    // Push matching 3D Sanctuary Evolution Gear (or forced Tier 3 Royal Crown & Velvet Cape for Giant Bunnies!)
+    const evoTier = forceEvolutionTier ?? getBunnyEvolutionTier(this.sanctuaryZones, color);
     if (evoTier === 1 || evoTier === 2 || evoTier === 3) {
       const aIdx = this.accCounts.get(evoTier) ?? 0;
       if (aIdx < this.maxAccPerTier) {

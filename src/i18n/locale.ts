@@ -236,6 +236,11 @@ export const CART_CLASS_EN: Record<string, { name: string; seatsLabel: string; r
     seatsLabel: '40 Titan',
     roleDesc: 'Epic 4-axle 2-story locomotive parade land-train carrying 40 bunnies at once!'
   },
+  giant_carrier: {
+    name: 'Giant Bunny Royal Chariot',
+    seatsLabel: '1 Giant',
+    roleDesc: 'Exclusive 3-axle royal throne flatbed built solely to carry a matching-color Giant Bunny!'
+  },
   twin_color: {
     name: 'Twin-Color Shuttle',
     seatsLabel: '3+3 Dual',
@@ -252,7 +257,10 @@ export function localizeSimMessage(lang: AppLanguage, msg: string): string {
   if (lang === 'vi' || !msg) return msg;
   if (msg.includes('Vương Miện Liên Thắng')) {
     const m = msg.match(/x(\d+)/i);
-    return `🔥 Win Streak x${m ? m[1] : '3'}: Revealed a mystery car & thawed 1 ice!`;
+    return `Win Streak x${m ? m[1] : '3'}: Revealed a mystery car & thawed 1 ice!`;
+  }
+  if (msg.includes('Thỏ Khổng Lồ đã lên Xe Ngai')) {
+    return 'Giant Bunny boarded its Royal Chariot! +35 Bonus Coins!';
   }
   if (msg.includes('Chưa có xe nào vừa gọi')) return 'No dispatched car to undo yet!';
   if (msg.includes('Đã điều xe')) {
@@ -264,40 +272,40 @@ export function localizeSimMessage(lang: AppLanguage, msg: string): string {
     const m = msg.match(/(\d+)\s*xe\s*·\s*(\d+)\s*thỏ/);
     return m ? `${m[1]} cars · ${m[2]} bunnies ready!` : 'Board ready!';
   }
-  if (msg.includes('Khinh Khí Cầu VIP')) return '🎈 VIP Balloon lifted the car straight to the VIP Bay!';
+  if (msg.includes('Khinh Khí Cầu VIP')) return 'VIP Balloon lifted the car straight to the VIP Bay!';
   if (msg.includes('xoay đồng loạt') && msg.includes('ra bến')) {
     const m = msg.match(/(\d+)/);
-    return `↻ Car departed & rotated ${m ? m[1] : ''} linked cars by +90°!`;
+    return `Car departed & rotated ${m ? m[1] : ''} linked cars by +90°!`;
   }
   if (msg.includes('xoay đồng loạt')) {
     const m = msg.match(/(\d+)/);
-    return `↻ Rotated ${m ? m[1] : ''} linked turntable cars by +90°!`;
+    return `Rotated ${m ? m[1] : ''} linked turntable cars by +90°!`;
   }
   if (msg.includes('kẹt băng')) {
     const m = msg.match(/(\d+)/);
-    return `❄️ Frozen in ice — clear ${m ? m[1] : 'more'} departing cars to thaw!`;
+    return `Frozen in ice — clear ${m ? m[1] : 'more'} departing cars to thaw!`;
   }
-  if (msg.includes('Dây leo quấn')) return '🌿 Locked by vines! Dispatch the Golden Key car first.';
-  if (msg.includes('Thanh chắn đang hạ')) return '🚧 Gate is down — make 1 more move to raise it.';
+  if (msg.includes('Dây leo quấn')) return 'Locked by vines! Dispatch the Golden Key car first.';
+  if (msg.includes('Thanh chắn đang hạ')) return 'Gate is down — make 1 more move to raise it.';
   if (msg.includes('Vướng xe phía trước')) return 'Blocked ahead! Clear the vehicle in front first.';
   if (msg.includes('Kín cả 4 ô đón')) return 'All boarding bays are full! Wait for a car or unlock a + bay.';
-  if (msg.includes('Xe Khẩn Cấp') && msg.includes('ưu tiên')) return '🚨 Emergency Car dispatched! Priority boarding underway!';
-  if (msg.includes('hết lượt chờ')) return '🚨 Emergency car timer expired! Rescue siren cars first.';
-  if (msg.includes('Chìa Khóa Cà Rốt Vàng')) return '🔑 Golden Carrot Key unlocked the vine-locked car!';
-  if (msg.includes('Nam Châm Cà Rốt')) return '🧲 Carrot Magnet filled the car and sent it off!';
-  if (msg.includes('Arrange:')) return '📯 Queue Sort called matching bunnies straight to the gate!';
-  if (msg.includes('Jumble:')) return '🔮 Color Shuffle remixed plaza cars cleanly!';
+  if (msg.includes('Xe Khẩn Cấp') && msg.includes('ưu tiên')) return 'Emergency Car dispatched! Priority boarding underway!';
+  if (msg.includes('hết lượt chờ')) return 'Emergency car timer expired! Rescue siren cars first.';
+  if (msg.includes('Chìa Khóa Cà Rốt Vàng')) return 'Golden Carrot Key unlocked the vine-locked car!';
+  if (msg.includes('Nam Châm Cà Rốt')) return 'Carrot Magnet filled the car and sent it off!';
+  if (msg.includes('Arrange:')) return 'Queue Sort called matching bunnies straight to the gate!';
+  if (msg.includes('Jumble:')) return 'Color Shuffle remixed plaza cars cleanly!';
   if (msg.includes('Hoàn Tác')) return 'You can only Undo a car before any bunny boards it!';
-  if (msg.includes('quay lại vị trí ban đầu')) return '↩️ Undid the last car back to its plaza spot!';
-  if (msg.includes('Ô Đón Phụ')) return '➕ Unlocked an extra boarding bay!';
-  if (msg.includes('cứu nguy')) return '💖 Revived! Cleared bay space and called matching bunnies!';
-  if (msg.includes('Giải cứu xe khẩn cấp thành công')) return '🚨 Emergency rescue complete! +45 Bonus Coins!';
+  if (msg.includes('quay lại vị trí ban đầu')) return 'Undid the last car back to its plaza spot!';
+  if (msg.includes('Ô Đón Phụ')) return 'Unlocked an extra boarding bay!';
+  if (msg.includes('cứu nguy')) return 'Revived! Cleared bay space and called matching bunnies!';
+  if (msg.includes('Giải cứu xe khẩn cấp thành công')) return 'Emergency rescue complete! +45 Bonus Coins!';
   if (msg.includes('Trong chuồng chưa có')) return 'No matching bunnies at the front yet — clear another color first!';
   if (msg.includes('Kẹt kín cả bến')) return 'All bays jammed with no matching bunnies left!';
   if (msg.includes('Xong Màn')) return 'Level cleared! Every bunny is safely on board!';
-  if (msg.includes('Góc Giải Đố Rõ Sân')) return '📐 Clear Puzzle View (55°)';
-  if (msg.includes('Toàn Cảnh Làng Thỏ')) return '🏞️ Scenic Bunny Village Panorama (35°)';
-  if (msg.includes('Góc Nhìn Trên Cao')) return '🦅 Top-Down Tactical View (66°)';
+  if (msg.includes('Góc Giải Đố Rõ Sân')) return 'Clear Puzzle View (55°)';
+  if (msg.includes('Toàn Cảnh Làng Thỏ')) return 'Scenic Bunny Village Panorama (35°)';
+  if (msg.includes('Góc Nhìn Trên Cao')) return 'Top-Down Tactical View (66°)';
   return msg;
 }
 

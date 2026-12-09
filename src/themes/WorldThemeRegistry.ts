@@ -288,6 +288,7 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
       articulated_bus: 'Xe Buýt Nối Toa Khớp Gấp (16 chỗ)',
       mega_coach: 'Siêu Buýt 2 Tầng 3 Trục (24 chỗ)',
       mega_train: 'Siêu Đoàn Xe Thỏ Khổng Lồ (40 chỗ)',
+      giant_carrier: 'Xe Ngai Chở Thỏ Khổng Lồ (Đặc biệt)',
       twin_color: 'Xe Kéo Đôi Hai Màu (3+3 chỗ)',
       rainbow: 'Xe Hoa Cầu Vồng VIP (4 chỗ)'
     }
@@ -337,6 +338,7 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
       articulated_bus: 'Xe Buýt Nối Toa Kẹo Ngọt (16 chỗ)',
       mega_coach: 'Siêu Xe Bánh Tầng 3 Trục (24 chỗ)',
       mega_train: 'Đoàn Tàu Bánh Kem Khổng Lồ (40 chỗ)',
+      giant_carrier: 'Xe Ngai Bánh Kem Khổng Lồ (Đặc biệt)',
       twin_color: 'Xe Đôi Kem Vani – Dâu (3+3 chỗ)',
       rainbow: 'Xe Kẹo Bông Gòn 7 Màu (4 chỗ)'
     }
@@ -386,6 +388,7 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
       articulated_bus: 'Xe Buýt Nối Toa Đỏ Son (16 chỗ)',
       mega_coach: 'Siêu Kiệu Anh Đào 2 Tầng (24 chỗ)',
       mega_train: 'Đoàn Tàu Lễ Hội Sakura (40 chỗ)',
+      giant_carrier: 'Kiệu Ngai Thỏ Khổng Lồ Sakura (Đặc biệt)',
       twin_color: 'Kiệu Đôi Đèn Lồng Đỏ (3+3 chỗ)',
       rainbow: 'Cỗ Xe Hồ Ly Ánh Sắc (4 chỗ)'
     }
@@ -435,6 +438,7 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
       articulated_bus: 'Xe Buýt Nối Toa Bờ Biển (16 chỗ)',
       mega_coach: 'Siêu Du Thuyền Đảo Dừa (24 chỗ)',
       mega_train: 'Đoàn Xe Đại Dương Khổng Lồ (40 chỗ)',
+      giant_carrier: 'Xe Ngai San Hô Thỏ Khổng Lồ (Đặc biệt)',
       twin_color: 'Ca-nô Đôi Trái Dừa (3+3 chỗ)',
       rainbow: 'Vỏ Sò Cầu Vồng Đại Dương (4 chỗ)'
     }
@@ -484,6 +488,7 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
       articulated_bus: 'Xe Xiếc Nối Toa Sọc Đỏ (16 chỗ)',
       mega_coach: 'Siêu Xe Diễu Hành 24 Chỗ (24 chỗ)',
       mega_train: 'Đoàn Tàu Lễ Hội Khổng Lồ (40 chỗ)',
+      giant_carrier: 'Xe Ngai Rạp Xiếc Thỏ Khổng Lồ (Đặc biệt)',
       twin_color: 'Toa Tàu Xiếc Song Sinh (3+3 chỗ)',
       rainbow: 'Xe Ngựa Kỳ Lân 7 Sắc (4 chỗ)'
     }
@@ -533,6 +538,7 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
       articulated_bus: 'Xe Hoàng Gia Nối Toa (16 chỗ)',
       mega_coach: 'Siêu Cung Điện Di Động (24 chỗ)',
       mega_train: 'Đoàn Xe Vương Triều 40 Chỗ (40 chỗ)',
+      giant_carrier: 'Long Xa Chở Thỏ Khổng Lồ (Đặc biệt)',
       twin_color: 'Song Kiệu Nhật Nguyệt (3+3 chỗ)',
       rainbow: 'Cỗ Xe Pha Lê Cầu Vồng (4 chỗ)'
     }
@@ -582,6 +588,7 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
       articulated_bus: 'Tàu Nối Khoang Cực Quang (16 chỗ)',
       mega_coach: 'Siêu Mẫu Hạm Vũ Trụ (24 chỗ)',
       mega_train: 'Siêu Đoàn Tàu Ngân Hà 40 Chỗ (40 chỗ)',
+      giant_carrier: 'Chiến Xa Vũ Trụ Thỏ Khổng Lồ (Đặc biệt)',
       twin_color: 'Tàu Vệ Tinh Kép Ngân Hà (3+3 chỗ)',
       rainbow: 'Đĩa Bay Tinh Vân Đa Sắc (4 chỗ)'
     }

@@ -285,6 +285,9 @@ function getAxlePositionsX(cartClass: CartClass, capacity: number, L: number): n
   if (cartClass === 'articulated_bus') {
     return [-L * 0.37, -L * 0.04, L * 0.35]; // 3 axles (front + center bellows + rear!)
   }
+  if (cartClass === 'giant_carrier') {
+    return [-L * 0.36, -L * 0.12, L * 0.34]; // 3 heavy royal flatbed axles (6 chunky gold wheels!)
+  }
   if (capacity <= 2) return [-L * 0.25, L * 0.25];
   if (capacity >= 10) return [-L * 0.33, L * 0.33];
   return [-L * 0.30, L * 0.30];
@@ -302,7 +305,7 @@ function getOrBuildMergedChassis(
   ornamentKind: string
 ): CachedChassisData {
   const secKey = cartClass === 'twin_color' && secondaryColor ? secondaryColor : 'none';
-  const cacheKey = `hopstop_chibi_lifelike_v8_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
+  const cacheKey = `hopstop_chibi_lifelike_v9_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
   const cached = chassisCache.get(cacheKey);
   if (cached) return cached;
 
@@ -311,13 +314,14 @@ function getOrBuildMergedChassis(
   const isTwin = cartClass === 'twin_color' && Boolean(secondaryColor);
   const isRainbow = cartClass === 'rainbow';
   const isPickup = cartClass === 'pickup';
+  const isGiantCarrier = cartClass === 'giant_carrier';
   const isConvertible = cartClass === 'convertible';
   const isDoubleDecker = cartClass === 'double_decker';
   const isArticulated = cartClass === 'articulated_bus';
   const isMegaCoach = cartClass === 'mega_coach';
   const isMegaTrain = cartClass === 'mega_train';
   const isTwoStory = isDoubleDecker || isMegaCoach || isMegaTrain;
-  const isMicro = capacity <= 2;
+  const isMicro = capacity <= 2 && !isGiantCarrier;
   const isMini = capacity === 4 && !isPickup;
 
   const floorY = 0.22;
@@ -574,16 +578,18 @@ function getOrBuildMergedChassis(
   // =========================================================================
   const cabFrontX = isMegaTrain
     ? L * 0.31
-    : isPickup
-      ? L * 0.20
-      : isMini
-        ? L * 0.19
-        : isMicro
-          ? L * 0.18
-          : isConvertible
-            ? L * 0.24
-            : L * 0.33;
-  const cabRearX = isPickup ? -L * 0.06 : -L * 0.46;
+    : isGiantCarrier
+      ? L * 0.30
+      : isPickup
+        ? L * 0.20
+        : isMini
+          ? L * 0.19
+          : isMicro
+            ? L * 0.18
+            : isConvertible
+              ? L * 0.24
+              : L * 0.33;
+  const cabRearX = isGiantCarrier ? L * 0.04 : isPickup ? -L * 0.06 : -L * 0.46;
   const cabLen = Math.max(0.54, cabFrontX - cabRearX);
   const cabMidX = (cabFrontX + cabRearX) * 0.5;
   const cabW = W * 0.88;
@@ -683,6 +689,45 @@ function getOrBuildMergedChassis(
     parts.push(
       cartFlatBox(0.16, 0.095, cabW + 0.02, cabRearX + 0.05, roofY - 0.01, 0, rearTop, rearBot)
     );
+  }
+
+  // GIANT BUNNY ROYAL CHARIOT TRUCK: Solid Forward Cab + Twin Upright Chrome Exhausts + Wide Gold-Railed Royal Throne Deck!
+  if (isGiantCarrier) {
+    const goldTop = '#FFE680';
+    const goldBot = '#CC8B14';
+    // Solid royal cream-gold roof cap over forward cab + mini royal crest bar
+    parts.push(cartPartBox(cabLen * 0.94, 0.08, cabW * 0.96, 0.024, cabMidX, roofY + 0.02, 0, creamTop, creamBot));
+    parts.push(cartFlatBox(cabLen * 0.64, 0.045, cabW * 0.62, cabMidX, roofY + 0.075, 0, goldTop, goldBot));
+    // Twin upright chrome truck exhaust stacks flanking behind the forward cab
+    [-1, 1].forEach(side => {
+      const stack = new THREE.CylinderGeometry(0.042, 0.048, cabinH + 0.24, 10);
+      stack.translate(cabRearX - 0.06, beltY + (cabinH + 0.18) * 0.5, side * (cabW * 0.48));
+      parts.push(bakeVertexColorGradient(stack, '#FFFFFF', '#B8C0CC', true));
+      const tip = new THREE.CylinderGeometry(0.052, 0.044, 0.06, 10);
+      tip.translate(cabRearX - 0.06, beltY + cabinH + 0.24, side * (cabW * 0.48));
+      parts.push(bakeVertexColorGradient(tip, goldTop, goldBot, true));
+    });
+    // Wide Open Royal Throne Flatbed Deck (`-L*0.47 .. cabRearX - 0.12`)
+    const deckStart = -L * 0.47;
+    const deckEnd = cabRearX - 0.11;
+    const deckLen = Math.max(1.10, deckEnd - deckStart);
+    const deckMid = (deckStart + deckEnd) * 0.5;
+    // Raised golden-edged royal carpet platform
+    parts.push(cartPartBox(deckLen, 0.085, W * 0.96, 0.025, deckMid, floorY + 0.14, 0, goldTop, goldBot));
+    parts.push(cartFlatBox(deckLen * 0.88, 0.04, W * 0.82, deckMid, floorY + 0.185, 0, bodyTop, bodyBot));
+    // Sculpted Golden Side Railings + 4 Royal Brass Finial Corner Posts!
+    [-1, 1].forEach(side => {
+      const rz = side * (W * 0.455);
+      parts.push(cartFlatBox(deckLen * 0.94, 0.055, 0.065, deckMid, beltY + 0.10, rz, goldTop, goldBot));
+      [deckStart + 0.08, deckMid, deckEnd - 0.08].forEach(px => {
+        parts.push(cartFlatBox(0.068, 0.26, 0.068, px, beltY - 0.02, rz, goldTop, goldBot));
+        const orb = new THREE.SphereGeometry(0.056, 8, 6);
+        orb.translate(px, beltY + 0.14, rz);
+        parts.push(bakeVertexColorGradient(orb, '#FFF5B8', goldBot, true));
+      });
+    });
+    // Low curved golden tailgate rail at rear of deck
+    parts.push(cartFlatBox(0.075, 0.14, W * 0.94, deckStart + 0.04, beltY + 0.04, 0, goldTop, goldBot));
   }
 
   // FARM PICKUP TRUCK: Solid front cab roof cap + twin chrome rollbar hoops + Open Honey-Timber Slatted Cargo Bed!
@@ -869,7 +914,25 @@ function getOrBuildMergedChassis(
     );
   };
 
-  if (capacity === 2) {
+  if (isGiantCarrier) {
+    // ONE Grand Central Royal Giant Throne Seat positioned heroically on the open flatbed!
+    const throneX = -L * 0.21;
+    const throneY = floorY + 0.22;
+    seatSockets.push(new THREE.Vector3(throneX, throneY, 0));
+    // Oversized plush velvet cushion + golden ornate armrests + tall royal backrest with sculpted crown arch!
+    parts.push(cartPartBox(0.74, 0.14, W * 0.64, 0.04, throneX, throneY + 0.04, 0, creamTop, '#E8D2AA'));
+    parts.push(cartPartBox(0.14, 0.42, W * 0.62, 0.04, throneX - 0.34, throneY + 0.24, 0, bodyTop, bodyBot, 0.14));
+    parts.push(cartFlatBox(0.16, 0.065, W * 0.66, throneX - 0.35, throneY + 0.46, 0, '#FFE680', '#CC8B14'));
+    // Sculpted 3-prong golden mini crown crest topping the throne backrest
+    [-0.14, 0, 0.14].forEach((cz, ci) => {
+      const spk = new THREE.ConeGeometry(0.048, ci === 1 ? 0.16 : 0.11, 5);
+      spk.translate(throneX - 0.35, throneY + (ci === 1 ? 0.56 : 0.53), cz);
+      parts.push(bakeVertexColorGradient(spk, '#FFF3A8', '#D49014', true));
+    });
+    [-1, 1].forEach(side => {
+      parts.push(cartPartBox(0.62, 0.12, 0.10, 0.03, throneX - 0.04, throneY + 0.16, side * (W * 0.31), '#FFE680', '#CC8B14'));
+    });
+  } else if (capacity === 2) {
     [-1, 1].forEach(side => {
       const pos = new THREE.Vector3(-0.10, cushionY, side * 0.21);
       seatSockets.push(pos);
@@ -1111,6 +1174,8 @@ export function getCanonicalCartDimensions(cartClass: CartClass): {
       return { length: 4.55, width: 1.38 };
     case 'mega_train':
       return { length: 5.20, width: 1.48 };
+    case 'giant_carrier':
+      return { length: 2.86, width: 1.38 };
   }
 }
 
@@ -1181,7 +1246,7 @@ export function createCartVisualRig(
 
   const wheels: THREE.Object3D[] = [];
   const xAxles = getAxlePositionsX(cart.cartClass, cart.capacity, L);
-  const effectiveWheelStyle = starLevel >= 2 ? 'royal_gold' : theme.wheelStyle;
+  const effectiveWheelStyle = cart.cartClass === 'giant_carrier' || starLevel >= 2 ? 'royal_gold' : theme.wheelStyle;
   const axleGeo = getAxleWheelPairGeometry(effectiveWheelStyle, W * 0.50);
   for (const wx of xAxles) {
     const axleMesh = new THREE.Mesh(axleGeo, woodCartMat);
@@ -1299,10 +1364,12 @@ export function syncCartSeatedBunnies(
         ? cart.secondaryColor
         : cart.color;
 
+    const isGiantSeat = cart.cartClass === 'giant_carrier';
     const bunny = createBunnyMesh3D(seatColor, worldTierIndex, {
       seated: true,
-      scale: cart.capacity >= 24 ? 0.50 : cart.capacity >= 16 ? 0.56 : 0.66,
-      species: pickRabbitSpecies(seatColor, cart.id * 31 + idx * 17)
+      scale: isGiantSeat ? 1.15 : cart.capacity >= 24 ? 0.50 : cart.capacity >= 16 ? 0.56 : 0.66,
+      species: pickRabbitSpecies(seatColor, cart.id * 31 + idx * 17),
+      evolutionTier: isGiantSeat ? 3 : 0
     });
     bunny.position.copy(rig.seatSockets[idx]);
     rig.bodyGroup.add(bunny);
@@ -1383,7 +1450,7 @@ function getOrBuildBatchedCartData(
   }
 
   const xAxles = getAxlePositionsX(cart.cartClass, cart.capacity, L);
-  const effectiveWheelStyle = starLevel >= 2 ? 'royal_gold' : theme.wheelStyle;
+  const effectiveWheelStyle = cart.cartClass === 'giant_carrier' || starLevel >= 2 ? 'royal_gold' : theme.wheelStyle;
   const axleGeo = getAxleWheelPairGeometry(effectiveWheelStyle, W * 0.50);
   for (const wx of xAxles) {
     const a = normalizePart(axleGeo);
@@ -1469,8 +1536,9 @@ const CART_CLASS_BIT: Record<CartClass, number> = {
   articulated_bus: 8,
   mega_coach: 9,
   mega_train: 10,
-  twin_color: 11,
-  rainbow: 12
+  giant_carrier: 11,
+  twin_color: 12,
+  rainbow: 13
 };
 
 /**
@@ -1953,7 +2021,10 @@ export class CartInstancedBatcher {
       this.cartBindings.set(cart, binding);
     }
 
-    const baseScale = cart.length / binding.canonL;
+    // Keep lot chassis scaled cleanly at 87% of its OBB collision rectangle so sculpted front/rear bumpers,
+    // locomotive cowcatchers & side mirrors stay strictly inside their OBB with 0% visual car-on-car overlap!
+    const lotFitFactor = cart.state === 'lot' ? 0.87 : 1.0;
+    const baseScale = (cart.length / binding.canonL) * lotFitFactor;
     const renderScale = baseScale * scaleMultiplier;
     const bucket = binding.bucket;
     if (bucket.count < bucket.capacity) {

@@ -41,6 +41,36 @@ class SoundJuiceEngine {
     this.ensureContext();
   }
 
+  public stopVibrate(): void {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(0);
+      } catch {
+        // Ignore on unsupported browsers
+      }
+    }
+  }
+
+  public setSoundEnabled(enabled: boolean): void {
+    this.soundEnabled = enabled;
+    if (enabled) {
+      this.warmUp();
+      this.playTone(587.33, 0.08, 'triangle', 0.14, 0, 783.99);
+    }
+  }
+
+  public setHapticsEnabled(enabled: boolean): void {
+    this.hapticsEnabled = enabled;
+    if (!enabled) {
+      this.stopVibrate();
+      this.playTone(320, 0.06, 'sine', 0.10, 0, 240);
+    } else {
+      this.lastVibrateMs = 0;
+      this.vibrate(18);
+      this.playTone(480, 0.07, 'triangle', 0.12, 0, 640);
+    }
+  }
+
   public vibrate(pattern: number | number[]): void {
     if (!this.hapticsEnabled) return;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();

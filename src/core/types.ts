@@ -1,6 +1,6 @@
 export type BunnyColor = 'red' | 'blue' | 'yellow' | 'green' | 'purple' | 'orange';
 
-export type CartCapacity = 2 | 4 | 6 | 8 | 10 | 12 | 16 | 24 | 40;
+export type CartCapacity = 1 | 2 | 4 | 6 | 8 | 10 | 12 | 16 | 24 | 40;
 
 export type CartClass =
   | 'scooter'          // 2 seats, ultra-compact roadster
@@ -13,8 +13,9 @@ export type CartClass =
   | 'articulated_bus'  // 16 seats, 3-axle bendy accordion articulated bus
   | 'mega_coach'       // 24 seats, giant 3-axle double-decker touring liner
   | 'mega_train'       // 40 seats, colossal 4-axle 2-story parade land-train!
+  | 'giant_carrier'    // 1 royal throne seat — EXCLUSIVELY carries a matching-color Giant Bunny!
   | 'twin_color'       // 3+3 two-stage dual-color shuttle
-  | 'rainbow';         // 4 seats wildcard (accepts any front bunny color!)
+  | 'rainbow';         // 4 seats wildcard (accepts any front normal bunny color!)
 
 export type FormationKind =
   | 'nautilus_spiral'     // Level 18 style continuous 360° circular spiral
@@ -101,6 +102,20 @@ export interface FlyingBunnyAnim {
   seatIndex: number;
   progress: number; // 0..1 parabolic hop
   duration: number;
+  isGiant?: boolean;
+  giantBunnyId?: number;
+}
+
+export interface GiantBunnyEntity {
+  id: number;
+  color: BunnyColor;
+  state: 'corral' | 'flying' | 'seated';
+  targetCartId: number | null;
+  u: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
 }
 
 export interface CorralBunnyAgent {
@@ -180,11 +195,13 @@ export interface LevelSimulationState {
   carts: CartEntity[];
   spawners: HutchSpawner[];
   flyingBunnies: FlyingBunnyAnim[];
+  giantBunnies?: GiantBunnyEntity[];
   corralCapacity?: number;
   corralBunnies?: CorralBunnyAgent[];
   corralFlockMap?: Partial<Record<BunnyColor, 0 | 1 | 2>>;
   corralFlockU?: [number, number, number];
   streamScrollOffsets?: [number, number, number];
+  streamExitedCounts?: [number, number, number];
   moveCount: number;
   departedCarts: number;
   totalBunniesInitial: number;

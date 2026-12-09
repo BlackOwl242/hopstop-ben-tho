@@ -14,10 +14,14 @@ import { SeasonConfig } from '../themes/WorldThemeRegistry';
 import {
   CarrotCoinIcon,
   CottageHomeIcon,
+  FocusContrastIcon,
+  FpsGaugeIcon,
   GardenPatchIcon,
   GearSettingsIcon,
   GiftBoxIcon,
   GoldStarIcon,
+  GraphicsDisplayIcon,
+  HapticsWoodIcon,
   RubyHeartIcon,
   SagaMapIcon,
   SoundWoodIcon,
@@ -339,11 +343,13 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
               </button>
 
               <button
+                type="button"
                 onClick={onToggleHaptics}
+                aria-pressed={meta.hapticsEnabled}
                 className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
-                  <GearSettingsIcon className="h-6 w-6" />
+                  <HapticsWoodIcon muted={!meta.hapticsEnabled} className="h-6 w-6 shrink-0" />
                   <span className="text-sm font-black text-[#4A2812]">
                     {tr(lang, 'Haptics', 'Rung phản hồi')}
                   </span>
@@ -361,10 +367,7 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
               <div className="rounded-2xl border-[2.5px] border-[#5C3B28] bg-[#FFFFFF] px-3 py-2.5 shadow-[0_3.5px_0_#DFC7A9]">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#5C3B28]" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="3" y="4" width="18" height="12" rx="2.5" fill="#FFF6D6" />
-                      <path d="M8 20h8M12 16v4" />
-                    </svg>
+                    <GraphicsDisplayIcon className="h-5 w-5 shrink-0" />
                     <span className="text-sm font-black text-[#4A2812]">
                       {tr(lang, 'Graphics & Lighting', 'Đồ họa & Ánh sáng')}
                     </span>
@@ -417,14 +420,13 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={onToggleHighContrast}
+                aria-pressed={highContrastMode}
                 className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
-                  <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9.5" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.2" />
-                    <path d="M12 2.5A9.5 9.5 0 0 1 12 21.5Z" fill="#5C3B28" />
-                  </svg>
+                  <FocusContrastIcon className="h-6 w-6 shrink-0" />
                   <span className="text-sm font-black text-[#4A2812]">
                     {tr(lang, 'Focus Mode', 'Tương phản cao')}
                   </span>
@@ -439,11 +441,13 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
               </button>
 
               <button
+                type="button"
                 onClick={onToggleFpsHud}
+                aria-pressed={showFpsHud}
                 className="game-tile-btn flex h-[48px] w-full items-center justify-between rounded-2xl px-4 py-2"
               >
                 <div className="flex items-center gap-3">
-                  <StreakBadgeIcon crowned={false} className="h-6 w-6" />
+                  <FpsGaugeIcon className="h-6 w-6 shrink-0" />
                   <span className="text-sm font-black text-[#4A2812]">
                     {tr(lang, 'Show FPS', 'Hiện FPS thực')}
                   </span>

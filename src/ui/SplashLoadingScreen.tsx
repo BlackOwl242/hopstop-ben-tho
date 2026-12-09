@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, CloudDownload, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
+import { CheckCircle2, CloudDownload, RefreshCw, WifiOff } from 'lucide-react';
 import { AppLanguage, tr } from '../i18n/locale';
 import { ensureBlenderRabbitModelsLoaded } from '../render/models/RabbitFactory';
 import {
@@ -9,6 +9,7 @@ import {
   checkGitHubUpdate,
   createPreviewUpdateResult
 } from '../services/githubUpdateService';
+import { GiftBoxIcon } from './GameIcons';
 import { RunningBunny3D } from './RunningBunny3D';
 
 interface SplashLoadingScreenProps {
@@ -30,8 +31,12 @@ const GAMEPLAY_TIPS: ReadonlyArray<{ en: string; vi: string }> = [
     vi: 'MẸO HAY: Chạm 1 xe xoay ↻ bất kỳ để xoay cả nhóm xe liên kết thêm +90°!'
   },
   {
-    en: 'PRO TIP: Rescue flashing 🚨 siren cars first to earn +45 Bonus Coins!',
-    vi: 'MẸO HAY: Ưu tiên mở đường cho xe khẩn cấp 🚨 để nhận +45 Xu thưởng!'
+    en: 'PRO TIP: Rescue flashing siren cars first to earn +45 Bonus Coins!',
+    vi: 'MẸO HAY: Ưu tiên mở đường cho xe khẩn cấp để nhận +45 Xu thưởng!'
+  },
+  {
+    en: 'PRO TIP: Only a matching-color Royal Chariot can carry the crowned Giant Bunny!',
+    vi: 'MẸO HAY: Chỉ Xe Ngai Hoàng Gia cùng màu mới chở được chú Thỏ Khổng Lồ đội vương miện!'
   },
   {
     en: 'PRO TIP: Toggle High-Contrast Focus Mode anytime to spotlight cars & bunnies.',
@@ -308,7 +313,7 @@ export const SplashLoadingScreen: React.FC<SplashLoadingScreenProps> = ({
           <div className="my-auto pb-4">
             <div className="game-parchment-panel animate-sheet-up mx-auto w-full max-w-[330px] rounded-[28px] p-5 pt-4 text-center">
               <div className="game-wood-ribbon -mt-9 mx-auto mb-2.5 inline-flex items-center gap-1.5 rounded-2xl px-5 py-1.5 text-sm font-black">
-                <Sparkles className="h-4 w-4" />
+                <GiftBoxIcon className="h-5 w-5 shrink-0" />
                 <span>
                   {tr(
                     lang,

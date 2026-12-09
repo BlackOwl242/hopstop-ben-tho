@@ -22,7 +22,8 @@ const CANONICAL_DIMS: Record<CartClass, { capacity: CartCapacity; length: number
   double_decker: { capacity: 12, length: 3.55, width: 1.28 },
   articulated_bus: { capacity: 16, length: 4.18, width: 1.28 },
   mega_coach: { capacity: 24, length: 4.55, width: 1.38 },
-  mega_train: { capacity: 40, length: 5.20, width: 1.48 }
+  mega_train: { capacity: 40, length: 5.20, width: 1.48 },
+  giant_carrier: { capacity: 1, length: 2.86, width: 1.38 }
 };
 
 /**
@@ -102,7 +103,8 @@ export function sampleFormationManifold(
   includeBossBus: boolean,
   rng: () => number,
   cartScale = 0.56,
-  megaTier: 0 | 1 | 2 | 3 = 0
+  megaTier: 0 | 1 | 2 | 3 = 0,
+  giantCount = 0
 ): CandidatePose[] {
   const cz = 2.25;
   const list: CandidatePose[] = [];
@@ -139,6 +141,14 @@ export function sampleFormationManifold(
     pushPose(0.2, cz - 1.30 * Math.min(1.45, sp), Math.PI, 'articulated_bus');
   } else if (megaTier === 1) {
     pushPose(0, cz + 0.05, rng() < 0.5 ? 0 : Math.PI, 'articulated_bus');
+  }
+
+  // Special Giant-Bunny Royal Chariot Flatbeds anchored cleanly on SW/NE royal flanks (preserves center 3-gate corridors!)
+  if (giantCount >= 1) {
+    pushPose(-2.65 * Math.min(1.18, sp * 0.92), cz + 2.25 * Math.min(1.22, sp), 0, 'giant_carrier');
+  }
+  if (giantCount >= 2) {
+    pushPose(2.65 * Math.min(1.18, sp * 0.92), cz - 2.15 * Math.min(1.22, sp), Math.PI, 'giant_carrier');
   }
 
   // Classic 12-seat Double-Decker Coaches anchoring Boss/Mid formations

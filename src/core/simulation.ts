@@ -107,11 +107,20 @@ export function getActiveAcceptedColor(cart: CartEntity): string {
 
 /**
  * Checks whether `cart` currently has an open seat compartment matching `bunnyCol`.
- * For `twin_color` carts, BOTH painted compartments (`color` and `secondaryColor`) accept
- * matching bunnies in ANY arrival order while preserving 100% exact seat-color conservation!
+ * - For `giant_carrier`: EXCLUSIVELY accepts a matching-color Royal Giant Bunny (`isGiant === true`)!
+ * - For all other vehicles (including `rainbow`): ONLY accepts normal bunnies (`isGiant === false`)!
+ * - For `twin_color`: BOTH painted compartments accept matching normal bunnies in ANY arrival order!
  */
-export function canCartAcceptBunny(cart: CartEntity, bunnyCol: string): boolean {
+export function canCartAcceptBunny(
+  cart: CartEntity,
+  bunnyCol: string,
+  isGiant = false
+): boolean {
   if (cart.reserved >= cart.capacity) return false;
+  if (cart.cartClass === 'giant_carrier') {
+    return isGiant && cart.color === bunnyCol;
+  }
+  if (isGiant) return false;
   if (cart.cartClass === 'rainbow') return true;
   if (cart.cartClass === 'twin_color' && cart.primaryHalfCap && cart.secondaryColor) {
     const pCap = cart.primaryHalfCap;
@@ -198,7 +207,7 @@ function rotateLinkedRotators90(state: LevelSimulationState, excludeCartId: numb
     for (let j = 0; j < state.carts.length; j++) {
       const o = state.carts[j];
       if (o.state !== 'lot' || o.id === c.id) continue;
-      if (testOBBOverlap(probe, o, 0.02)) {
+      if (testOBBOverlap(probe, o, 0.06)) {
         overlaps = true;
         break;
       }
@@ -274,7 +283,7 @@ export function handleTapCart(state: LevelSimulationState, cartId: number): TapO
     state.vipBay = cart;
     triggerKeyAndMysteryReveals(state, cart);
     tryFlushSpawners(state);
-    state.statusMessage = `🎈 Khinh Khí Cầu VIP đã đưa xe ${BUNNY_BREEDS[cart.color].viName} vào Ô VIP!`;
+    state.statusMessage = `Khinh Khí Cầu VIP đã đưa xe ${BUNNY_BREEDS[cart.color].viName} vào Ô VIP!`;
     return { accepted: true, soundEvent: 'vip_lift' };
   }
 
@@ -385,19 +394,19 @@ export function handleTapCart(state: LevelSimulationState, cartId: number): TapO
   if (cart.isEmergency) {
     cart.emergencyMovesLeft = 0;
     surgeMatchingBunniesForEmergency(state, cart);
-    state.statusMessage = `🚨 Xe Khẩn Cấp ${BUNNY_BREEDS[cart.color].viName} lên bến ưu tiên! Đàn thỏ đang chạy thẳng tới cổng!`;
+    state.statusMessage = `Xe Khẩn Cấp ${BUNNY_BREEDS[cart.color].viName} lên bến ưu tiên! Đàn thỏ đang chạy thẳng tới cổng!`;
     return { accepted: true, soundEvent: 'emergency_dispatch' };
   }
 
   if (expiredEmergency) {
     (expiredEmergency as CartEntity).shakeTimer = 1.0;
     state.phase = 'overflow_failed';
-    state.statusMessage = `🚨 Xe khẩn cấp đã hết lượt chờ! Hãy ưu tiên mở đường cho xe có đèn còi trước.`;
+    state.statusMessage = `Xe khẩn cấp đã hết lượt chờ! Hãy ưu tiên mở đường cho xe có đèn còi trước.`;
     return { accepted: true, soundEvent: 'blocked_cart' };
   }
 
   if (spunOthers > 0) {
-    state.statusMessage = `↻ Xe đã ra bến & xoay đồng loạt ${spunOthers} xe xoay chiều còn lại thêm 90°!`;
+    state.statusMessage = `Xe đã ra bến & xoay đồng loạt ${spunOthers} xe xoay chiều còn lại thêm 90°!`;
     return { accepted: true, soundEvent: 'rotate_group' };
   }
 
@@ -412,7 +421,7 @@ function triggerKeyAndMysteryReveals(state: LevelSimulationState, dispatched: Ca
     if (locked) {
       locked.vineLocked = false;
       locked.bounceY = 0.45;
-      state.statusMessage = `🔑 Chìa Khóa Cà Rốt Vàng đã mở dây leo cho xe ${BUNNY_BREEDS[locked.color].viName}!`;
+      state.statusMessage = `Chìa Khóa Cà Rốt Vàng đã mở dây leo cho xe ${BUNNY_BREEDS[locked.color].viName}!`;
     }
   }
 
@@ -431,8 +440,10 @@ function triggerKeyAndMysteryReveals(state: LevelSimulationState, dispatched: Ca
 }
 
 function tryFlushSpawners(state: LevelSimulationState): void {
+  // Compute true board scale using each cart's own canonical length (fixes 5.20m mega_train inflating spawner scale!)
   const refCart = state.carts[0];
-  const refScale = refCart ? Math.max(0.38, Math.min(0.75, refCart.length / 1.92)) : 0.56;
+  const refCanonLen = refCart ? getCartDimensions(refCart.cartClass, 1.0).length : 1.92;
+  const refScale = refCart ? Math.max(0.38, Math.min(0.75, refCart.length / Math.max(0.5, refCanonLen))) : 0.56;
   state.spawners.forEach(sp => {
     if (sp.queue.length === 0) return;
     const nextSpec = sp.queue[0];
@@ -444,7 +455,7 @@ function tryFlushSpawners(state: LevelSimulationState): void {
       width: dims.width,
       angle: sp.spawnAngle
     };
-    const occupied = state.carts.some(c => c.state === 'lot' && testOBBOverlap(probe, c, 0.06));
+    const occupied = state.carts.some(c => c.state === 'lot' && testOBBOverlap(probe, c, 0.12));
     if (!occupied) {
       sp.queue.shift();
       const newId = state.carts.reduce((m, c) => Math.max(m, c.id), 0) + 1;
@@ -490,7 +501,14 @@ function tryFlushSpawners(state: LevelSimulationState): void {
 function rebalanceQueueAfterWildcard(state: LevelSimulationState, pickedCol: BunnyColor): void {
   const neededByColor: Record<string, number> = {};
   for (const c of state.carts) {
-    if (c.state === 'departing' || c.state === 'departed' || c.cartClass === 'rainbow') continue;
+    if (
+      c.state === 'departing' ||
+      c.state === 'departed' ||
+      c.cartClass === 'rainbow' ||
+      c.cartClass === 'giant_carrier'
+    ) {
+      continue;
+    }
     if (c.cartClass === 'twin_color' && c.primaryHalfCap && c.secondaryColor) {
       const remP = Math.max(0, c.primaryHalfCap - (c.reservedPrimary ?? 0));
       const remS = Math.max(0, c.capacity - c.primaryHalfCap - (c.reservedSecondary ?? 0));
@@ -529,6 +547,29 @@ function rebalanceQueueAfterWildcard(state: LevelSimulationState, pickedCol: Bun
 }
 
 function instantMagnetFillCart(state: LevelSimulationState, cart: CartEntity): void {
+  if (cart.cartClass === 'giant_carrier') {
+    const giant = (state.giantBunnies ?? []).find(
+      g => g.state === 'corral' && canCartAcceptBunny(cart, g.color, true)
+    );
+    if (giant) {
+      giant.state = 'seated';
+      giant.targetCartId = cart.id;
+      const sIdx = reserveSeatForBunny(cart, giant.color);
+      if (cart.loadedSlots) cart.loadedSlots[sIdx] = giant.color;
+      cart.loaded = 1;
+      state.boardedBunniesCount++;
+      state.coinsEarnedInLevel += 35;
+    }
+    if (cart.isVipBay) state.vipBay = null;
+    else if (cart.bayIndex >= 0) state.bays[cart.bayIndex] = null;
+    cart.state = 'departed';
+    state.departedCarts++;
+    thawIceOnDeparture(state);
+    triggerKeyAndMysteryReveals(state, cart);
+    tryFlushSpawners(state);
+    state.statusMessage = `Nam Châm đã đón Thỏ Khổng Lồ lên Xe Ngai Hoàng Gia! +35 Xu thưởng!`;
+    return;
+  }
   const needed = cart.capacity - cart.reserved;
   for (let k = 0; k < needed; k++) {
     const idx = state.queue.findIndex(col => canCartAcceptBunny(cart, col));
@@ -552,7 +593,7 @@ function instantMagnetFillCart(state: LevelSimulationState, cart: CartEntity): v
   thawIceOnDeparture(state);
   triggerKeyAndMysteryReveals(state, cart);
   tryFlushSpawners(state);
-  state.statusMessage = `🧲 Nam Châm Cà Rốt đã hút đầy ${cart.capacity} thỏ và cho xe xuất bến!`;
+  state.statusMessage = `Nam Châm Cà Rốt đã hút đầy ${cart.capacity} thỏ và cho xe xuất bến!`;
 }
 
 function thawIceOnDeparture(state: LevelSimulationState): void {
@@ -605,7 +646,11 @@ export function applyArrangeBooster(state: LevelSimulationState): boolean {
  */
 export function applyJumbleBooster(state: LevelSimulationState): boolean {
   const eligible = state.carts.filter(
-    c => c.state === 'lot' && c.cartClass !== 'twin_color' && c.cartClass !== 'rainbow'
+    c =>
+      c.state === 'lot' &&
+      c.cartClass !== 'twin_color' &&
+      c.cartClass !== 'rainbow' &&
+      c.cartClass !== 'giant_carrier'
   );
   if (eligible.length < 2) return false;
 
@@ -719,48 +764,61 @@ export function applySecondChanceRevive(state: LevelSimulationState): void {
   }
   applyArrangeBooster(state);
   state.phase = 'playing';
-  state.statusMessage = `💖 Đã cứu nguy dời ${moved} xe sang làn phụ & gọi thỏ trùng màu lên cổng!`;
+  state.statusMessage = `Đã cứu nguy dời ${moved} xe sang làn phụ & gọi thỏ trùng màu lên cổng!`;
 }
 
 // --- COHESIVE 3-SPECIES FLOCK CORRAL ("CHUỒNG CHUNG") SYNCHRONIZATION & SIMULATION ---
 
-const FLOCK_PACE_MPS = 3.35;
-const FLOCK_ROW_GAP_U = 0.048;
-const FLOCK_PAIR_SPREAD = 0.21;
+const FLOCK_PACE_MPS = 4.25;
+const FLOCK_ROW_GAP_U = 0.038;
+const FLOCK_PAIR_SPREAD = 0.22;
 
 let nextCorralUid = 1;
 
-function resolveFlockTrackForColor(state: LevelSimulationState, color: BunnyColor): 0 | 1 | 2 {
-  if (!state.corralFlockMap) state.corralFlockMap = {};
-  const existing = state.corralFlockMap[color];
-  if (existing !== undefined) return existing;
+const ALL_BUNNY_COLORS: readonly BunnyColor[] = ['red', 'blue', 'yellow', 'green', 'purple', 'orange'];
+const _trackScratch: [CorralBunnyAgent[], CorralBunnyAgent[], CorralBunnyAgent[]] = [[], [], []];
 
-  const trackCounts: [number, number, number] = [0, 0, 0];
-  const corral = state.corralBunnies ?? [];
-  for (let i = 0; i < corral.length; i++) {
-    const t = corral[i].loopIndex % 3;
-    trackCounts[t]++;
+/**
+ * Permanently locks every bunny species in the level onto a dedicated, immutable outer bridge
+ * & corral track (`0 = West`, `1 = Center`, `2 = East`) so feeder parades NEVER jump sideways
+ * from one bridge to another when a color clears out of the corral or boosters reorder the queue!
+ */
+function ensurePermanentSpeciesTrackMap(state: LevelSimulationState): Partial<Record<BunnyColor, 0 | 1 | 2>> {
+  if (!state.corralFlockMap) {
+    state.corralFlockMap = {};
   }
+  const map = state.corralFlockMap;
+  let assignedCount = 0;
+  for (let i = 0; i < ALL_BUNNY_COLORS.length; i++) {
+    if (map[ALL_BUNNY_COLORS[i]] !== undefined) assignedCount++;
+  }
+  if (assignedCount >= ALL_BUNNY_COLORS.length) return map;
 
-  // Claim the first completely unoccupied meadow track (`0 = West`, `1 = Center`, `2 = East`),
-  // or fall back to the least-populated track during brief mid-game species handovers.
-  let bestTrack: 0 | 1 | 2 = 0;
-  for (let t = 0; t < 3; t++) {
-    if (trackCounts[t] === 0) {
-      bestTrack = t as 0 | 1 | 2;
-      break;
-    }
-    if (trackCounts[t] < trackCounts[bestTrack]) {
-      bestTrack = t as 0 | 1 | 2;
+  // Assign colors actually present in this level in first-appearance order across Bridges 0, 1, 2
+  const seenQueue = state.queue;
+  let nextSlot = assignedCount;
+  for (let i = 0; i < seenQueue.length && nextSlot < ALL_BUNNY_COLORS.length; i++) {
+    const col = seenQueue[i];
+    if (map[col] === undefined) {
+      map[col] = (nextSlot % 3) as 0 | 1 | 2;
+      nextSlot++;
     }
   }
-  state.corralFlockMap[color] = bestTrack;
-  return bestTrack;
+  // Fill any remaining palette colors deterministically so lookup is always O(1) defined
+  for (let i = 0; i < ALL_BUNNY_COLORS.length; i++) {
+    const col = ALL_BUNNY_COLORS[i];
+    if (map[col] === undefined) {
+      map[col] = (nextSlot % 3) as 0 | 1 | 2;
+      nextSlot++;
+    }
+  }
+  return map;
 }
 
-const ALL_BUNNY_COLORS: readonly BunnyColor[] = ['red', 'blue', 'yellow', 'green', 'purple', 'orange'];
-const _presentColorFlags = new Uint8Array(6);
-const _trackScratch: [CorralBunnyAgent[], CorralBunnyAgent[], CorralBunnyAgent[]] = [[], [], []];
+function resolveFlockTrackForColor(state: LevelSimulationState, color: BunnyColor): 0 | 1 | 2 {
+  const map = ensurePermanentSpeciesTrackMap(state);
+  return map[color] ?? ((colorSlotIndex(color) % 3) as 0 | 1 | 2);
+}
 
 function compareFlockAgents(a: CorralBunnyAgent, b: CorralBunnyAgent): number {
   if (a.color !== b.color) return a.color < b.color ? -1 : 1;
@@ -771,24 +829,10 @@ function reconcileCorralFlocks(state: LevelSimulationState): void {
   if (!state.corralFlockU) {
     state.corralFlockU = [0.06, 0.39, 0.72];
   }
-  if (!state.corralFlockMap) {
-    state.corralFlockMap = {};
-  }
+  ensurePermanentSpeciesTrackMap(state);
   const corral = state.corralBunnies ?? [];
 
-  // Release any track reservation whose species has completely boarded (zero heap allocations!)
-  _presentColorFlags.fill(0);
-  for (let i = 0; i < corral.length; i++) {
-    _presentColorFlags[colorSlotIndex(corral[i].color)] = 1;
-  }
-  for (let c = 0; c < ALL_BUNNY_COLORS.length; c++) {
-    const col = ALL_BUNNY_COLORS[c];
-    if (_presentColorFlags[c] === 0 && state.corralFlockMap[col] !== undefined) {
-      delete state.corralFlockMap[col];
-    }
-  }
-
-  // Assign contiguous 2-abreast formation ranks per track, keeping same-species bunnies tightly grouped!
+  // Assign contiguous 2-abreast formation ranks per track, keeping each species permanently on its bridge!
   _trackScratch[0].length = 0;
   _trackScratch[1].length = 0;
   _trackScratch[2].length = 0;
@@ -904,9 +948,13 @@ export function ensureCorralStateSynced(state: LevelSimulationState): void {
   if (!state.streamScrollOffsets) {
     state.streamScrollOffsets = [0, 0, 0];
   }
+  if (!state.streamExitedCounts) {
+    state.streamExitedCounts = [0, 0, 0];
+  }
   if (!state.corralFlockU) {
     state.corralFlockU = [0.06, 0.39, 0.72];
   }
+  ensurePermanentSpeciesTrackMap(state);
   const activeCap = state.corralCapacity ?? CORRAL_CAPACITY;
   const targetCount = Math.min(activeCap, state.queue.length);
   if (!state.corralBunnies) {
@@ -916,8 +964,7 @@ export function ensureCorralStateSynced(state: LevelSimulationState): void {
     return;
   }
 
-  // Freshly partition opening slice by species onto Tracks 0 (West), 1 (Center), 2 (East)!
-  state.corralFlockMap = {};
+  // Partition opening slice by species onto their permanent Tracks 0 (West), 1 (Center), 2 (East)!
   state.corralBunnies = [];
   const trackRankCounts: [number, number, number] = [0, 0, 0];
 
@@ -1029,7 +1076,7 @@ export function stepSimulation(
     const jit = b.laneJitter ?? 0;
 
     if (b.entryProgress < 1) {
-      b.entryProgress = Math.min(1, b.entryProgress + dt * 3.4);
+      b.entryProgress = Math.min(1, b.entryProgress + dt * 6.5);
       b.u = targetU;
       sampleCorralLoopInto(track, targetU, _samplePt);
       const gateTaper = _samplePt.z > -9.1 && Math.abs(_samplePt.x) < 1.35 ? 0.25 : 1.0;
@@ -1060,6 +1107,24 @@ export function stepSimulation(
     }
   }
 
+  // 1B. Advance Royal Giant Bunnies (`Thỏ Khổng Lồ`) promenading proudly along the front-center Corral loop!
+  const giants = state.giantBunnies ?? [];
+  if (giants.length > 0) {
+    const giantLoopLen = getCorralLoopLength(1);
+    for (let gi = 0; gi < giants.length; gi++) {
+      const gb = giants[gi];
+      if (gb.state !== 'corral') continue;
+      gb.u = (gb.u + ((FLOCK_PACE_MPS * 0.58) / giantLoopLen) * dt) % 1;
+      sampleCorralLoopInto(1, gb.u, _samplePt);
+      const safeX = clampCorralSafeX(_samplePt.x);
+      const safeZ = clampCorralSafeZ(safeX, _samplePt.z);
+      gb.x = safeX;
+      gb.y = _samplePt.y;
+      gb.z = safeZ;
+      gb.yaw = -Math.atan2(_samplePt.tz, _samplePt.tx);
+    }
+  }
+
   // 2. Update cart driving along Perimeter Highway Waypoints & departing carts (scales with ★1..★3 Car Upgrades!)
   const baseDriveSpeed = 25.5;
   for (let ci = 0; ci < state.carts.length; ci++) {
@@ -1082,16 +1147,28 @@ export function stepSimulation(
         if (c.waypoints.length === 0) {
           c.state = 'docked';
           c.bounceY = 0.25;
-          if (corral.length > 0) {
+          if (corral.length > 0 || giants.length > 0) {
             let hasInCorral = false;
-            for (let bi = 0; bi < corral.length; bi++) {
-              if (canCartAcceptBunny(c, corral[bi].color)) {
-                hasInCorral = true;
-                break;
+            if (c.cartClass === 'giant_carrier') {
+              for (let gi = 0; gi < giants.length; gi++) {
+                if (giants[gi].state === 'corral' && canCartAcceptBunny(c, giants[gi].color, true)) {
+                  hasInCorral = true;
+                  break;
+                }
+              }
+            } else {
+              for (let bi = 0; bi < corral.length; bi++) {
+                if (canCartAcceptBunny(c, corral[bi].color, false)) {
+                  hasInCorral = true;
+                  break;
+                }
               }
             }
             if (!hasInCorral) {
-              state.statusMessage = `Trong chuồng chưa có ${BUNNY_BREEDS[c.color].viName}. Đón bớt đàn đang đứng trước để tốp sau kịp chạy vào.`;
+              state.statusMessage =
+                c.cartClass === 'giant_carrier'
+                  ? `Xe Ngai chỉ chở Thỏ Khổng Lồ ${BUNNY_BREEDS[c.color].viName}!`
+                  : `Trong chuồng chưa có ${BUNNY_BREEDS[c.color].viName}. Đón bớt đàn đang đứng trước để tốp sau kịp chạy vào.`;
             }
           }
         }
@@ -1133,7 +1210,11 @@ export function stepSimulation(
         }
         targetCart.loadedSlots[fb.seatIndex] = fb.color;
         targetCart.loaded++;
-        targetCart.bounceY = 0.22;
+        targetCart.bounceY = fb.isGiant ? 0.42 : 0.22;
+        if (fb.isGiant && fb.giantBunnyId !== undefined) {
+          const landedGiant = (state.giantBunnies ?? []).find(g => g.id === fb.giantBunnyId);
+          if (landedGiant) landedGiant.state = 'seated';
+        }
         state.boardedBunniesCount++;
         _stepEvents.bunnySeatedPitchIndex = comboPitchCounter;
         comboPitchCounter = Math.min(11, comboPitchCounter + 1);
@@ -1150,8 +1231,12 @@ export function stepSimulation(
 
           targetCart.state = 'departing';
           state.departedCarts++;
-          state.coinsEarnedInLevel += targetCart.capacity * 2;
+          state.coinsEarnedInLevel +=
+            targetCart.cartClass === 'giant_carrier' ? 35 : targetCart.capacity * 2;
           thawIceOnDeparture(state);
+          if (targetCart.cartClass === 'giant_carrier') {
+            state.statusMessage = `Thỏ Khổng Lồ đã lên Xe Ngai Hoàng Gia! +35 Xu thưởng!`;
+          }
           if (targetCart.isEmergency) {
             // Emergency Rescue Hero Reward: +45 bonus coins, extra ice thaw & mystery box reveal!
             state.coinsEarnedInLevel += 45;
@@ -1163,7 +1248,7 @@ export function stepSimulation(
                 break;
               }
             }
-            state.statusMessage = `🚨 Giải cứu xe khẩn cấp thành công! +45 Xu thưởng & tan thêm 1 lớp băng!`;
+            state.statusMessage = `Giải cứu xe khẩn cấp thành công! +45 Xu thưởng & tan thêm 1 lớp băng!`;
           }
           tryFlushSpawners(state);
           _stepEvents.cartDeparted = true;
@@ -1178,8 +1263,38 @@ export function stepSimulation(
     if (gateCooldowns[g] > 0) gateCooldowns[g] = Math.max(0, gateCooldowns[g] - dt);
   }
 
-  if (corral.length > 0 && state.phase === 'playing') {
-    let launchedAny = false;
+  // 4A. Exclusive Giant Bunny Boarding (`Thỏ Khổng Lồ` leaps straight onto its matching-color `giant_carrier`!)
+  let launchedGiantAny = false;
+  if (giants.length > 0 && state.phase === 'playing' && collectAcceptingDockedCarts(state, _dockedScratch) > 0) {
+    for (let di = 0; di < _dockedScratch.length; di++) {
+      const dc = _dockedScratch[di];
+      if (dc.cartClass !== 'giant_carrier' || dc.reserved >= dc.capacity) continue;
+      for (let gi = 0; gi < giants.length; gi++) {
+        const gb = giants[gi];
+        if (gb.state !== 'corral' || !canCartAcceptBunny(dc, gb.color, true)) continue;
+        const seatIdx = reserveSeatForBunny(dc, gb.color);
+        gb.state = 'flying';
+        gb.targetCartId = dc.id;
+        state.flyingBunnies.push({
+          id: nextFlyingId++,
+          color: gb.color,
+          startX: gb.x,
+          startZ: gb.z,
+          targetCartId: dc.id,
+          seatIndex: seatIdx,
+          progress: 0,
+          duration: 0.32,
+          isGiant: true,
+          giantBunnyId: gb.id
+        });
+        launchedGiantAny = true;
+        break;
+      }
+    }
+  }
+
+  if ((corral.length > 0 || giants.some(g => g.state === 'corral')) && state.phase === 'playing') {
+    let launchedAny = launchedGiantAny;
 
     for (let g = 0; g < CORRAL_EXIT_GATES.length; g++) {
       if (gateCooldowns[g] > 0) continue;
@@ -1205,7 +1320,8 @@ export function stepSimulation(
 
       for (let bi = 0; bi < corral.length; bi++) {
         const b = corral[bi];
-        if (b.entryProgress < (hasMegaAccepting ? 0.35 : 0.5)) continue;
+        // Wait until newly trotting bunnies visibly enter the meadow (`>= 0.72`) so 40-seat boarding shows a full joyous parade!
+        if (b.entryProgress < 0.72) continue;
         if (Math.abs(b.x) > gateHalfX || b.z < gateMinZ) continue;
         const dx = Math.abs(b.x - gate.x);
         const dz = Math.abs(b.z - gate.z);
@@ -1273,27 +1389,24 @@ export function stepSimulation(
             targetCartId: chosenCart.id,
             seatIndex: seatIdx,
             progress: 0,
-            duration: chosenCart.isEmergency || chosenCart.capacity >= 16 ? 0.13 : 0.19
+            duration: chosenCart.isEmergency ? 0.15 : chosenCart.capacity >= 16 ? 0.17 : 0.20
           });
 
-          // Release emptied species track immediately if this was the last bunny of its color in corral!
-          let anySameLeft = false;
-          for (let ci = 0; ci < corral.length; ci++) {
-            if (corral[ci].color === boardingAgent.color) {
-              anySameLeft = true;
-              break;
-            }
-          }
-          if (!anySameLeft && state.corralFlockMap) {
-            delete state.corralFlockMap[boardingAgent.color];
-          }
-
-          // Promote 1 fresh bunny from its species' matched Entry Arch (West / North / East) into the Corral!
+          // Promote 1 fresh bunny from its species' permanent Entry Arch (West / North / East) into the Corral!
+          // Keep `corralFlockMap` permanent so outer bridge queues NEVER jump between bridges,
+          // and advance `streamExitedCounts` monotonically so left/right bridge lanes NEVER zig-zag!
           if (state.queue.length > corral.length) {
             const incomingColor = state.queue[corral.length];
             const incomingTrack = resolveFlockTrackForColor(state, incomingColor);
             const arch = CORRAL_ENTRY_ARCHES[incomingTrack];
-            if (state.streamScrollOffsets) {
+            if (!state.streamExitedCounts) {
+              state.streamExitedCounts = [0, 0, 0];
+            }
+            const prevExited = state.streamExitedCounts[incomingTrack];
+            const nextExited = prevExited + 1;
+            state.streamExitedCounts[incomingTrack] = nextExited;
+            // Only advance the 2-abreast row scroll when a full pair finishes stepping off the bridge -> C⁰ continuous!
+            if (state.streamScrollOffsets && nextExited % 2 === 0) {
               state.streamScrollOffsets[incomingTrack] = Math.min(
                 2.5,
                 state.streamScrollOffsets[incomingTrack] + 1.0
@@ -1306,7 +1419,7 @@ export function stepSimulation(
               loopIndex: incomingTrack,
               u: arch.mergeU,
               speedMetersPerSec: FLOCK_PACE_MPS,
-              laneJitter: FLOCK_PAIR_SPREAD,
+              laneJitter: prevExited % 2 === 0 ? -FLOCK_PAIR_SPREAD : FLOCK_PAIR_SPREAD,
               flockRank: corral.length,
               entryProgress: 0,
               entryStartX: arch.x,
@@ -1318,7 +1431,7 @@ export function stepSimulation(
             });
           }
 
-          gateCooldowns[g] = chosenCart.capacity >= 16 ? 0.018 : 0.045;
+          gateCooldowns[g] = chosenCart.capacity >= 16 ? 0.062 : 0.055;
           launchedAny = true;
         }
       }
@@ -1345,10 +1458,19 @@ export function stepSimulation(
         let anyCorralCanMatch = false;
         outerMatch: for (let di = 0; di < dockedCount; di++) {
           const dc = _dockedScratch[di];
-          for (let bi = 0; bi < corral.length; bi++) {
-            if (canCartAcceptBunny(dc, corral[bi].color)) {
-              anyCorralCanMatch = true;
-              break outerMatch;
+          if (dc.cartClass === 'giant_carrier') {
+            for (let gi = 0; gi < giants.length; gi++) {
+              if (giants[gi].state === 'corral' && canCartAcceptBunny(dc, giants[gi].color, true)) {
+                anyCorralCanMatch = true;
+                break outerMatch;
+              }
+            }
+          } else {
+            for (let bi = 0; bi < corral.length; bi++) {
+              if (canCartAcceptBunny(dc, corral[bi].color, false)) {
+                anyCorralCanMatch = true;
+                break outerMatch;
+              }
             }
           }
         }
@@ -1362,10 +1484,18 @@ export function stepSimulation(
   }
 
   // 5. Check Victory Condition (zero allocations!)
+  let anyWaitingGiant = false;
+  for (let gi = 0; gi < giants.length; gi++) {
+    if (giants[gi].state !== 'seated') {
+      anyWaitingGiant = true;
+      break;
+    }
+  }
   if (
     state.phase === 'playing' &&
     state.queue.length === 0 &&
-    state.flyingBunnies.length === 0
+    state.flyingBunnies.length === 0 &&
+    !anyWaitingGiant
   ) {
     let allClear = true;
     for (let ci = 0; ci < state.carts.length; ci++) {

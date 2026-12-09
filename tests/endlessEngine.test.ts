@@ -119,25 +119,47 @@ describe('Endless Solvable Level Generator & Invariants (Lv 1 -> Lv 5000)', () =
       expect(state.carts.length).toBeGreaterThanOrEqual(14);
       expect(state.carts.length).toBeLessThanOrEqual(105);
 
-      // Pairwise OBB non-overlap check on initial plaza placement
+      // Strict pairwise OBB non-overlap check on initial plaza placement (including Police/Emergency & Mega cars!)
       for (let i = 0; i < state.carts.length; i++) {
         for (let j = i + 1; j < state.carts.length; j++) {
-          expect(testOBBOverlap(state.carts[i], state.carts[j], 0.02)).toBe(false);
+          expect(testOBBOverlap(state.carts[i], state.carts[j], 0.04)).toBe(false);
         }
       }
 
-      // Exact total bunny conservation check
-      const totalCartSeats = state.carts.reduce((sum, c) => sum + c.capacity, 0);
+      // Exact total bunny conservation check (normal queue + 1-to-1 Royal Giant Bunnies!)
+      const giantBunnies = state.giantBunnies ?? [];
+      const totalNormalCartSeats = state.carts
+        .filter(c => c.cartClass !== 'giant_carrier')
+        .reduce((sum, c) => sum + c.capacity, 0);
+      const totalGiantCarrierSeats = state.carts
+        .filter(c => c.cartClass === 'giant_carrier')
+        .reduce((sum, c) => sum + c.capacity, 0);
       const totalSpawnerSeats = state.spawners.reduce(
         (sum, sp) => sum + sp.queue.reduce((s2, item) => s2 + item.capacity, 0),
         0
       );
-      expect(state.queue.length).toBe(totalCartSeats + totalSpawnerSeats);
+      expect(state.queue.length).toBe(totalNormalCartSeats + totalSpawnerSeats);
+      expect(giantBunnies.length).toBe(totalGiantCarrierSeats);
+      expect(state.totalBunniesInitial).toBe(state.queue.length + giantBunnies.length);
 
-      // Per-color conservation (allowing rainbow wildcards to absorb remaining seats)
+      // Per-color Giant Bunny <-> Giant Royal Chariot strict 1-to-1 color pairing
+      const giantCarrierByCol: Record<string, number> = {};
+      state.carts
+        .filter(c => c.cartClass === 'giant_carrier')
+        .forEach(c => {
+          giantCarrierByCol[c.color] = (giantCarrierByCol[c.color] ?? 0) + 1;
+        });
+      const giantBunnyByCol: Record<string, number> = {};
+      giantBunnies.forEach(g => {
+        giantBunnyByCol[g.color] = (giantBunnyByCol[g.color] ?? 0) + 1;
+      });
+      expect(giantBunnyByCol).toEqual(giantCarrierByCol);
+
+      // Per-color normal queue conservation (allowing rainbow wildcards to absorb remaining seats)
       const seatCounts: Record<string, number> = {};
       let wildcardSeats = 0;
       state.carts.forEach(c => {
+        if (c.cartClass === 'giant_carrier') return;
         if (c.cartClass === 'rainbow') {
           wildcardSeats += c.capacity;
         } else if (c.cartClass === 'twin_color' && c.primaryHalfCap && c.secondaryColor) {
@@ -514,6 +536,7 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
         articulated_bus: 1,
         mega_coach: 1,
         mega_train: 1,
+        giant_carrier: 1,
         twin_color: 1,
         rainbow: 1
       },
@@ -701,8 +724,9 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
 
     // 4 rapid dispatches + 240 full simulation frames on 60+ car Boss level must stay well under 40ms CPU total!
     expect(elapsedMs).toBeLessThan(40);
-    // Queue + corral + flying + boarded conservation holds 100%!
-    expect(state.boardedBunniesCount + state.flyingBunnies.length + state.queue.length).toBe(
+    // Queue + waiting giants + flying + boarded conservation holds 100%!
+    const waitingGiants = (state.giantBunnies ?? []).filter(g => g.state === 'corral').length;
+    expect(state.boardedBunniesCount + state.flyingBunnies.length + state.queue.length + waitingGiants).toBe(
       state.totalBunniesInitial
     );
   });
@@ -797,6 +821,7 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
           articulated_bus: 1,
           mega_coach: 1,
           mega_train: 2,
+          giant_carrier: 1,
           twin_color: 1,
           rainbow: 1
         },
@@ -807,7 +832,7 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
     expect(bonus).toBeGreaterThan(15);
   });
 
-  it('builds all 12 vehicle classes up to 40-seat Mega Parade Train with exact seat counts and 60-FPS grounded dual-layer shadows', () => {
+  it('builds all 13 vehicle classes up to 40-seat Mega Parade Train & Giant Royal Chariot with exact seat counts and 60-FPS grounded dual-layer shadows', () => {
     const allClasses: CartClass[] = [
       'scooter',
       'stroller',
@@ -819,6 +844,7 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
       'articulated_bus',
       'mega_coach',
       'mega_train',
+      'giant_carrier',
       'twin_color',
       'rainbow'
     ];
@@ -887,6 +913,7 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
     const lv4 = generateEndlessLevelState(4, 0, 0);
     const lv4Disc = detectLevelDiscoveries(lv4).map(d => d.id);
     expect(lv4Disc).toContain('vehicle_mega_coach');
+    expect(lv4Disc).toContain('vehicle_giant_carrier');
     expect(lv4Disc).toContain('mech_mystery');
     expect(lv4Disc).toContain('mech_rotator');
 
@@ -897,5 +924,99 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
     expect(unseenLv5).toContain('mech_emergency');
     expect(unseenLv5).not.toContain('vehicle_articulated_bus');
     expect(unseenLv5).not.toContain('mech_mystery');
+  });
+
+  it('enforces exclusive 1-to-1 Royal Giant Bunny <-> matching Giant Chariot boarding and permanent per-species feeder bridge tracks', () => {
+    const redGiantCarrier: CartEntity = {
+      ...makeDummyCart(101, 0, 0, 0, 1.8, 0.9),
+      cartClass: 'giant_carrier',
+      color: 'red',
+      capacity: 1
+    };
+    const blueGiantCarrier: CartEntity = {
+      ...makeDummyCart(102, 0, 0, 0, 1.8, 0.9),
+      cartClass: 'giant_carrier',
+      color: 'blue',
+      capacity: 1
+    };
+    const redRegularCar: CartEntity = {
+      ...makeDummyCart(103, 0, 0, 0, 1.4, 0.7),
+      cartClass: 'mega_train',
+      color: 'red',
+      capacity: 40
+    };
+    const rainbowCar: CartEntity = {
+      ...makeDummyCart(104, 0, 0, 0, 1.4, 0.7),
+      cartClass: 'rainbow',
+      color: 'red',
+      capacity: 4
+    };
+
+    // Strict bi-directional Giant Bunny exclusivity
+    expect(canCartAcceptBunny(redGiantCarrier, 'red', true)).toBe(true);
+    expect(canCartAcceptBunny(redGiantCarrier, 'red', false)).toBe(false);
+    expect(canCartAcceptBunny(redGiantCarrier, 'blue', true)).toBe(false);
+    expect(canCartAcceptBunny(blueGiantCarrier, 'red', true)).toBe(false);
+    expect(canCartAcceptBunny(redRegularCar, 'red', true)).toBe(false);
+    expect(canCartAcceptBunny(rainbowCar, 'red', true)).toBe(false);
+
+    // End-to-end Giant Bunny boarding & +35 Royal Bonus Coins & Victory transition
+    const lv4 = generateEndlessLevelState(4, 0, 0);
+    expect((lv4.giantBunnies ?? []).length).toBeGreaterThanOrEqual(1);
+    const lv5 = generateEndlessLevelState(5, 0, 0);
+    expect((lv5.giantBunnies ?? []).length).toBeGreaterThanOrEqual(1);
+    const lv10 = generateEndlessLevelState(10, 0, 0);
+    expect((lv10.giantBunnies ?? []).length).toBeGreaterThanOrEqual(2);
+
+    // Standalone Giant Bunny solo boarding simulation
+    const giantState = generateEndlessLevelState(1, 0, 0);
+    const soloCarrier: CartEntity = {
+      ...makeDummyCart(999, 0, -2, -Math.PI / 2, 1.8, 0.9),
+      cartClass: 'giant_carrier',
+      color: 'purple',
+      capacity: 1,
+      state: 'docked',
+      bayIndex: 0
+    };
+    giantState.carts = [soloCarrier];
+    giantState.bays = [soloCarrier, null, null, null];
+    giantState.queue = [];
+    giantState.corralBunnies = [];
+    giantState.spawners = [];
+    giantState.giantBunnies = [
+      { id: 1, color: 'purple', u: 0.05, x: 0, y: 0.25, z: -8.6, yaw: 0, state: 'corral', targetCartId: null }
+    ];
+    giantState.totalBunniesInitial = 1;
+    giantState.boardedBunniesCount = 0;
+    giantState.coinsEarnedInLevel = 0;
+    giantState.phase = 'playing';
+
+    for (let f = 0; f < 120; f++) {
+      stepSimulation(giantState, 0.016);
+      if ((giantState.phase as string) === 'won') break;
+    }
+    expect(giantState.phase).toBe('won');
+    expect(giantState.boardedBunniesCount).toBe(1);
+    expect(giantState.coinsEarnedInLevel).toBeGreaterThanOrEqual(35);
+    expect(giantState.giantBunnies?.[0]?.state).toBe('seated');
+
+    // Permanent per-species outer feeder track map: never changes or drops a species' bridge mid-level!
+    const simTrack = generateEndlessLevelState(5, 0, 0);
+    stepSimulation(simTrack, 0.016);
+    const initialMap = { ...(simTrack.corralFlockMap ?? {}) };
+    expect(Object.keys(initialMap).length).toBe(6);
+
+    // Clear all red bunnies from corral by dispatching available unblocked carts & stepping 180 frames
+    for (let i = 0; i < simTrack.carts.length; i++) {
+      const c = simTrack.carts[i];
+      if (c.state === 'lot' && !checkCartExitSweep(c, simTrack.carts, simTrack.moveCount).blocked) {
+        handleTapCart(simTrack, c.id);
+        break;
+      }
+    }
+    for (let f = 0; f < 180; f++) {
+      stepSimulation(simTrack, 0.016);
+    }
+    expect(simTrack.corralFlockMap).toEqual(initialMap);
   });
 });

@@ -218,6 +218,7 @@ export class ThreeGameScene {
 
   // Single-Draw-Call Instanced Particle Pool (0 runtime allocations!)
   private particleInst: THREE.InstancedMesh;
+  private giantHaloInst: THREE.InstancedMesh;
   private particleSlots: PooledParticle[] = [];
   private vipBalloonAnim: VipBalloonLiftAnim | null = null;
 
@@ -383,11 +384,28 @@ export class ThreeGameScene {
     this.envGroup.add(this.stdEnvGroup, this.hcEnvGroup);
     this.cartLayer = new THREE.Group();
     this.fxLayer = new THREE.Group();
-    this.bunnyBatcher = new BunnyInstancedBatcher(180);
+    this.bunnyBatcher = new BunnyInstancedBatcher(240);
     this.cartBatcher = new CartInstancedBatcher();
 
+    const giantRingGeo = new THREE.RingGeometry(0.68, 0.92, 28);
+    giantRingGeo.rotateX(-Math.PI * 0.5);
+    this.giantHaloInst = new THREE.InstancedMesh(
+      giantRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffd54f,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false
+      }),
+      6
+    );
+    this.giantHaloInst.count = 0;
+    this.giantHaloInst.frustumCulled = false;
+    this.giantHaloInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
     this.particleInst = this.initInstancedParticlePool();
-    this.fxLayer.add(this.particleInst);
+    this.fxLayer.add(this.particleInst, this.giantHaloInst);
 
     this.scene.add(
       this.envGroup,
@@ -532,7 +550,12 @@ export class ThreeGameScene {
     for (let i = 0; i < 4; i++) {
       const el = document.createElement('div');
       el.style.cssText =
-        'position:absolute;top:0;left:0;display:none;align-items:center;gap:2px;padding:2px 6px;border-radius:999px;background:#FF2A55;border:2px solid #FFFDF8;box-shadow:0 2px 6px rgba(180,18,52,0.45);font:900 11px/1.1 Nunito,system-ui,sans-serif;color:#FFFFFF;white-space:nowrap;will-change:transform;';
+        'position:absolute;top:0;left:0;display:none;align-items:center;gap:3px;padding:2px 7px;border-radius:999px;background:#FF2A55;border:2px solid #FFFDF8;box-shadow:0 2px 6px rgba(180,18,52,0.45);font:900 11px/1.1 Nunito,system-ui,sans-serif;color:#FFFFFF;white-space:nowrap;will-change:transform;';
+      const iconSpan = document.createElement('span');
+      iconSpan.innerHTML =
+        '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" style="display:block"><path d="M6 17h12l-1.5-7.5a4.5 4.5 0 0 0-9 0L6 17Z" fill="#FFE066" stroke="#5C3B28" stroke-width="2.2"/><rect x="4" y="16.5" width="16" height="3.5" rx="1.5" fill="#FFFDF8" stroke="#5C3B28" stroke-width="2"/></svg>';
+      const numSpan = document.createElement('span');
+      el.append(iconSpan, numSpan);
       layer.appendChild(el);
       this.emergencyBadgePool.push({
         el,
@@ -2167,7 +2190,8 @@ export class ThreeGameScene {
 
       // Gently scale docked/departing miniature cars up to fill the wide 1.88m slanted bays
       // without letting colossal 16/24/40-seat mega-vehicles collide with neighboring bays!
-      const maxDockVisualLen = c.capacity >= 24 ? 2.95 : c.capacity >= 16 ? 2.65 : 2.30;
+      const maxDockVisualLen =
+        c.capacity >= 24 ? 2.62 : c.capacity >= 16 ? 2.48 : c.cartClass === 'giant_carrier' ? 2.38 : 2.25;
       const baseScaleGuess = Math.max(0.38, c.length / 1.92);
       const desiredDockMult = Math.min(1.52, Math.max(1.04, 0.62 / baseScaleGuess));
       const clampedDockMult = Math.min(desiredDockMult, Math.max(0.68, maxDockVisualLen / Math.max(0.5, c.length)));
@@ -2280,12 +2304,13 @@ export class ThreeGameScene {
       }
     }
 
-    // 2B. Cohesive Species Squads on the 3 Outer Feeder Bridges (capped to visible bridge span -> 0 off-screen waste!)
-    const maxVisibleFeeder = Math.min(34, Math.max(22, Math.round(activeCorralCap * 1.15)));
+    // 2B. Abundant, Long Marching Species Parades across all 3 Outer Feeder Bridges (up to 78 queued bunnies visible!)
+    //     Uses permanent per-species track assignments (`corralFlockMap`) + monotonic `streamExitedCounts`
+    //     so marching herds NEVER jump between bridges, NEVER flip left/right lanes, and march C⁰-continuously!
+    const maxVisibleFeeder = Math.min(78, Math.max(48, Math.round(activeCorralCap * 2.4)));
     const feederCount = Math.min(maxVisibleFeeder, Math.max(0, state.queue.length - corral.length));
-    const departedTotal = Math.max(0, state.totalBunniesInitial - state.queue.length);
     const lanesPerStream = 2;
-    const rowStepU = 0.052;
+    const rowStepU = 0.044;
     this.tmpStreamPlacedCounts[0] = 0;
     this.tmpStreamPlacedCounts[1] = 0;
     this.tmpStreamPlacedCounts[2] = 0;
@@ -2296,12 +2321,15 @@ export class ThreeGameScene {
       const speciesIdx = COLOR_ORDER[col] ?? 0;
       const streamIdx = mappedTrack !== undefined ? mappedTrack : (speciesIdx % 3);
       const idxInStream = this.tmpStreamPlacedCounts[streamIdx]++;
-      const rowInStream = Math.floor(idxInStream / lanesPerStream);
-      const laneIdx = idxInStream % lanesPerStream;
-      if (rowInStream > 6) continue;
+      const exitedOnStream = state.streamExitedCounts?.[streamIdx] ?? 0;
+      const stableIdx = exitedOnStream + idxInStream;
+      const rowInStream =
+        Math.floor(stableIdx / lanesPerStream) - Math.floor(exitedOnStream / lanesPerStream);
+      const laneIdx = stableIdx % lanesPerStream;
+      if (rowInStream > 14) continue;
 
       const scroll = state.streamScrollOffsets?.[streamIdx] ?? 0;
-      const u = Math.min(0.988, 0.036 + (rowInStream + scroll) * rowStepU);
+      const u = Math.min(0.988, 0.018 + (rowInStream + scroll) * rowStepU);
       const pt = sampleFeederStreamInto(streamIdx, u, this.tmpFeederPt);
 
       const nx = -pt.tz;
@@ -2311,7 +2339,8 @@ export class ThreeGameScene {
 
       const walkYaw = -Math.atan2(-pt.tz, -pt.tx);
       const isScrolling = scroll > 0.03;
-      const flockBeat = speciesIdx * 1.65 - rowInStream * 0.11;
+      const stableRow = Math.floor(stableIdx / lanesPerStream);
+      const flockBeat = speciesIdx * 1.65 - stableRow * 0.11;
       const hopFreq = isScrolling ? 7.4 : 5.8;
       const hopPhase = this.animClock * hopFreq + flockBeat;
       const sinHop = Math.sin(hopPhase);
@@ -2319,7 +2348,7 @@ export class ThreeGameScene {
       const hopAmp = (isScrolling ? 0.17 : 0.11) * (feederBunnyScale / 0.72);
       const hopH = Math.pow(absSin, 0.85) * hopAmp;
 
-      const serialSeed = (departedTotal + corral.length + k) * 41 + state.levelNumber * 17;
+      const serialSeed = (streamIdx * 997 + stableIdx) * 41 + state.levelNumber * 17;
       const sp = pickRabbitSpecies(col, serialSeed);
       const stretchF = absSin < 0.15 ? 0.93 : 0.97 + absSin * (isScrolling ? 0.20 : 0.14);
       const pitchRad = Math.cos(hopPhase) * (sinHop >= 0 ? 1 : -1) * (isScrolling ? 0.19 : 0.11);
@@ -2382,6 +2411,57 @@ export class ThreeGameScene {
       );
     }
 
+    // 2C-bis. Royal Giant Bunnies (`Thỏ Khổng Lồ` — ~2.05× scale with 3D Golden Crown, Velvet Cape & Golden Aura Halo!)
+    let giantHaloCount = 0;
+    const giants = state.giantBunnies ?? [];
+    for (let gi = 0; gi < giants.length; gi++) {
+      const gb = giants[gi];
+      if (gb.state !== 'corral') continue;
+      const gScale = Math.max(1.26, corralBunnyScale * 1.98);
+      const gPhase = this.animClock * 4.3 + gb.id * 1.9;
+      const gSin = Math.sin(gPhase);
+      const gAbs = Math.abs(gSin);
+      const gHopH = Math.pow(gAbs, 0.85) * 0.24;
+      const gStretch = gAbs < 0.16 ? 0.90 : 0.96 + gAbs * 0.18;
+      const gXZ = (gScale / Math.sqrt(gStretch)) * 1.08;
+      const gY = gScale * gStretch;
+      const gSpecies = pickRabbitSpecies(gb.color, gb.id * 97 + state.levelNumber * 29);
+
+      this.bunnyBatcher.pushBunny(
+        gb.color,
+        gb.x,
+        gb.y + gHopH,
+        gb.z,
+        gb.yaw,
+        gXZ,
+        gY,
+        gXZ,
+        gSpecies,
+        Math.cos(gPhase) * (gSin >= 0 ? 1 : -1) * 0.15,
+        Math.sin(gPhase * 0.5) * 0.09,
+        gb.id * 2.1,
+        1.05,
+        1.35,
+        0.72,
+        gb.y,
+        3 // Forced Tier 3 Golden Royal Crown & Velvet Mantle!
+      );
+
+      if (giantHaloCount < 6) {
+        const pulse = 0.94 + Math.sin(this.animClock * 4.6 + gb.id) * 0.12;
+        this.tmpPartPos.set(gb.x, gb.y + 0.045, gb.z);
+        this.tmpPartEuler.set(0, this.animClock * 0.9 + gb.id, 0, 'YXZ');
+        this.tmpPartQuat.setFromEuler(this.tmpPartEuler);
+        this.tmpPartScale.set(pulse, 1, pulse);
+        this.tmpPartMat.compose(this.tmpPartPos, this.tmpPartQuat, this.tmpPartScale);
+        this.giantHaloInst.setMatrixAt(giantHaloCount++, this.tmpPartMat);
+      }
+    }
+    this.giantHaloInst.count = giantHaloCount;
+    if (giantHaloCount > 0) {
+      this.giantHaloInst.instanceMatrix.needsUpdate = true;
+    }
+
     // 2D. Seated Bunnies inside Docked & Departing Carts (pushed AFTER corral/feeder/village -> 0 upstream index churn!)
     for (let ci = 0; ci < state.carts.length; ci++) {
       const c = state.carts[ci];
@@ -2396,7 +2476,8 @@ export class ThreeGameScene {
       const maxSocks = seatSockets.length;
       const isDeparting = c.state === 'departing';
       const cheerFreq = isDeparting ? 11.5 : 6.8;
-      const seatBunnyBase = c.capacity >= 24 ? 0.50 : c.capacity >= 16 ? 0.58 : 0.74;
+      const isGiantCart = c.cartClass === 'giant_carrier';
+      const seatBunnyBase = isGiantCart ? 1.24 : c.capacity >= 24 ? 0.50 : c.capacity >= 16 ? 0.58 : 0.74;
       const seatBunnyScale = Math.max(0.34, seatBunnyBase * rScale);
 
       if (c.loadedSlots && c.loadedSlots.length > 0) {
@@ -2431,7 +2512,9 @@ export class ThreeGameScene {
             c.id * 0.9 + sIdx * 1.4,
             isDeparting ? 0.35 : 0.12,
             isDeparting ? 1.55 : 1.05,
-            0.95
+            0.95,
+            undefined,
+            isGiantCart ? 3 : undefined
           );
         }
       } else {
@@ -2474,7 +2557,9 @@ export class ThreeGameScene {
             c.id * 0.9 + sIdx * 1.4,
             isDeparting ? 0.35 : 0.12,
             isDeparting ? 1.55 : 1.05,
-            0.95
+            0.95,
+            undefined,
+            isGiantCart ? 3 : undefined
           );
         }
       }
@@ -2509,15 +2594,18 @@ export class ThreeGameScene {
         invP * invP * fb.startX + 2 * invP * p * gateMidX + p * p * this.tmpEndPos.x;
       const curZ =
         invP * invP * fb.startZ + 2 * invP * p * gateMidZ + p * p * this.tmpEndPos.z;
+      const arcHeight = fb.isGiant ? 2.48 : 1.75;
       const arcY =
-        THREE.MathUtils.lerp(0.22, this.tmpEndPos.y, p) + Math.sin(p * Math.PI) * 1.75;
+        THREE.MathUtils.lerp(0.22, this.tmpEndPos.y, p) + Math.sin(p * Math.PI) * arcHeight;
       const dX = 2 * invP * (gateMidX - fb.startX) + 2 * p * (this.tmpEndPos.x - gateMidX);
       const dZ = 2 * invP * (gateMidZ - fb.startZ) + 2 * p * (this.tmpEndPos.z - gateMidZ);
       const jumpYaw = -Math.atan2(dZ, dX);
       const leapPitch = (0.5 - p) * 0.85;
       const leapRoll = Math.sin(p * Math.PI * 2) * 0.14;
       const flySpecies = pickRabbitSpecies(fb.color, fb.id * 37 + state.levelNumber * 13);
-      const flyScale = Math.max(0.52, corralBunnyScale * 0.96);
+      const flyScale = fb.isGiant
+        ? Math.max(1.22, corralBunnyScale * 1.92)
+        : Math.max(0.52, corralBunnyScale * 0.96);
 
       this.bunnyBatcher.pushBunny(
         fb.color,
@@ -2525,16 +2613,18 @@ export class ThreeGameScene {
         arcY,
         curZ,
         jumpYaw,
-        flyScale * 0.92,
-        flyScale * 1.24,
-        flyScale * 0.92,
+        flyScale * 0.94,
+        flyScale * (fb.isGiant ? 1.18 : 1.24),
+        flyScale * 0.94,
         flySpecies,
         leapPitch,
         leapRoll,
         fb.id * 1.1,
         1.45,
         1.65,
-        0.2
+        0.2,
+        undefined,
+        fb.isGiant ? 3 : undefined
       );
     }
 
@@ -2689,7 +2779,7 @@ export class ThreeGameScene {
         const px = Math.round((this.tmpProjVec.x * 0.5 + 0.5) * w);
         const py = Math.round((-this.tmpProjVec.y * 0.5 + 0.5) * h);
         const slot = this.bayBadgePool[bayUsed++];
-        const text = `${c.isEmergency ? '🚨 ' : ''}${c.loaded}/${c.capacity}`;
+        const text = `${c.loaded}/${c.capacity}`;
         const col1 =
           c.cartClass === 'rainbow'
             ? 'conic-gradient(#FF7D9B,#FFE05C,#6BE2A2,#66BEFF,#BC96FF,#FF7D9B)'
@@ -2749,13 +2839,15 @@ export class ThreeGameScene {
         const slot = this.emergencyBadgePool[emergUsed++];
         const left = c.emergencyMovesLeft ?? 0;
         const urgent = left <= 3;
-        const text = `🚨 ${left}`;
+        const text = `${left}`;
         if (!slot.visible) {
           slot.el.style.display = 'inline-flex';
           slot.visible = true;
         }
         if (slot.lastText !== text) {
-          slot.el.textContent = text;
+          const numEl = slot.el.lastElementChild;
+          if (numEl) numEl.textContent = text;
+          else slot.el.textContent = text;
           slot.lastText = text;
         }
         if (slot.lastUrgent !== urgent) {

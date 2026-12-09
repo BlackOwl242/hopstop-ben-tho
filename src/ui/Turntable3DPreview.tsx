@@ -9,6 +9,7 @@ import {
   getCartStarPerks
 } from '../core/upgradeBonuses';
 import { AppLanguage, tr } from '../i18n/locale';
+import { Rotate360Icon } from './GameIcons';
 import {
   createCartVisualRig,
   getCanonicalCartDimensions,
@@ -126,15 +127,17 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
     } else {
       const dims = getCartDimensions(cartClass);
       const sampleLoaded =
-        cartClass === 'mega_train'
-          ? 12
-          : cartClass === 'mega_coach'
-            ? 8
-            : cartClass === 'articulated_bus'
-              ? 6
-              : cartClass === 'twin_color'
-                ? 4
-                : Math.min(4, dims.capacity);
+        cartClass === 'giant_carrier'
+          ? 1
+          : cartClass === 'mega_train'
+            ? 12
+            : cartClass === 'mega_coach'
+              ? 8
+              : cartClass === 'articulated_bus'
+                ? 6
+                : cartClass === 'twin_color'
+                  ? 4
+                  : Math.min(4, dims.capacity);
       const dummyCart: CartEntity = {
         id: 1,
         cartClass,
@@ -249,8 +252,9 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
           {stagePill}
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-1.5 right-2 rounded-full bg-[#4A3525]/75 px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFFBF5]">
-        {tr(lang, '🔄 Drag 360°', '🔄 Kéo xoay 360°')}
+      <div className="pointer-events-none absolute bottom-1.5 right-2 inline-flex items-center gap-1 rounded-full bg-[#4A3525]/80 px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFFBF5]">
+        <Rotate360Icon className="h-3.5 w-3.5" />
+        <span>{tr(lang, 'Drag 360°', 'Kéo xoay 360°')}</span>
       </div>
     </div>
   );

@@ -1,13 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Compass,
-  Play,
-  RotateCcw,
-  Target,
-  X,
-  ZoomIn,
-  ZoomOut
-} from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import { soundJuice } from './audio/SoundJuiceEngine';
 import {
   AppLanguage,
@@ -96,22 +88,33 @@ import {
 import { DailyRewardModal } from './ui/DailyRewardModal';
 import {
   BalloonVipIcon,
+  CameraTiltIcon,
   CarrotCoinIcon,
   CottageHomeIcon,
+  FocusContrastIcon,
   GearSettingsIcon,
   GoldStarIcon,
+  GraphicsDisplayIcon,
+  GuideBookIcon,
+  HapticsWoodIcon,
   HintLanternIcon,
   HornArrangeIcon,
   MagicOrbJumbleIcon,
   MagnetBoostIcon,
+  RecenterCrosshairIcon,
+  RouteArrowIcon,
   RubyHeartIcon,
   SagaMapIcon,
+  SirenBeaconIcon,
   SoundWoodIcon,
   StreakBadgeIcon,
+  TapHandIcon,
   ToyCameraIcon,
   TreasureChestIcon,
   UndoWoodIcon,
-  WeatherArtIcon
+  WeatherArtIcon,
+  ZoomMinusIcon,
+  ZoomPlusIcon
 } from './ui/GameIcons';
 import { HomeMenuScreen } from './ui/HomeMenuScreen';
 import { PreLevelLaunchOptions, PreLevelSheet } from './ui/PreLevelSheet';
@@ -162,6 +165,7 @@ const DEFAULT_META: PlayerMetaProgress = {
     articulated_bus: 1,
     mega_coach: 1,
     mega_train: 2,
+    giant_carrier: 1,
     twin_color: 1,
     rainbow: 2
   },
@@ -254,11 +258,22 @@ export const App: React.FC = () => {
   const [cloudTransition, setCloudTransition] = useState<CloudTransitionState | null>(null);
   const transitionTimersRef = useRef<number[]>([]);
 
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastBoxRef = useRef<HTMLDivElement | null>(null);
+  const toastTextRef = useRef<HTMLSpanElement | null>(null);
+  const onboardingTipRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const modalOverlayActiveRef = useRef(false);
   const seenDiscoveriesRef = useRef<Set<string>>(new Set(loadSeenDiscoveryIds()));
   const [discoveryModalItems, setDiscoveryModalItems] = useState<FeatureDiscoveryItem[]>([]);
   const [levelSessionTick, setLevelSessionTick] = useState(0);
+  modalOverlayActiveRef.current =
+    discoveryModalItems.length > 0 ||
+    showroomOpen ||
+    sanctuaryOpen ||
+    pauseOpen ||
+    sagaMapOpen ||
+    dailyModalOpen ||
+    preLevelTarget !== null;
 
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   const sceneControllerRef = useRef<ThreeGameScene | null>(null);
@@ -286,23 +301,61 @@ export const App: React.FC = () => {
       }
     }
     if (queueCountSpanRef.current) {
-      const nextText = String(s.queue.length);
+      let waitingGiants = 0;
+      const gList = s.giantBunnies ?? [];
+      for (let i = 0; i < gList.length; i++) {
+        if (gList[i].state === 'corral') waitingGiants++;
+      }
+      const nextText = String(s.queue.length + waitingGiants);
       if (queueCountSpanRef.current.textContent !== nextText) {
         queueCountSpanRef.current.textContent = nextText;
       }
     }
   }, []);
 
-  const showToast = useCallback((msg: string, durationMs = 2800) => {
-    setToastMsg(localizeSimMessage(langRef.current, msg));
+  const hideToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMsg(null);
       toastTimerRef.current = null;
-    }, durationMs);
+    }
+    if (toastBoxRef.current) {
+      toastBoxRef.current.style.opacity = '0';
+      toastBoxRef.current.style.transform = 'translate3d(-50%, 6px, 0) scale(0.97)';
+      toastBoxRef.current.dataset.visible = '0';
+    }
+    if (onboardingTipRef.current) {
+      onboardingTipRef.current.style.opacity = '1';
+    }
   }, []);
+
+  /**
+   * Zero-React-re-render, GPU-composited toast banner!
+   * Updates text + opacity/transform directly via DOM refs so interactive gameplay
+   * notifications NEVER cause a full-App React reconciliation or CSS flexbox reflow!
+   */
+  const showToast = useCallback(
+    (msg: string, durationMs = 2800) => {
+      const localized = localizeSimMessage(langRef.current, msg);
+      if (toastTextRef.current) {
+        toastTextRef.current.textContent = localized;
+      }
+      if (toastBoxRef.current) {
+        toastBoxRef.current.style.opacity = '1';
+        toastBoxRef.current.style.transform = 'translate3d(-50%, 0, 0) scale(1)';
+        toastBoxRef.current.dataset.visible = '1';
+      }
+      if (onboardingTipRef.current) {
+        onboardingTipRef.current.style.opacity = '0';
+      }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      toastTimerRef.current = window.setTimeout(() => {
+        hideToast();
+      }, durationMs);
+    },
+    [hideToast]
+  );
 
   useEffect(() => {
     return () => {
@@ -343,7 +396,19 @@ export const App: React.FC = () => {
       saveLanguage(next);
       return next;
     });
-    setToastMsg(null);
+    hideToast();
+  }, [hideToast]);
+
+  const handleToggleSound = useCallback(() => {
+    const next = !metaRef.current.soundEnabled;
+    soundJuice.setSoundEnabled(next);
+    setMeta(prev => ({ ...prev, soundEnabled: next }));
+  }, []);
+
+  const handleToggleHaptics = useCallback(() => {
+    const next = !metaRef.current.hapticsEnabled;
+    soundJuice.setHapticsEnabled(next);
+    setMeta(prev => ({ ...prev, hapticsEnabled: next }));
   }, []);
 
   const handleOpenPrivacyOptions = useCallback(async () => {
@@ -463,6 +528,8 @@ export const App: React.FC = () => {
       simRef.current = nextSim;
       if (sceneControllerRef.current) {
         sceneControllerRef.current.rebuildForLevel(nextSim, metaRef.current.cartStars);
+        // Paint settled frame 0 immediately so opening a Discovery Modal shows the crisp new board underneath!
+        sceneControllerRef.current.renderFrame(nextSim, metaRef.current.cartStars, 0);
       }
       setLevelSessionTick(v => v + 1);
       forceHudSync();
@@ -729,7 +796,6 @@ export const App: React.FC = () => {
               2600
             );
             soundJuice.playBlockedBump();
-            forceHudSync();
           }
         }
       },
@@ -749,11 +815,26 @@ export const App: React.FC = () => {
     let rafId = 0;
     let lastTime: number | null = null;
     let uiAccum = 0;
+    let modalKeepaliveAccum = 0;
     let pendingHudDirty = false;
 
     const frame = (now: number) => {
       const dt = lastTime === null ? 0 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
       lastTime = now;
+
+      // While a full-screen interactive modal (Discovery, Garage, Pause, etc.) is open, pause simulation
+      // and throttle background 3D repaint to ~5 Hz so the backdrop stays 100% painted (never blanking
+      // WebGL's non-preserved buffer on UI repaints) while giving >91% GPU headroom to 3D modal previews!
+      if (modalOverlayActiveRef.current) {
+        modalKeepaliveAccum += dt;
+        if (modalKeepaliveAccum >= 0.18) {
+          modalKeepaliveAccum = 0;
+          sceneCtrl.renderFrame(simRef.current, metaRef.current.cartStars, 0);
+        }
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+      modalKeepaliveAccum = 0.18;
 
       const sim = simRef.current;
       const stepEv = stepSimulation(sim, dt, {
@@ -970,7 +1051,6 @@ export const App: React.FC = () => {
     } else {
       soundJuice.playBlockedBump();
       showToast(sim.statusMessage, 2200);
-      forceHudSync();
     }
   };
 
@@ -1006,7 +1086,6 @@ export const App: React.FC = () => {
       );
       soundJuice.playBlockedBump();
     }
-    forceHudSync();
   };
 
   const onRefillHearts = () => {
@@ -1381,8 +1460,8 @@ export const App: React.FC = () => {
           graphicsQuality={graphicsQuality}
           showFpsHud={showFpsHud}
           highContrastMode={highContrastMode}
-          onToggleSound={() => setMeta(prev => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
-          onToggleHaptics={() => setMeta(prev => ({ ...prev, hapticsEnabled: !prev.hapticsEnabled }))}
+          onToggleSound={handleToggleSound}
+          onToggleHaptics={handleToggleHaptics}
           onSelectGraphics={onSelectGraphicsQuality}
           onToggleFpsHud={() => setShowFpsHud(v => !v)}
           onToggleHighContrast={onToggleHighContrast}
@@ -1440,7 +1519,8 @@ export const App: React.FC = () => {
                     ref={queueCountSpanRef}
                     className="text-[10.5px] font-black text-[#C26E11] whitespace-nowrap sm:text-[11px]"
                   >
-                    {sim.queue.length}
+                    {sim.queue.length +
+                      (sim.giantBunnies?.filter(g => g.state === 'corral').length ?? 0)}
                   </span>
                 </div>
               </div>
@@ -1457,20 +1537,7 @@ export const App: React.FC = () => {
                 highContrastMode ? '!bg-[#2B2B2B] ring-2 ring-[#FFFDF8]' : 'bg-[#FFFDF8]'
               }`}
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true">
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="9.2"
-                  fill={highContrastMode ? '#2B2B2B' : '#FFFDF8'}
-                  stroke={highContrastMode ? '#FFFFFF' : '#5C3B28'}
-                  strokeWidth="2.3"
-                />
-                <path
-                  d="M12 2.8A9.2 9.2 0 0 1 12 21.2Z"
-                  fill={highContrastMode ? '#FFFFFF' : '#5C3B28'}
-                />
-              </svg>
+              <FocusContrastIcon className="h-6 w-6 sm:h-7 sm:w-7" />
             </button>
 
             <button
@@ -1503,7 +1570,24 @@ export const App: React.FC = () => {
          ===================================================================== */}
       {viewMode === 'playing' && (
         <footer className="pointer-events-none absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-md flex-col gap-1.5 px-2.5 safe-bottom sm:gap-2 sm:px-4">
-          {/* Active Booster Targeting Banner or Transient Toast */}
+          {/* Permanently mounted, GPU-composited, zero-React-re-render interactive toast pill */}
+          <div
+            ref={toastBoxRef}
+            data-visible="0"
+            aria-live="polite"
+            className={`pointer-events-none text-balance absolute bottom-[134px] left-1/2 z-30 w-max max-w-[92%] rounded-2xl border-2 border-[#5C3B28] bg-[#FFFDF8] px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#DFC6A8] transition-[opacity,transform] duration-150 ease-out sm:bottom-[148px] ${
+              sim.targetingBooster || cameraDrawerOpen ? 'invisible' : ''
+            }`}
+            style={{
+              opacity: 0,
+              transform: 'translate3d(-50%, 6px, 0) scale(0.97)',
+              willChange: 'opacity, transform'
+            }}
+          >
+            <span ref={toastTextRef} />
+          </div>
+
+          {/* Active Booster Targeting Banner or Early-Level Onboarding Hint */}
           {sim.targetingBooster ? (
             <div className="pointer-events-auto mx-auto flex max-w-full items-center gap-2 rounded-2xl border-2 border-[#5C3B28] bg-[#FFF6D6] px-3 py-1.5 text-[11.5px] font-black text-[#5C3B28] shadow-[0_3px_0_#D9A01C]">
               <span className="leading-snug">
@@ -1529,31 +1613,43 @@ export const App: React.FC = () => {
                 {tr(lang, 'Cancel', 'Hủy')}
               </button>
             </div>
-          ) : toastMsg && !cameraDrawerOpen ? (
-            <div className="text-balance mx-auto max-w-[96%] rounded-2xl border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#DFC6A8]">
-              {toastMsg}
-            </div>
           ) : !cameraDrawerOpen && discoveryModalItems.length === 0 && sim.levelNumber === 1 && sim.moveCount < 2 ? (
-            <div className="text-balance mx-auto max-w-[96%] rounded-2xl border-2 border-[#E8B84E] bg-[#FFFBEF]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#E5CC94]">
-              {sim.moveCount === 0
-                ? tr(
-                    lang,
-                    '👆 Tap an unblocked car matching the bunnies waiting at the gate!',
-                    '👆 Chạm 1 xe thoáng đường trùng màu đàn thỏ đứng trước cổng!'
-                  )
-                : tr(
-                    lang,
-                    '✨ Great! Keep matching bunnies and leave room across the 4 bays!',
-                    '✨ Chuẩn rồi! Tiếp tục đón thỏ cùng màu và giữ trống 4 ô bến nhé!'
-                  )}
+            <div
+              ref={onboardingTipRef}
+              className="text-balance mx-auto inline-flex max-w-[96%] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#E8B84E] bg-[#FFFBEF]/95 px-3 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#E5CC94] transition-opacity duration-150"
+            >
+              {sim.moveCount === 0 ? (
+                <TapHandIcon className="h-5 w-5 shrink-0" />
+              ) : (
+                <HintLanternIcon className="h-5 w-5 shrink-0" />
+              )}
+              <span>
+                {sim.moveCount === 0
+                  ? tr(
+                      lang,
+                      'Tap an unblocked car matching the bunnies waiting at the gate!',
+                      'Chạm 1 xe thoáng đường trùng màu đàn thỏ đứng trước cổng!'
+                    )
+                  : tr(
+                      lang,
+                      'Great! Keep matching bunnies and leave room across the 4 bays!',
+                      'Chuẩn rồi! Tiếp tục đón thỏ cùng màu và giữ trống 4 ô bến nhé!'
+                    )}
+              </span>
             </div>
           ) : !cameraDrawerOpen && discoveryModalItems.length === 0 && sim.levelNumber === 2 && sim.moveCount < 1 ? (
-            <div className="text-balance mx-auto max-w-[96%] rounded-2xl border-2 border-[#8EC7EE] bg-[#F2FAFF]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#3D5266] shadow-[0_3px_0_#C2DFEE]">
-              {tr(
-                lang,
-                '🧭 Level 2 Tip: Clear outer-rim cars first to unlock the inner spiral!',
-                '🧭 Mẹo Màn 2: Dọn các xe ngoài rìa trước để mở lối cho vòng xe bên trong!'
-              )}
+            <div
+              ref={onboardingTipRef}
+              className="text-balance mx-auto inline-flex max-w-[96%] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#8EC7EE] bg-[#F2FAFF]/95 px-3 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#3D5266] shadow-[0_3px_0_#C2DFEE] transition-opacity duration-150"
+            >
+              <RouteArrowIcon className="h-5 w-5 shrink-0" />
+              <span>
+                {tr(
+                  lang,
+                  'Level 2 Tip: Clear outer-rim cars first to unlock the inner spiral!',
+                  'Mẹo Màn 2: Dọn các xe ngoài rìa trước để mở lối cho vòng xe bên trong!'
+                )}
+              </span>
             </div>
           ) : null}
 
@@ -1588,45 +1684,41 @@ export const App: React.FC = () => {
                   <button
                     onClick={() => {
                       sceneControllerRef.current?.zoomBy(0.76);
-                      forceHudSync();
                     }}
                     aria-label="Phóng to"
                     className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#5C3B28]"
                   >
-                    <ZoomIn className="h-5 w-5" strokeWidth={2.75} />
+                    <ZoomPlusIcon className="h-6 w-6" />
                   </button>
                   <button
                     onClick={() => {
                       sceneControllerRef.current?.zoomBy(1.32);
-                      forceHudSync();
                     }}
                     aria-label="Thu nhỏ"
                     className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#5C3B28]"
                   >
-                    <ZoomOut className="h-5 w-5" strokeWidth={2.75} />
+                    <ZoomMinusIcon className="h-6 w-6" />
                   </button>
                   <button
                     onClick={() => {
                       const ctrl = sceneControllerRef.current;
                       if (!ctrl) return;
                       showToast(ctrl.cycleCameraPitch(), 2200);
-                      forceHudSync();
                     }}
                     aria-label="Đổi góc nghiêng"
                     className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#2D8BC9]"
                   >
-                    <Compass className="h-5 w-5" strokeWidth={2.75} />
+                    <CameraTiltIcon className="h-6 w-6" />
                   </button>
                   <button
                     onClick={() => {
                       sceneControllerRef.current?.resetCamera();
                       setCameraDrawerOpen(false);
-                      forceHudSync();
                     }}
                     aria-label="Căn lại camera"
                     className="game-tile-btn flex h-10 w-10 items-center justify-center rounded-xl text-[#5C3B28]"
                   >
-                    <Target className="h-5 w-5" strokeWidth={2.75} />
+                    <RecenterCrosshairIcon className="h-6 w-6" />
                   </button>
                 </div>
               )}
@@ -1746,10 +1838,13 @@ export const App: React.FC = () => {
         return (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#4A3224]/45 p-3.5 safe-top safe-bottom">
           <div className="game-parchment-panel animate-sheet-up max-h-[88dvh] w-full max-w-sm overflow-y-auto no-scrollbar rounded-[26px] p-4 pt-3 text-center">
-            <div className="game-wood-ribbon mx-auto mb-3 w-fit rounded-2xl px-5 py-1.5 text-[15px] font-black">
-              {failedByEmergency
-                ? tr(lang, '🚨 Emergency Timer Out!', '🚨 Hết giờ xe khẩn cấp!')
-                : tr(lang, 'Plaza Jammed!', 'Kẹt bến mất rồi!')}
+            <div className="game-wood-ribbon mx-auto mb-3 inline-flex w-fit items-center gap-1.5 rounded-2xl px-5 py-1.5 text-[15px] font-black">
+              {failedByEmergency && <SirenBeaconIcon className="h-5 w-5 shrink-0" />}
+              <span>
+                {failedByEmergency
+                  ? tr(lang, 'Emergency Timer Out!', 'Hết giờ xe khẩn cấp!')
+                  : tr(lang, 'Plaza Jammed!', 'Kẹt bến mất rồi!')}
+              </span>
             </div>
 
             <img
@@ -1824,7 +1919,7 @@ export const App: React.FC = () => {
                 onClick={onRetryAfterFail}
                 className="game-tile-btn flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl text-xs font-black text-[#5E3818]"
               >
-                <RotateCcw className="h-4 w-4" strokeWidth={2.5} />
+                <UndoWoodIcon className="h-5 w-5" />
                 <span>{tr(lang, `Retry Level ${sim.levelNumber}`, `Chơi Lại Màn ${sim.levelNumber}`)}</span>
               </button>
             </div>
@@ -2013,26 +2108,44 @@ export const App: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={() => setMeta(prev => ({ ...prev, soundEnabled: !prev.soundEnabled }))}
-                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
+                type="button"
+                onClick={handleToggleSound}
+                aria-pressed={meta.soundEnabled}
+                className={`game-tile-btn flex h-11 items-center justify-between gap-1 rounded-2xl px-2.5 text-xs font-black text-[#4A2812] ${
+                  meta.soundEnabled ? '!bg-[#FFFDF8]' : '!bg-[#F2EAE0]'
+                }`}
               >
-                <SoundWoodIcon muted={!meta.soundEnabled} className="h-5 w-5 shrink-0" />
-                <span className="truncate">
-                  {meta.soundEnabled ? tr(lang, 'Sound: On', 'Âm: Bật') : tr(lang, 'Sound: Off', 'Âm: Tắt')}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <SoundWoodIcon muted={!meta.soundEnabled} className="h-5 w-5 shrink-0" />
+                  <span className="truncate">{tr(lang, 'Sound', 'Âm')}</span>
+                </span>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-black text-white ${
+                    meta.soundEnabled ? 'bg-[#2EC466]' : 'bg-[#A68B73]'
+                  }`}
+                >
+                  {meta.soundEnabled ? tr(lang, 'ON', 'BẬT') : tr(lang, 'OFF', 'TẮT')}
                 </span>
               </button>
 
               <button
-                onClick={() =>
-                  setMeta(prev => ({ ...prev, hapticsEnabled: !prev.hapticsEnabled }))
-                }
-                className="game-tile-btn flex h-11 items-center justify-center gap-1.5 rounded-2xl px-2 text-xs font-black text-[#4A2812]"
+                type="button"
+                onClick={handleToggleHaptics}
+                aria-pressed={meta.hapticsEnabled}
+                className={`game-tile-btn flex h-11 items-center justify-between gap-1 rounded-2xl px-2.5 text-xs font-black text-[#4A2812] ${
+                  meta.hapticsEnabled ? '!bg-[#FFFDF8]' : '!bg-[#F2EAE0]'
+                }`}
               >
-                <GearSettingsIcon className="h-5 w-5 shrink-0" />
-                <span className="truncate">
-                  {meta.hapticsEnabled
-                    ? tr(lang, 'Haptics: On', 'Rung: Bật')
-                    : tr(lang, 'Haptics: Off', 'Rung: Tắt')}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <HapticsWoodIcon muted={!meta.hapticsEnabled} className="h-5 w-5 shrink-0" />
+                  <span className="truncate">{tr(lang, 'Haptics', 'Rung')}</span>
+                </span>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-black text-white ${
+                    meta.hapticsEnabled ? 'bg-[#2EC466]' : 'bg-[#A68B73]'
+                  }`}
+                >
+                  {meta.hapticsEnabled ? tr(lang, 'ON', 'BẬT') : tr(lang, 'OFF', 'TẮT')}
                 </span>
               </button>
             </div>
@@ -2041,10 +2154,7 @@ export const App: React.FC = () => {
             <div className="mt-2 rounded-2xl border-2 border-[#5C3B28] bg-[#FFFFFF] p-2 shadow-[0_3px_0_#DFC7A9]">
               <div className="mb-1.5 flex items-center justify-between px-0.5">
                 <span className="flex items-center gap-1.5 text-[11px] font-black text-[#4A2812]">
-                  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-[#5C3B28]" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="12" rx="2.5" fill="#FFF6D6" />
-                    <path d="M8 20h8M12 16v4" />
-                  </svg>
+                  <GraphicsDisplayIcon className="h-4 w-4 shrink-0" />
                   {tr(lang, 'Graphics', 'Đồ họa')}
                 </span>
                 <button
@@ -2080,14 +2190,13 @@ export const App: React.FC = () => {
             </div>
 
             <button
+              type="button"
               onClick={onToggleHighContrast}
+              aria-pressed={highContrastMode}
               className="game-tile-btn mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-2xl px-3 text-xs font-black text-[#4A2812]"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9.2" fill="#FFFDF8" stroke="#5C3B28" strokeWidth="2.3" />
-                  <path d="M12 2.8A9.2 9.2 0 0 1 12 21.2Z" fill="#5C3B28" />
-                </svg>
+                <FocusContrastIcon className="h-5 w-5 shrink-0" />
                 <span className="truncate">{tr(lang, 'Focus Mode', 'Tương phản cao')}</span>
               </span>
               <span
@@ -2100,6 +2209,7 @@ export const App: React.FC = () => {
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 const activeGuides = detectLevelDiscoveries(simRef.current);
                 setPauseOpen(false);
@@ -2109,8 +2219,8 @@ export const App: React.FC = () => {
                   showToast(
                     tr(
                       lang,
-                      'Standard plaza level — tap unblocked cars matching waiting bunnies!',
-                      'Màn tiêu chuẩn — chạm xe thoáng đường trùng màu đàn thỏ đang chờ!'
+                      'Standard plaza level: tap unblocked cars matching waiting bunnies!',
+                      'Màn tiêu chuẩn: chạm xe thoáng đường trùng màu đàn thỏ đang chờ!'
                     ),
                     2400
                   );
@@ -2119,9 +2229,9 @@ export const App: React.FC = () => {
               className="game-tile-btn mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-2xl !bg-[#FFF8EB] px-3 text-xs font-black text-[#4A2812]"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span className="text-base leading-none">📖</span>
+                <GuideBookIcon className="h-5 w-5 shrink-0" />
                 <span className="truncate">
-                  {tr(lang, 'Level Guide & Special Vehicles', 'Hướng dẫn & Xe đặc biệt màn này')}
+                  {tr(lang, 'Guide & Special Vehicles', 'Hướng dẫn & Xe đặc biệt')}
                 </span>
               </span>
               <span className="shrink-0 rounded-full bg-[#E8A23B] px-2.5 py-0.5 text-[10px] font-black text-white">

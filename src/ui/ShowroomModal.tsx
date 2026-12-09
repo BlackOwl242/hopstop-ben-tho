@@ -25,6 +25,7 @@ import {
   WORLD_THEMES,
   resolveWorldThemeForLevel
 } from '../themes/WorldThemeRegistry';
+import { CarrotCoinIcon, PalettePaintIcon, VehicleThumbIcon } from './GameIcons';
 import { Turntable3DPreview } from './Turntable3DPreview';
 
 interface ShowroomModalProps {
@@ -120,6 +121,14 @@ const CART_CLASSES_ORDER: Array<{
     seatsLabel: '40 Chỗ Đại Tiệc',
     roleDesc: 'Siêu đoàn xe đầu máy 4 trục 2 tầng khổng lồ đón trọn 40 thỏ cùng lúc!',
     baseCost: 260,
+    previewImg: '/assets/sprites/cart_10_iso.png',
+    sampleColor: 'red'
+  },
+  {
+    cls: 'giant_carrier',
+    seatsLabel: 'Thỏ Khổng Lồ',
+    roleDesc: 'Xe Ngai Hoàng Gia 3 trục chuyên chở duy nhất chú Thỏ Khổng Lồ cùng màu!',
+    baseCost: 200,
     previewImg: '/assets/sprites/cart_10_iso.png',
     sampleColor: 'red'
   },
@@ -274,8 +283,9 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
 
                   {/* Single-row color switcher with generous touch targets */}
                   <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#F0E3D2] pt-2">
-                    <span className="shrink-0 whitespace-nowrap text-[11px] font-extrabold text-[#6E523D]">
-                      {tr(lang, '🎨 Coat:', '🎨 Màu lông:')}
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-extrabold text-[#6E523D]">
+                      <PalettePaintIcon className="h-4 w-4 shrink-0" />
+                      <span>{tr(lang, 'Coat:', 'Màu lông:')}</span>
                     </span>
                     <div className="flex items-center gap-1.5">
                       {ALL_BUNNY_COLORS.map(col => {
@@ -387,11 +397,9 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <img
-                            src={item.previewImg}
-                            alt={seatsText}
-                            className="h-11 w-12 shrink-0 object-contain"
-                          />
+                          <div className="flex h-11 w-12 shrink-0 items-center justify-center rounded-xl border-2 border-[#EADBC8] bg-[#FFFDF8]">
+                            <VehicleThumbIcon cartClass={item.cls} className="h-9 w-11" />
+                          </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1">
                               <span className="shrink-0 rounded-md bg-[#F5E6D3] px-1.5 py-0.5 text-[10.5px] font-black">
@@ -417,7 +425,10 @@ export const ShowroomModal: React.FC<ShowroomModalProps> = ({
                             className="cozy-btn shrink-0 rounded-xl bg-[#7AE582] px-2.5 py-1.5 text-[11px] font-black leading-tight text-[#234E26]"
                           >
                             <div>{tr(lang, `Up ★${stars + 1}`, `Nâng ★${stars + 1}`)}</div>
-                            <div className="text-[10.5px]">🥕 {nextCost}</div>
+                            <div className="mt-0.5 inline-flex items-center justify-center gap-0.5 text-[10.5px]">
+                              <CarrotCoinIcon className="h-3.5 w-3.5 shrink-0" />
+                              <span>{nextCost}</span>
+                            </div>
                           </button>
                         ) : (
                           <span className="shrink-0 rounded-xl bg-[#FFF3B0] px-2.5 py-1.5 text-[11px] font-black text-[#9C6B00]">

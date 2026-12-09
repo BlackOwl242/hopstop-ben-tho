@@ -1,4 +1,5 @@
 import React from 'react';
+import { CartClass } from '../core/types';
 import { SeasonId } from '../themes/WorldThemeRegistry';
 
 interface IconProps {
@@ -532,6 +533,463 @@ export const WeatherArtIcon: React.FC<IconProps & { season: SeasonId }> = ({
         />
       ))}
       <circle cx="24" cy="24" r="6" fill="#E6F5FF" stroke={INK} strokeWidth="2.4" />
+    </svg>
+  );
+};
+
+/** Cozy Storybook Vibrating Phone Icon (Haptics On/Off Toggle — replaces off-template Gear!) */
+export const HapticsWoodIcon: React.FC<IconProps & { muted?: boolean }> = ({
+  className = 'w-6 h-6',
+  muted = false
+}) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <rect
+      x="15"
+      y="7"
+      width="18"
+      height="34"
+      rx="4.5"
+      fill={muted ? '#CFC3B6' : '#FFD666'}
+      stroke={INK}
+      strokeWidth="2.6"
+    />
+    <rect
+      x="18.5"
+      y="12"
+      width="11"
+      height="21"
+      rx="2"
+      fill={muted ? '#EFE7DE' : '#FFFDF8'}
+      stroke={INK}
+      strokeWidth="2"
+    />
+    <circle cx="24" cy="36.5" r="1.6" fill={INK} />
+    {muted ? (
+      <path d="M9 11l30 26" stroke="#D93B58" strokeWidth="3.4" strokeLinecap="round" />
+    ) : (
+      <>
+        <path d="M10.5 16c-2.8 4.2-2.8 11.8 0 16" stroke={INK} strokeWidth="2.8" strokeLinecap="round" />
+        <path d="M6.5 20c-1.8 2.5-1.8 5.5 0 8" stroke="#E88B28" strokeWidth="2.6" strokeLinecap="round" />
+        <path d="M37.5 16c2.8 4.2 2.8 11.8 0 16" stroke={INK} strokeWidth="2.8" strokeLinecap="round" />
+        <path d="M41.5 20c1.8 2.5 1.8 5.5 0 8" stroke="#E88B28" strokeWidth="2.6" strokeLinecap="round" />
+      </>
+    )}
+  </svg>
+);
+
+/** Cozy Sunlit Framed Display Icon (Graphics Preset Selector) */
+export const GraphicsDisplayIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <rect x="6" y="8" width="36" height="25" rx="5" fill="#9CE0FF" stroke={INK} strokeWidth="2.6" />
+    <path d="M8 28c5-6 10-7 16-3 5-5 11-5 16 1v5H8v-3Z" fill="#6ED676" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+    <circle cx="15.5" cy="15.5" r="3.5" fill="#FFE052" stroke={INK} strokeWidth="2" />
+    <path d="M24 33v6M16 39h16" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+  </svg>
+);
+
+/** Cozy Split-Circle High-Contrast Focus Medallion */
+export const FocusContrastIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="24" cy="24" r="17" fill="#FFFDF8" stroke={INK} strokeWidth="2.8" />
+    <path d="M24 7a17 17 0 0 1 0 34V7Z" fill={INK} />
+    <circle cx="17" cy="24" r="2.8" fill={INK} />
+    <circle cx="31" cy="24" r="2.8" fill="#FFFDF8" />
+  </svg>
+);
+
+/** Cozy Honey-Gold Speedometer Gauge (Show FPS Toggle) */
+export const FpsGaugeIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <path
+      d="M7 33a17 17 0 1 1 34 0c0 3-2 5-5 5H12c-3 0-5-2-5-5Z"
+      fill="#FFF2CC"
+      stroke={INK}
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+    />
+    <path d="M13 30a11 11 0 0 1 22 0" stroke="#4CD97B" strokeWidth="4" strokeLinecap="round" />
+    <path d="M24 31l7-10" stroke="#F2436A" strokeWidth="3.2" strokeLinecap="round" />
+    <circle cx="24" cy="31" r="3.6" fill="#FFB732" stroke={INK} strokeWidth="2.2" />
+  </svg>
+);
+
+/** Carved Storybook Guide Manual Icon */
+export const GuideBookIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <path d="M8 11c5-2 11-1 16 2 5-3 11-4 16-2v25c-5-2-11-1-16 2-5-3-11-4-16-2V11Z" fill="#FFF6DE" stroke={INK} strokeWidth="2.6" strokeLinejoin="round" />
+    <path d="M24 13v25" stroke={INK} strokeWidth="2.4" />
+    <path d="M13 18h6M13 24h6M29 18h6M29 24h6" stroke="#C98A42" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M31 10v10l3-2.5 3 2.5V10h-6Z" fill="#FF6B8B" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Chunky Golden Royal Crown Icon (Giant Bunny & Giant Carrier) */
+export const RoyalCrownIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <path
+      d="M7 34L5 15l10 8 9-13 9 13 10-8-2 19H7Z"
+      fill="#FFD24C"
+      stroke={INK}
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+    />
+    <rect x="8" y="33" width="32" height="7" rx="3" fill="#E69B19" stroke={INK} strokeWidth="2.4" />
+    <circle cx="24" cy="24.5" r="3.2" fill="#F2436A" stroke={INK} strokeWidth="2" />
+    <circle cx="14.5" cy="27" r="2.2" fill="#4AAEE8" stroke={INK} strokeWidth="1.7" />
+    <circle cx="33.5" cy="27" r="2.2" fill="#4AAEE8" stroke={INK} strokeWidth="1.7" />
+  </svg>
+);
+
+/** Cozy Cartoon Pointer Tap Icon */
+export const TapHandIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="21" cy="11" r="6" fill="#FFE066" stroke="#E59819" strokeWidth="2" />
+    <path
+      d="M19 25V12.5a3 3 0 0 1 6 0V21h3.5a2.8 2.8 0 0 1 2.8 2.8V24h2.7a2.8 2.8 0 0 1 2.8 2.8v5.7c0 6-4.2 10-10.5 10h-4.8c-4.5 0-8-2.8-9.5-7l-2.6-7a2.8 2.8 0 0 1 4.6-2.8L19 25Z"
+      fill="#FFE8D2"
+      stroke={INK}
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Cozy Curved Golden Direction Arrow */
+export const RouteArrowIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="24" cy="24" r="18" fill="#FFF4D4" stroke={INK} strokeWidth="2.6" />
+    <path
+      d="M14 29c2-7 8-11 16-11v-5l9 8.5-9 8.5v-5c-5 0-9 2-11 6l-5-2Z"
+      fill="#4CD97B"
+      stroke={INK}
+      strokeWidth="2.4"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Cozy Pastel Parking Bay Sign ('P') */
+export const ParkingBayIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <rect x="7" y="7" width="34" height="34" rx="9" fill="#4AAEE8" stroke={INK} strokeWidth="2.8" />
+    <path
+      d="M19 34V14h8.5c4.4 0 7.5 2.7 7.5 6.8s-3.1 6.7-7.5 6.7H19"
+      stroke="#FFFDF8"
+      strokeWidth="4.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+/** Chunky Glossy Crimson Emergency Siren Dome */
+export const SirenBeaconIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <path d="M24 5v5M10 11l3.5 3.5M38 11l-3.5 3.5" stroke="#FFAA2B" strokeWidth="3.2" strokeLinecap="round" />
+    <path
+      d="M12 34l2.5-14a9.5 9.5 0 0 1 19 0L36 34H12Z"
+      fill="#FF4763"
+      stroke={INK}
+      strokeWidth="2.6"
+      strokeLinejoin="round"
+    />
+    <ellipse cx="20.5" cy="20.5" rx="2.6" ry="4.5" transform="rotate(14 20.5 20.5)" fill="#FFFFFF" fillOpacity="0.65" />
+    <rect x="8" y="33" width="32" height="8" rx="3.5" fill="#FFF4DE" stroke={INK} strokeWidth="2.6" />
+  </svg>
+);
+
+/** Exact Cozy Vector Match for the 3D Linked 90° Rotator Emblem */
+export const RotatorDiscIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="24" cy="24" r="18" fill="#233763" stroke={INK} strokeWidth="2.6" />
+    <circle cx="24" cy="24" r="13.5" fill="#FFFDF8" />
+    <path d="M16 21a8.5 8.5 0 0 1 14-3.5" stroke="#1890FF" strokeWidth="4" strokeLinecap="round" />
+    <path d="M29.5 13.5l2.5 5.5-5.8-.8 3.3-4.7Z" fill="#1890FF" />
+    <path d="M32 27a8.5 8.5 0 0 1-14 3.5" stroke="#FF922B" strokeWidth="4" strokeLinecap="round" />
+    <path d="M18.5 34.5L16 29l5.8.8-3.3 4.7Z" fill="#FF922B" />
+  </svg>
+);
+
+/** Glossy Sky-Blue Ice Block Icon */
+export const IceCubeIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <rect x="8" y="8" width="32" height="32" rx="7" fill="#7FD8FF" stroke={INK} strokeWidth="2.6" />
+    <rect x="13" y="13" width="22" height="22" rx="4" fill="#C4EEFF" />
+    <path d="M15 21l6-6M19 31l12-12" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" />
+  </svg>
+);
+
+/** Cozy Wooden Auto-Spawner Garage Arch */
+export const GarageArchIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <path d="M9 21v19h30V21L24 9 9 21Z" fill="#FFF2D6" stroke={INK} strokeWidth="2.6" strokeLinejoin="round" />
+    <path d="M5 22L24 7l19 15H5Z" fill="#52C44B" stroke={INK} strokeWidth="2.6" strokeLinejoin="round" />
+    <path d="M16 40V27a8 8 0 0 1 16 0v13H16Z" fill="#D48442" stroke={INK} strokeWidth="2.4" />
+    <path d="M18 31h12M18 35h12" stroke="#FFF2D6" strokeWidth="2.2" strokeLinecap="round" />
+  </svg>
+);
+
+/** Striped Crimson & Cream Crossing Gate Barrier */
+export const BarrierGateIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <rect x="10" y="24" width="6" height="16" rx="2" fill="#FFF2D6" stroke={INK} strokeWidth="2.4" />
+    <rect x="32" y="24" width="6" height="16" rx="2" fill="#FFF2D6" stroke={INK} strokeWidth="2.4" />
+    <rect x="6" y="13" width="36" height="11" rx="4" fill="#FFFDF8" stroke={INK} strokeWidth="2.6" />
+    <path d="M13 13l-4 11h6l4-11h-6ZM25 13l-4 11h6l4-11h-6ZM37 13l-4 11h5l4-11h-5Z" fill="#FF4763" />
+  </svg>
+);
+
+/** Plump Golden Carrot-Bow Key Icon */
+export const GoldenKeyIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="16" cy="24" r="9.5" fill="#FFD447" stroke={INK} strokeWidth="2.6" />
+    <circle cx="16" cy="24" r="3.6" fill="#FFFDF8" stroke={INK} strokeWidth="2.2" />
+    <path d="M25.5 21.5h15.5a2.5 2.5 0 0 1 0 5h-3.5v4.5h-4.5v-4.5h-2.5v3.5h-4.5v-3.5h-.5v-5Z" fill="#FFBE2E" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Warm Golden Stopwatch Icon (Bonus Coin Timer) */
+export const BonusClockIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <rect x="19" y="6" width="10" height="4.5" rx="2" fill="#E59819" stroke={INK} strokeWidth="2.2" />
+    <circle cx="24" cy="26" r="15" fill="#FFD84D" stroke={INK} strokeWidth="2.6" />
+    <circle cx="24" cy="26" r="10.5" fill="#FFFDF8" stroke={INK} strokeWidth="2" />
+    <path d="M24 20v6.5l4.8 3" stroke="#E63956" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Wooden Artist Paint Palette Icon */
+export const PalettePaintIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <path
+      d="M24 8C14 8 7 15 7 24s7 16 16 16c3.2 0 5-1.8 5-4 0-1.3-.6-2.3-.6-3.2 0-1.5 1.2-2.6 2.8-2.6H34c4 0 7-3.1 7-7C41 14.5 33.5 8 24 8Z"
+      fill="#F5D099"
+      stroke={INK}
+      strokeWidth="2.6"
+    />
+    <circle cx="15.5" cy="22" r="2.8" fill="#FF6B8B" stroke={INK} strokeWidth="1.6" />
+    <circle cx="21" cy="15.5" r="2.8" fill="#FFE052" stroke={INK} strokeWidth="1.6" />
+    <circle cx="29.5" cy="16" r="2.8" fill="#4AAEE8" stroke={INK} strokeWidth="1.6" />
+    <circle cx="34" cy="22.5" r="2.8" fill="#4CD97B" stroke={INK} strokeWidth="1.6" />
+  </svg>
+);
+
+/** Chunky Pastel Rainbow Arc Icon */
+export const RainbowArcIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <path d="M8 32a16 16 0 0 1 32 0" stroke="#FF6B8B" strokeWidth="5" strokeLinecap="round" />
+    <path d="M13 32a11 11 0 0 1 22 0" stroke="#FFD84D" strokeWidth="4.6" strokeLinecap="round" />
+    <path d="M18 32a6 6 0 0 1 12 0" stroke="#4AAEE8" strokeWidth="4.2" strokeLinecap="round" />
+    <ellipse cx="11" cy="34" rx="6" ry="4" fill="#FFFDF8" stroke={INK} strokeWidth="2.2" />
+    <ellipse cx="37" cy="34" rx="6" ry="4" fill="#FFFDF8" stroke={INK} strokeWidth="2.2" />
+  </svg>
+);
+
+/** Clean Cozy 360° Spin Arrow Icon */
+export const Rotate360Icon: React.FC<IconProps> = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+    <path d="M4.5 12a7.5 7.5 0 0 1 13.2-4.8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M18 3.5v4.2h-4.2" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M19.5 12a7.5 7.5 0 0 1-13.2 4.8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M6 20.5v-4.2h4.2" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+/** Cozy Template Camera Controls (Replaces thin Lucide icons inside Camera Drawer!) */
+export const ZoomPlusIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="21" cy="21" r="13" fill="#FFF4D6" stroke={INK} strokeWidth="3.2" />
+    <path d="M31 31l10 10" stroke={INK} strokeWidth="4.2" strokeLinecap="round" />
+    <path d="M21 15v12M15 21h12" stroke="#2BB66A" strokeWidth="3.6" strokeLinecap="round" />
+  </svg>
+);
+
+export const ZoomMinusIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="21" cy="21" r="13" fill="#FFF4D6" stroke={INK} strokeWidth="3.2" />
+    <path d="M31 31l10 10" stroke={INK} strokeWidth="4.2" strokeLinecap="round" />
+    <path d="M15 21h12" stroke="#E8604C" strokeWidth="3.6" strokeLinecap="round" />
+  </svg>
+);
+
+export const CameraTiltIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="24" cy="24" r="17" fill="#E6F5FF" stroke={INK} strokeWidth="3" />
+    <path d="M17 31l5-12 12-5-5 12-12 5Z" fill="#FF7B54" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
+    <circle cx="24" cy="24" r="2.5" fill="#FFFDF8" />
+  </svg>
+);
+
+export const RecenterCrosshairIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 48 48" className={className} fill="none" aria-hidden="true">
+    <circle cx="24" cy="24" r="12" fill="#FFF4D6" stroke={INK} strokeWidth="3" />
+    <circle cx="24" cy="24" r="4" fill="#FF6B8B" stroke={INK} strokeWidth="2.2" />
+    <path d="M24 6v7M24 35v7M6 24h7M35 24h7" stroke={INK} strokeWidth="3.2" strokeLinecap="round" />
+  </svg>
+);
+
+/** Distinct Cozy Illustrated Side-Profile Thumbnails for All 13 Collectible Vehicle Classes! */
+export const VehicleThumbIcon: React.FC<IconProps & { cartClass: CartClass }> = ({
+  className = 'w-11 h-11',
+  cartClass
+}) => {
+  if (cartClass === 'giant_carrier') {
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <rect x="5" y="21" width="32" height="10" rx="3" fill="#FF7B9C" stroke={INK} strokeWidth="2.4" />
+        <rect x="6" y="18" width="28" height="4" rx="1.5" fill="#FFD84D" stroke={INK} strokeWidth="2" />
+        <path d="M13 18l-2-7 4 3 3-5 3 5 4-3-2 7H13Z" fill="#FFD84D" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M36 13h9l5 8v10H36V13Z" fill="#FF7B9C" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
+        <rect x="39" y="16" width="6.5" height="6" rx="1.5" fill="#D8F3FF" stroke={INK} strokeWidth="1.8" />
+        {[12, 24, 43].map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="32.5" r="4.8" fill="#5C3B28" stroke={INK} strokeWidth="1.8" />
+            <circle cx={cx} cy="32.5" r="2.1" fill="#FFD84D" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cartClass === 'mega_train') {
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <rect x="4" y="11" width="35" height="20" rx="3.5" fill="#FF6B93" stroke={INK} strokeWidth="2.4" />
+        <rect x="5" y="11" width="33" height="5" rx="2" fill="#FFE066" stroke={INK} strokeWidth="2" />
+        <rect x="8" y="18" width="7" height="5" rx="1" fill="#D8F3FF" stroke={INK} strokeWidth="1.6" />
+        <rect x="18" y="18" width="7" height="5" rx="1" fill="#D8F3FF" stroke={INK} strokeWidth="1.6" />
+        <rect x="28" y="18" width="7" height="5" rx="1" fill="#D8F3FF" stroke={INK} strokeWidth="1.6" />
+        <rect x="38" y="16" width="12" height="15" rx="4" fill="#FF6B93" stroke={INK} strokeWidth="2.4" />
+        <rect x="42" y="10" width="4.5" height="6" rx="1.5" fill="#5C3B28" />
+        <path d="M50 24l4 7h-5v-7h1Z" fill="#FFD84D" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+        {[10, 21, 33, 45].map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="33" r="4.2" fill="#5C3B28" />
+            <circle cx={cx} cy="33" r="1.8" fill="#FFE066" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cartClass === 'mega_coach' || cartClass === 'double_decker') {
+    const fill = cartClass === 'mega_coach' ? '#9C6BFF' : '#FF8C42';
+    const wheels = cartClass === 'mega_coach' ? [12, 24, 43] : [14, 41];
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <rect x="6" y="9" width="44" height="22" rx="5" fill={fill} stroke={INK} strokeWidth="2.4" />
+        <rect x="7" y="18" width="42" height="3.2" fill="#FFFDF8" />
+        {[10, 21, 32, 42].map(x => (
+          <rect key={x} x={x} y="12" width="7" height="5" rx="1.2" fill="#D8F3FF" stroke={INK} strokeWidth="1.5" />
+        ))}
+        {[10, 22, 34].map(x => (
+          <rect key={x} x={x} y="22.5" width="8.5" height="5" rx="1.2" fill="#D8F3FF" stroke={INK} strokeWidth="1.5" />
+        ))}
+        {wheels.map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="32.5" r="4.8" fill="#5C3B28" />
+            <circle cx={cx} cy="32.5" r="2" fill="#FFF2CE" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cartClass === 'articulated_bus' || cartClass === 'wagon') {
+    const fill = cartClass === 'articulated_bus' ? '#4AAEE8' : '#FFB830';
+    const wheels = cartClass === 'articulated_bus' ? [11, 28, 45] : [14, 42];
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <rect x="5" y="15" width="46" height="16" rx="4.5" fill={fill} stroke={INK} strokeWidth="2.4" />
+        {[9, 19, 31, 41].map(x => (
+          <rect key={x} x={x} y="18.5" width="7.5" height="6" rx="1.4" fill="#D8F3FF" stroke={INK} strokeWidth="1.6" />
+        ))}
+        {cartClass === 'articulated_bus' && (
+          <rect x="26.5" y="15.5" width="3" height="15" fill="#FFF4DE" stroke={INK} strokeWidth="1.4" />
+        )}
+        {wheels.map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="32.5" r="4.6" fill="#5C3B28" />
+            <circle cx={cx} cy="32.5" r="1.9" fill="#FFF2CE" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cartClass === 'pickup') {
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <rect x="7" y="21" width="21" height="10" rx="2.5" fill="#4CD97B" stroke={INK} strokeWidth="2.4" />
+        <rect x="9" y="17" width="17" height="4.5" rx="1.5" fill="#D99B58" stroke={INK} strokeWidth="2" />
+        <path d="M27 14h11l6 7v10H27V14Z" fill="#4CD97B" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
+        <rect x="30" y="17" width="7.5" height="6" rx="1.4" fill="#D8F3FF" stroke={INK} strokeWidth="1.8" />
+        {[15, 40].map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="32.5" r="5" fill="#5C3B28" />
+            <circle cx={cx} cy="32.5" r="2.2" fill="#FFF2CE" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cartClass === 'convertible') {
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <path d="M6 21h36l7 4v6H6V21Z" fill="#FFD447" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
+        <path d="M35 21l-4-6" stroke={INK} strokeWidth="2.8" strokeLinecap="round" />
+        <rect x="11" y="24" width="32" height="2.4" rx="1.2" fill="#FFFDF8" />
+        {[15, 41].map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="32.5" r="4.8" fill="#5C3B28" />
+            <circle cx={cx} cy="32.5" r="2.1" fill="#FFF2CE" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cartClass === 'twin_color') {
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <path d="M7 18a4 4 0 0 1 4-4h17v17H7V18Z" fill="#FF7B9C" stroke={INK} strokeWidth="2.4" />
+        <path d="M28 14h15a6 6 0 0 1 6 6v11H28V14Z" fill="#4AAEE8" stroke={INK} strokeWidth="2.4" />
+        <rect x="12" y="17.5" width="11" height="6" rx="1.5" fill="#D8F3FF" stroke={INK} strokeWidth="1.6" />
+        <rect x="33" y="17.5" width="11" height="6" rx="1.5" fill="#D8F3FF" stroke={INK} strokeWidth="1.6" />
+        {[15, 41].map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="32.5" r="4.8" fill="#5C3B28" />
+            <circle cx={cx} cy="32.5" r="2.1" fill="#FFF2CE" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cartClass === 'rainbow') {
+    return (
+      <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+        <rect x="9" y="15" width="38" height="16" rx="7" fill="#FFF4DE" stroke={INK} strokeWidth="2.4" />
+        <path d="M14 21h28" stroke="#FF6B8B" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M14 25h28" stroke="#FFD84D" strokeWidth="3.2" strokeLinecap="round" />
+        <path d="M14 28.5h28" stroke="#4AAEE8" strokeWidth="2.8" strokeLinecap="round" />
+        {[17, 39].map(cx => (
+          <g key={cx}>
+            <circle cx={cx} cy="32.5" r="4.8" fill="#5C3B28" />
+            <circle cx={cx} cy="32.5" r="2.1" fill="#FFE066" />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  // Scooter (2), Stroller Coupe (4), Sunroof Van (6)
+  const bodyColor = cartClass === 'scooter' ? '#FF9248' : cartClass === 'trolley' ? '#4AAEE8' : '#FF8BA7';
+  const bodyW = cartClass === 'scooter' ? 28 : cartClass === 'trolley' ? 40 : 34;
+  const startX = Math.round((56 - bodyW) / 2);
+  return (
+    <svg viewBox="0 0 56 44" className={className} fill="none" aria-hidden="true">
+      <rect x={startX} y="15" width={bodyW} height="16" rx="6" fill={bodyColor} stroke={INK} strokeWidth="2.4" />
+      <rect x={startX + 5} y="18" width={bodyW - 10} height="6" rx="2" fill="#D8F3FF" stroke={INK} strokeWidth="1.8" />
+      {[startX + 7, startX + bodyW - 7].map(cx => (
+        <g key={cx}>
+          <circle cx={cx} cy="32.5" r="4.8" fill="#5C3B28" />
+          <circle cx={cx} cy="32.5" r="2.1" fill="#FFF2CE" />
+        </g>
+      ))}
     </svg>
   );
 };
