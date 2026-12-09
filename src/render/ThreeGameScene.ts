@@ -333,6 +333,7 @@ export class ThreeGameScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
+    this.renderer.info.autoReset = false; // Cumulative per-frame draw-call & triangle telemetry across post-processing passes!
     this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
     this.initProjectedOverlayPools();
@@ -355,10 +356,10 @@ export class ThreeGameScene {
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 4;
-    this.sunLight.shadow.camera.far = 64;
-    this.sunLight.shadow.camera.left = -18;
-    this.sunLight.shadow.camera.right = 18;
-    this.sunLight.shadow.camera.top = 18;
+    this.sunLight.shadow.camera.far = 72;
+    this.sunLight.shadow.camera.left = -25;
+    this.sunLight.shadow.camera.right = 25;
+    this.sunLight.shadow.camera.top = 22;
     this.sunLight.shadow.camera.bottom = -22;
     this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.03;
@@ -570,8 +571,8 @@ export class ThreeGameScene {
     if (this.graphicsQuality === 'smooth') {
       this.maxTargetDpr = Math.min(deviceDpr, 1.15);
     } else if (rtxActive) {
-      // Optimized Retina DPR (1.75x mobile / 2.0x desktop) paired with SMAA + RCAS -> -25% to -36% GPU fragment cost!
-      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.75 : 2.0);
+      // Crisp DPR (1.5x mobile / 1.75x desktop) paired with Hardware MSAA + RCAS -> Retina sharpness at -30% GPU pixel cost!
+      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.5 : 1.75);
     } else {
       this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.5 : 2.0);
     }
@@ -596,24 +597,24 @@ export class ThreeGameScene {
     this.sunLight.shadow.bias = rtxActive ? -0.00035 : -0.0005;
     this.sunLight.shadow.normalBias = rtxActive ? 0.022 : 0.03;
 
-    // Balanced Sunny Daylight Tone Mapping (crisp roads, vivid foliage & zero yellow-white washout!)
+    // Fresh Luminous Sunny Daylight Tone Mapping (matches High's joyful brightness + richer PBR contrast, ZERO washout & ZERO xỉn màu!)
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = rtxActive ? 0.96 : 1.06;
+    this.renderer.toneMappingExposure = rtxActive ? 1.01 : 1.06;
 
     if (rtxActive) {
       if (!this.rtxEnvMap) {
         this.rtxEnvMap = buildOutdoorRtxEnvMap(this.renderer);
       }
       this.scene.environment = this.rtxEnvMap;
-      this.scene.environmentIntensity = 0.56;
+      this.scene.environmentIntensity = 0.42;
     } else {
       this.scene.environment = null;
     }
 
     this.rtxBounceLight.visible = rtxActive;
     this.rtxRimLight.visible = rtxActive;
-    this.rtxBounceLight.intensity = 0.24;
-    this.rtxRimLight.intensity = 0.32;
+    this.rtxBounceLight.intensity = 0.18;
+    this.rtxRimLight.intensity = 0.24;
 
     // Upgrade or restore PBR materials across Vehicles, Rabbits, and World Diorama
     this.cartBatcher.setRtxMode(rtxActive);
@@ -753,7 +754,7 @@ export class ThreeGameScene {
         grass.count = maxCount;
       } else {
         grass.visible = true;
-        grass.count = Math.floor(maxCount * 0.36);
+        grass.count = Math.floor(maxCount * 0.34);
       }
     }
     const clumps = this.stdDiorama?.meadowClumpInst;
@@ -767,7 +768,7 @@ export class ThreeGameScene {
         clumps.count = maxClumps;
       } else {
         clumps.visible = true;
-        clumps.count = Math.floor(maxClumps * 0.45);
+        clumps.count = Math.floor(maxClumps * 0.36);
       }
     }
   }
@@ -1392,17 +1393,17 @@ export class ThreeGameScene {
       const rtxNow = this.isRtxActive();
       this.scene.background = new THREE.Color(0xfff5e4);
       if (rtxNow) {
-        // Calibrated Crisp Golden Daylight (matches High's fresh brightness + deeper sun/shadow relief, ZERO blowout!)
+        // Fresh Radiant Sunlit PBR Daylight (rich travertine bevel contrast + vibrant candy-pastel roofs + crisp 2048px shadows!)
         this.sunLight.color.set(
-          season.id === 'winter' ? '#FFF6E6' : season.id === 'rain' ? '#E4F0FC' : '#FFF1CC'
+          season.id === 'winter' ? '#FFF8EE' : season.id === 'rain' ? '#EBF4FF' : '#FFF6DF'
         );
-        this.sunLight.intensity = season.sunIntensity * 1.18;
-        this.sunLight.position.set(16, 21, 14);
-        this.hemiLight.color.set(season.id === 'winter' ? '#E4F2FF' : '#CFEAFF');
-        this.hemiLight.groundColor.set(season.id === 'winter' ? '#92AEC4' : '#7DB254');
-        this.hemiLight.intensity = season.hemiIntensity * 0.66;
-        this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFE2B4' : season.id === 'winter' ? '#E0F2FF' : '#CFE8FF');
-        this.rtxRimLight.color.set(season.id === 'winter' ? '#F6FBFF' : '#FFE49C');
+        this.sunLight.intensity = season.sunIntensity * 1.14;
+        this.sunLight.position.set(15, 22, 14);
+        this.hemiLight.color.set(season.id === 'winter' ? '#EEF7FF' : '#FFFDF6');
+        this.hemiLight.groundColor.set(season.id === 'winter' ? '#B8D0E4' : '#E2D49C');
+        this.hemiLight.intensity = season.hemiIntensity * 0.78;
+        this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFE8C2' : season.id === 'winter' ? '#E6F5FF' : '#E4F3FF');
+        this.rtxRimLight.color.set(season.id === 'winter' ? '#F8FCFF' : '#FFE4A0');
       } else {
         this.sunLight.color.set(season.sunHex);
         this.sunLight.intensity = season.sunIntensity * 0.92;
@@ -1751,6 +1752,15 @@ export class ThreeGameScene {
     this.currentYawDeg = THREE.MathUtils.damp(this.currentYawDeg, this.targetYawDeg, 6.5, dt);
     this.updateCameraTransform();
 
+    // Auto-upgrade bunnies to the silky 3,380-tri all-quad showroom mesh whenever the player zooms in close!
+    const wantHqBunnies = this.bunnyCloseupActive || this.currentZoom < 0.60;
+    const keepHqBunnies = this.bunnyCloseupActive || this.currentZoom < 0.68;
+    if (wantHqBunnies) {
+      this.bunnyBatcher.setCloseupHq(true);
+    } else if (!keepHqBunnies) {
+      this.bunnyBatcher.setCloseupHq(false);
+    }
+
     if (this.mapTransitionPhase === 'arriving_west') {
       this.mapTransitionElapsed += dt;
       if (this.mapTransitionElapsed > 1.35) {
@@ -1844,14 +1854,14 @@ export class ThreeGameScene {
           if (this.diorama.skyLightningUniform) {
             this.diorama.skyLightningUniform.value = this.lightningFlash;
           }
-          const sunMult = this.isRtxActive() ? 0.72 : 0.82;
+          const sunMult = this.isRtxActive() ? 1.14 : 0.88;
           this.sunLight.intensity = this.activeSeason.sunIntensity * sunMult + this.lightningFlash * 1.4;
         } else {
           this.lightningFlash = 0;
           if (this.diorama.skyLightningUniform) {
             this.diorama.skyLightningUniform.value = 0;
           }
-          const sunMult = this.isRtxActive() ? 0.72 : 0.82;
+          const sunMult = this.isRtxActive() ? 1.14 : 0.88;
           this.sunLight.intensity = this.activeSeason.sunIntensity * sunMult;
         }
 
@@ -2580,7 +2590,8 @@ export class ThreeGameScene {
       }
     }
 
-    // 6. Render via Ultra HDR Pipeline (N8AO + UnrealBloom + SMAA + Neutral + RCAS) or Direct MSAA!
+    // 6. Render via Ultra Hardware-MSAA HDR Pipeline (RenderPass -> Neutral OutputPass -> RCAS) or Direct MSAA!
+    this.renderer.info.reset();
     if (this.isRtxActive() && this.rtxComposer) {
       this.rtxComposer.render();
     } else {

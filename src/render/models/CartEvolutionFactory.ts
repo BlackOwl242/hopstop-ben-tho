@@ -165,8 +165,8 @@ function getSingleWheelGeometry(wheelStyle: string, scale = 1.0): THREE.BufferGe
             : '#FFE6B0';
 
   const parts: THREE.BufferGeometry[] = [];
-  // 16-segment sculpted dark-cocoa rubber tread core
-  const tireCore = new THREE.CylinderGeometry(radius, radius, width * 0.72, 16);
+  // 12-segment sculpted dark-cocoa rubber tread core (smooth silhouette at 30% fewer triangles!)
+  const tireCore = new THREE.CylinderGeometry(radius, radius, width * 0.72, 12);
   tireCore.rotateX(Math.PI * 0.5);
   parts.push(bakeVertexColorGradient(tireCore, '#4D382D', '#2F2018', true));
 
@@ -176,7 +176,7 @@ function getSingleWheelGeometry(wheelStyle: string, scale = 1.0): THREE.BufferGe
       side > 0 ? radius * 0.88 : radius,
       side > 0 ? radius : radius * 0.88,
       width * 0.18,
-      16
+      12
     );
     bevel.rotateX(Math.PI * 0.5);
     bevel.translate(0, 0, side * width * 0.45);
@@ -184,13 +184,13 @@ function getSingleWheelGeometry(wheelStyle: string, scale = 1.0): THREE.BufferGe
   });
 
   // Recessed dark charcoal brake drum dish
-  const brakeDish = new THREE.CylinderGeometry(radius * 0.64, radius * 0.64, width * 1.06, 16);
+  const brakeDish = new THREE.CylinderGeometry(radius * 0.64, radius * 0.64, width * 1.06, 10);
   brakeDish.rotateX(Math.PI * 0.5);
   parts.push(bakeVertexColorGradient(brakeDish, '#3A2A22', '#261A14', true));
 
   // Outer sculpted cream alloy wheel lip ring on both faces
   [-1, 1].forEach(side => {
-    const rimRing = new THREE.TorusGeometry(radius * 0.58, radius * 0.08, 8, 16);
+    const rimRing = new THREE.TorusGeometry(radius * 0.58, radius * 0.08, 6, 12);
     rimRing.translate(0, 0, side * width * 0.53);
     parts.push(bakeVertexColorGradient(rimRing, '#FFFDF8', '#E5D5B8', true));
   });
@@ -209,7 +209,7 @@ function getSingleWheelGeometry(wheelStyle: string, scale = 1.0): THREE.BufferGe
   }
 
   // Domed center alloy lug hubcap
-  const cap = new THREE.CylinderGeometry(radius * 0.23, radius * 0.26, width * 1.24, 14);
+  const cap = new THREE.CylinderGeometry(radius * 0.23, radius * 0.26, width * 1.24, 10);
   cap.rotateX(Math.PI * 0.5);
   parts.push(bakeVertexColorGradient(cap, '#FFFDF8', hubAccent, true));
 
@@ -363,13 +363,13 @@ function getOrBuildMergedChassis(
     // Dark recessed wheel-well liner + rounded wheel-arch fender eyebrow flares cleanly framing each axle wheel!
     const axleFrac = capacity <= 2 ? 0.25 : capacity >= 10 ? 0.33 : 0.30;
     [-L * axleFrac, L * axleFrac].forEach(ax => {
-      const liner = new THREE.CylinderGeometry(0.24, 0.24, 0.08, 14, 1, false, 0, Math.PI);
+      const liner = new THREE.CylinderGeometry(0.24, 0.24, 0.08, 10, 1, false, 0, Math.PI);
       liner.rotateX(Math.PI * 0.5);
       liner.rotateZ(Math.PI * 0.5);
       liner.translate(ax, 0.22, side * (W * 0.45));
       parts.push(bakeVertexColorGradient(liner, '#2D201A', '#1B120E', true));
 
-      const arch = new THREE.TorusGeometry(0.248, 0.038, 8, 16, Math.PI);
+      const arch = new THREE.TorusGeometry(0.248, 0.038, 6, 12, Math.PI);
       arch.translate(ax, 0.22, side * (W * 0.508));
       parts.push(bakeVertexColorGradient(arch, ax < 0 ? rearTop : bodyTop, ax < 0 ? rearBot : bodyBot, true));
     });

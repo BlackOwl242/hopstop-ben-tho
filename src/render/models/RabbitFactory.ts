@@ -438,11 +438,12 @@ function applyRabbitCoatTintShaderPatch(
 
     shader.vertexShader =
       RABBIT_VERTEX_ANIM_DECLARATIONS +
-      'varying vec3 vBunnyLocalPos;\nvarying float vBlinkSeed;\nvarying float vWhiskerFlag;\n' +
+      'varying vec3 vBunnyLocalPos;\nvarying vec3 vBunnyLocalNormal;\nvarying float vBlinkSeed;\nvarying float vWhiskerFlag;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vBunnyLocalPos = position;
+         vBunnyLocalNormal = normalize( normal + vec3( 1e-5 ) );
          vWhiskerFlag = aEarRig.w;
          ${RABBIT_VERTEX_ANIM_BODY}
          #ifdef USE_INSTANCING
@@ -457,15 +458,15 @@ function applyRabbitCoatTintShaderPatch(
          vec3 nView = normalize(vNormal + vec3(1e-5));
          vec3 vDir = normalize(vViewPosition + vec3(1e-5));
          float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
-         // Textured Backlit Golden Peach-Fuzz Fur Silhouette Halo + Dewy Liquid-Glass Eye Sparkle!
-         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.1);
-         float fuzzTex = mix(0.75, 1.25, bunnyFurStrand);
-         vec3 furHalo = diffuseColor.rgb * vec3(1.16, 1.08, 0.86) * (0.065 + velvetRim * 0.24 * fuzzTex) * (1.0 - bunnyEyeGloss);
+         // Silky Backlit Golden Peach-Fuzz Velvet Rim + Living Liquid-Glass Eye Sparkle!
+         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.3);
+         float fuzzTex = mix(0.88, 1.12, bunnyFurStrand);
+         vec3 furHalo = diffuseColor.rgb * vec3(1.14, 1.07, 0.88) * (0.055 + velvetRim * 0.20 * fuzzTex) * (1.0 - bunnyEyeGloss);
          // Warm translucent rose subsurface glow inside pink nose & soft inner ears!
          vec3 pinkSub = vec3(1.0, 0.48, 0.56) * bunnyPinkSoft * 0.14;
-         // Crisp twin sunlit sky specular glint on living liquid-glass bunny eyes!
+         // Crisp sunlit sky specular glint on living liquid-glass bunny eyes!
          vec3 eyeHalf = normalize(normalize(vec3(0.42, 0.64, 0.64)) + vDir);
-         float eyeSpark = pow(max(0.0001, dot(nView, eyeHalf)), 72.0) * 1.45 * bunnyEyeGloss;
+         float eyeSpark = pow(max(0.0001, dot(nView, eyeHalf)), 78.0) * 1.40 * bunnyEyeGloss;
          totalEmissiveRadiance += furHalo + pinkSub + vec3(1.0, 0.99, 0.95) * eyeSpark;`
       : `#include <emissivemap_fragment>
          vec3 nView = normalize(vNormal + vec3(1e-5));
@@ -477,7 +478,7 @@ function applyRabbitCoatTintShaderPatch(
          totalEmissiveRadiance += diffuseColor.rgb * (0.17 * (1.0 - inkEdge));`;
 
     let frag =
-      'uniform vec3 uCoatColor;\nuniform float uRimStrength;\nuniform float uTime;\nuniform sampler2D uFurDetailMap;\nvarying vec3 vBunnyLocalPos;\nvarying float vBlinkSeed;\nvarying float vWhiskerFlag;\n' +
+      'uniform vec3 uCoatColor;\nuniform float uRimStrength;\nuniform float uTime;\nuniform sampler2D uFurDetailMap;\nvarying vec3 vBunnyLocalPos;\nvarying vec3 vBunnyLocalNormal;\nvarying float vBlinkSeed;\nvarying float vWhiskerFlag;\n' +
       shader.fragmentShader
         .replace(
           '#include <color_fragment>',
@@ -496,19 +497,25 @@ function applyRabbitCoatTintShaderPatch(
                targetCoat *= vColor;
              #endif
 
-             // Seamless continuous object-space directional groomed fur strands (ZERO UV seams!)
-             vec2 furObjUv = vec2( atan( vBunnyLocalPos.z, vBunnyLocalPos.x + 1e-4 ) * 1.25, vBunnyLocalPos.y * 5.4 );
-             vec3 furSample = texture2D( uFurDetailMap, furObjUv ).rgb;
-             bunnyFurStrand = dot( furSample, vec3( 0.3333 ) );
-             float groomedLockShade = mix( 0.84, 1.13, smoothstep( 0.56, 0.99, bunnyFurStrand ) );
+             // TRUE 3-AXIS TRI-PLANAR OBJECT-SPACE PLUSH VELVET MICRO-TEXTURE (ZERO UV seams, ZERO stripes!)
+             vec3 triW = pow( abs( normalize( vBunnyLocalNormal + vec3( 1e-5 ) ) ), vec3( 4.0 ) );
+             triW /= max( triW.x + triW.y + triW.z, 1e-4 );
+             float furScale = 4.6;
+             float sXY = dot( texture2D( uFurDetailMap, vBunnyLocalPos.xy * furScale ).rgb, vec3( 0.3333 ) );
+             float sYZ = dot( texture2D( uFurDetailMap, vBunnyLocalPos.yz * furScale ).rgb, vec3( 0.3333 ) );
+             float sXZ = dot( texture2D( uFurDetailMap, vBunnyLocalPos.xz * furScale ).rgb, vec3( 0.3333 ) );
+             bunnyFurStrand = sYZ * triW.x + sXZ * triW.y + sXY * triW.z;
+             // Subtle fine velvety micro-tuft depth strictly on fur coat (NEVER bands hats, ears or face!)
+             float furActive = smoothstep( 0.35, 0.85, coatMask );
+             float groomedLockShade = mix( 0.93, 1.07, smoothstep( 0.62, 0.98, bunnyFurStrand ) );
 
-             // Sunlit, vivid saturated plush fur shading with groomed combed micro-tuft depth!
+             // Smooth sunlit plush shading matching Pixar velvety toys
              float furLuma = clamp( dot( sampledDiffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.0, 1.0 );
-             float furMicroShade = mix( 0.84, 1.10, smoothstep( 0.30, 0.96, furLuma ) ) * mix( 1.0, groomedLockShade, coatMask );
+             float furMicroShade = mix( 0.88, 1.08, smoothstep( 0.28, 0.96, furLuma ) ) * mix( 1.0, groomedLockShade, furActive );
              float heightBright = smoothstep( 0.05, 0.64, vBunnyLocalPos.y );
-             vec3 sunlitCoat = mix( targetCoat * 0.94, targetCoat * 1.16, heightBright );
+             vec3 sunlitCoat = mix( targetCoat * 0.95, targetCoat * 1.12, heightBright );
              vec3 richCoat = sunlitCoat * furMicroShade;
-             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.06, richCoat, coatMask );
+             vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.04, richCoat, coatMask );
 
              // Detect sparkling liquid-glass eyes & warm translucent pink nose/inner-ears!
              bool inEyeBox = coatMask < 0.08 && vBunnyLocalPos.x > 0.105 && vBunnyLocalPos.y > 0.422 && vBunnyLocalPos.y < 0.515 && abs( vBunnyLocalPos.z ) > 0.068 && abs( vBunnyLocalPos.z ) < 0.152;
@@ -521,7 +528,7 @@ function applyRabbitCoatTintShaderPatch(
 
              // Silky pearlescent 3D rabbit whiskers!
              if ( vWhiskerFlag > 0.85 ) {
-               finalAlbedo = vec3( 0.99, 0.96, 0.91 );
+               finalAlbedo = vec3( 0.98, 0.95, 0.90 );
                bunnyEyeGloss = 0.0;
                bunnyPinkSoft = 0.0;
              }
@@ -670,20 +677,21 @@ function extractSpeciesGeometriesFromGltf(
               baseNonIdx.deleteAttribute(attr);
             }
           }
+          // Append 6 sleek curved 3D rabbit whiskers tucked neatly along the lower muzzle cheeks!
           const whiskerGeos: THREE.BufferGeometry[] = [baseNonIdx];
           for (const side of [-1, 1]) {
             const whiskerSpecs: Array<[number, number, number]> = [
-              [0.440, 0.18, 0.108],
-              [0.429, 0.02, 0.122],
-              [0.418, -0.15, 0.104]
+              [0.431, 0.10, 0.078],
+              [0.421, -0.02, 0.088],
+              [0.411, -0.14, 0.074]
             ];
             for (const [wy, pitchY, wLen] of whiskerSpecs) {
-              const wg = new THREE.ConeGeometry(0.0042, wLen, 4, 1);
+              const wg = new THREE.ConeGeometry(0.0028, wLen, 4, 1);
               wg.translate(0, wLen * 0.5, 0);
-              wg.rotateX(side * (Math.PI * 0.5 - 0.18));
+              wg.rotateX(side * (Math.PI * 0.5 - 0.14));
               wg.rotateZ(pitchY);
-              wg.rotateY(side * -0.16);
-              wg.translate(0.205, wy, side * 0.068);
+              wg.rotateY(side * -0.28);
+              wg.translate(0.194, wy, side * 0.068);
               const wn = wg.toNonIndexed();
               wn.computeVertexNormals();
               const wCount = wn.attributes.position.count;
@@ -776,26 +784,21 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       );
       sharedInstancedCoatMat = instMat;
 
-      // Physically-Based Backlit Groomed Plush Fur + Sparkling Liquid-Glass Eyes for Ultra Mode!
-      const furPbr = getRabbitGroomedFurPbr();
-      const furNormal = furPbr?.normalMap ?? getVelvetFurNormalMap();
+      // Silky Backlit Tri-Planar Velvet Plush Material (NO stretched atlas normalMap stripes!) + Sparkling Glass Eyes!
       const rtxInstMat = new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
         map: loadedTex,
-        normalMap: furNormal,
-        normalScale: new THREE.Vector2(0.76, 0.76),
-        roughnessMap: furPbr?.roughnessMap ?? null,
-        roughness: 0.76,
+        roughness: 0.78,
         metalness: 0.0,
         sheen: 1.0,
-        sheenRoughness: 0.36,
-        sheenColor: new THREE.Color('#FFF4D6'),
-        envMapIntensity: 0.80
+        sheenRoughness: 0.34,
+        sheenColor: new THREE.Color('#FFF5DC'),
+        envMapIntensity: 0.72
       });
       applyRabbitCoatTintShaderPatch(
         rtxInstMat,
         new THREE.Color(0xffffff),
-        'ultra-rabbit-inst-plush-v5-groomed',
+        'ultra-rabbit-inst-plush-v6-triplanar',
         0.20,
         true
       );
@@ -805,20 +808,17 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
         const cMat = new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
           map: loadedTex,
-          normalMap: furNormal,
-          normalScale: new THREE.Vector2(0.78, 0.78),
-          roughnessMap: furPbr?.roughnessMap ?? null,
-          roughness: 0.74,
+          roughness: 0.76,
           metalness: 0.0,
           sheen: 1.0,
-          sheenRoughness: 0.34,
-          sheenColor: new THREE.Color('#FFF4D6'),
-          envMapIntensity: 0.82
+          sheenRoughness: 0.32,
+          sheenColor: new THREE.Color('#FFF5DC'),
+          envMapIntensity: 0.74
         });
         applyRabbitCoatTintShaderPatch(
           cMat,
           linearCoatColors[col],
-          'ultra-rabbit-single-plush-v5-groomed',
+          'ultra-rabbit-single-plush-v6-triplanar',
           0.20,
           true
         );
@@ -1069,7 +1069,7 @@ export class BunnyInstancedBatcher {
         inst.geometry.dispose();
         inst.geometry = finalGeo;
         inst.material = instMat;
-        inst.castShadow = this.rtxMode;
+        inst.castShadow = false; // Bunnies already render grounded soft shadows via shadowInst (saves ~140k shadow tris!)
         inst.receiveShadow = this.rtxMode;
       }
     }

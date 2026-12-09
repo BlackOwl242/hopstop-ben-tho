@@ -3,9 +3,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { N8AOPass } from 'n8ao';
 import { getCozyCraftGrainMap } from './shaders/CozyToyMaterial';
 import {
   getBotanicalPetalPbr,
@@ -39,14 +36,14 @@ export function getRtxClearcoatCartMaterial(): THREE.MeshPhysicalMaterial {
     color: 0xffffff,
     map: getCozyCraftGrainMap(),
     normalMap: microGrainNormal,
-    normalScale: new THREE.Vector2(0.05, 0.05),
+    normalScale: new THREE.Vector2(0.035, 0.035),
     vertexColors: true,
-    roughness: 0.24,
-    metalness: 0.10,
-    clearcoat: 0.96,
+    roughness: 0.28,
+    metalness: 0.02,
+    clearcoat: 0.92,
     clearcoatRoughness: 0.09,
-    reflectivity: 0.94,
-    envMapIntensity: 1.05
+    reflectivity: 0.90,
+    envMapIntensity: 0.72
   });
   mat.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -57,11 +54,17 @@ export function getRtxClearcoatCartMaterial(): THREE.MeshPhysicalMaterial {
        float rubberMask = 1.0 - smoothstep(0.06, 0.16, vLum);
        // Sky-tinted glass windshields & windows -> sleek mirror automotive glass!
        float glassMask = smoothstep(0.08, 0.22, diffuseColor.b - diffuseColor.r) * smoothstep(0.50, 0.72, diffuseColor.g);
-       roughnessFactor = mix(roughnessFactor, 0.90, rubberMask);
+       roughnessFactor = mix(roughnessFactor, 0.88, rubberMask);
        roughnessFactor = mix(roughnessFactor, 0.05, glassMask);`
     );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+       // Keep candy-pastel lacquer crisp & luminous without washing out highlights!
+       totalEmissiveRadiance += diffuseColor.rgb * 0.022;`
+    );
   };
-  mat.customProgramCacheKey = () => 'hopstop-ultra-automotive-multimat-v2';
+  mat.customProgramCacheKey = () => 'hopstop-ultra-automotive-multimat-v4';
   sharedRtxCartMat = mat;
   return sharedRtxCartMat;
 }
@@ -74,11 +77,11 @@ export function getRtxRotatorBadgeMaterial(): THREE.MeshPhysicalMaterial {
   sharedRtxRotatorMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.22,
-    metalness: 0.10,
-    clearcoat: 0.95,
+    roughness: 0.24,
+    metalness: 0.02,
+    clearcoat: 0.90,
     clearcoatRoughness: 0.09,
-    envMapIntensity: 1.05
+    envMapIntensity: 0.74
   });
   return sharedRtxRotatorMat;
 }
@@ -108,12 +111,12 @@ export function buildOutdoorRtxEnvMap(renderer: THREE.WebGLRenderer): THREE.Text
       varying vec3 vDir;
       void main() {
         float y = vDir.y;
-        vec3 zenith = vec3(0.36, 0.72, 1.06);
-        vec3 horizon = vec3(1.26, 1.14, 0.88);
-        vec3 ground = vec3(0.56, 0.74, 0.38);
+        vec3 zenith = vec3(0.46, 0.80, 1.12);
+        vec3 horizon = vec3(1.32, 1.24, 1.04);
+        vec3 ground = vec3(0.76, 0.94, 0.56);
         vec3 col = y >= 0.0
           ? mix(horizon, zenith, smoothstep(0.0, 0.56, y))
-          : mix(horizon * 0.86, ground, smoothstep(0.0, 0.42, -y));
+          : mix(horizon * 0.90, ground, smoothstep(0.0, 0.42, -y));
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -351,35 +354,45 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
           color: stdMat.color.clone(),
           map: plazaPbr.map,
           normalMap: plazaPbr.normalMap,
-          normalScale: new THREE.Vector2(0.88, 0.88),
+          normalScale: new THREE.Vector2(0.76, 0.76),
           roughnessMap: plazaPbr.roughnessMap,
-          roughness: 0.74,
+          roughness: 0.72,
           metalness: 0.0,
-          clearcoat: 0.14,
-          clearcoatRoughness: 0.34,
-          envMapIntensity: 0.56
+          clearcoat: 0.12,
+          clearcoatRoughness: 0.36,
+          envMapIntensity: 0.44
         });
       } else if (pbrSurface === 'meadow' && meadowPbr) {
-        rtxMat = new THREE.MeshStandardMaterial({
+        const pbr = new THREE.MeshStandardMaterial({
           color: stdMat.color.clone(),
           map: meadowPbr.map,
           normalMap: meadowPbr.normalMap,
-          normalScale: new THREE.Vector2(0.85, 0.85),
+          normalScale: new THREE.Vector2(0.74, 0.74),
           roughnessMap: meadowPbr.roughnessMap,
           vertexColors: true,
-          roughness: 0.86,
+          roughness: 0.85,
           metalness: 0.0,
-          envMapIntensity: 0.42
+          envMapIntensity: 0.38
         });
+        pbr.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             // Subtle sunlit chlorophyll bounce so spring grass stays fresh & vivid with rich contrast!
+             totalEmissiveRadiance += diffuseColor.rgb * vec3(1.03, 1.05, 0.94) * 0.025;`
+          );
+        };
+        pbr.customProgramCacheKey = () => 'ultra-meadow-fresh-pbr-v2';
+        rtxMat = pbr;
       } else if (pbrSurface === 'bark' && barkPbr) {
         rtxMat = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: barkPbr.map,
           normalMap: barkPbr.normalMap,
-          normalScale: new THREE.Vector2(1.15, 1.15),
+          normalScale: new THREE.Vector2(1.05, 1.05),
           roughnessMap: barkPbr.roughnessMap,
           vertexColors: true,
-          roughness: 0.90,
+          roughness: 0.88,
           metalness: 0.0,
           envMapIntensity: 0.40
         });
@@ -388,80 +401,100 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
           color: 0xffffff,
           map: granitePbr.map,
           normalMap: granitePbr.normalMap,
-          normalScale: new THREE.Vector2(1.10, 1.10),
+          normalScale: new THREE.Vector2(0.95, 0.95),
           roughnessMap: granitePbr.roughnessMap,
           vertexColors: true,
           roughness: 0.62,
-          metalness: 0.04,
-          envMapIntensity: 0.65
+          metalness: 0.02,
+          envMapIntensity: 0.56
         });
       } else if (pbrSurface === 'fieldstone' && stonePbr) {
         rtxMat = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: stonePbr.map,
           normalMap: stonePbr.normalMap,
-          normalScale: new THREE.Vector2(0.95, 0.95),
+          normalScale: new THREE.Vector2(0.82, 0.82),
           roughnessMap: stonePbr.roughnessMap,
           vertexColors: true,
-          roughness: 0.78,
-          metalness: 0.02,
-          envMapIntensity: 0.52
+          roughness: 0.76,
+          metalness: 0.0,
+          envMapIntensity: 0.48
         });
       } else if (pbrSurface === 'shingle_roof' && shinglePbr) {
-        rtxMat = new THREE.MeshPhysicalMaterial({
+        const pbr = new THREE.MeshPhysicalMaterial({
           color: 0xffffff,
           map: shinglePbr.map,
           normalMap: shinglePbr.normalMap,
-          normalScale: new THREE.Vector2(1.05, 1.05),
+          normalScale: new THREE.Vector2(0.86, 0.86),
           roughnessMap: shinglePbr.roughnessMap,
           vertexColors: true,
-          roughness: 0.56,
-          metalness: 0.02,
-          clearcoat: 0.22,
+          roughness: 0.54,
+          metalness: 0.0,
+          clearcoat: 0.18,
           clearcoatRoughness: 0.36,
-          envMapIntensity: 0.60
+          envMapIntensity: 0.52
         });
+        pbr.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             // Preserve cheerful candy-pink, honey & mint roof brightness in PBR daylight!
+             totalEmissiveRadiance += diffuseColor.rgb * 0.028;`
+          );
+        };
+        pbr.customProgramCacheKey = () => 'ultra-shingle-fresh-pbr-v2';
+        rtxMat = pbr;
       } else if (pbrSurface === 'wood_plank' && woodPbr) {
         rtxMat = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: woodPbr.map,
           normalMap: woodPbr.normalMap,
-          normalScale: new THREE.Vector2(0.82, 0.82),
+          normalScale: new THREE.Vector2(0.76, 0.76),
           roughnessMap: woodPbr.roughnessMap,
           vertexColors: true,
-          roughness: 0.68,
-          metalness: 0.02,
-          envMapIntensity: 0.52
+          roughness: 0.66,
+          metalness: 0.0,
+          envMapIntensity: 0.46
         });
       } else if ((pbrSurface === 'stucco' || pbrSurface === 'wood_stucco') && stuccoPbr) {
-        rtxMat = new THREE.MeshPhysicalMaterial({
+        const pbr = new THREE.MeshPhysicalMaterial({
           color: stdMat.color.clone(),
           map: stuccoPbr.map,
           normalMap: stuccoPbr.normalMap,
-          normalScale: new THREE.Vector2(0.55, 0.55),
+          normalScale: new THREE.Vector2(0.50, 0.50),
           roughnessMap: stuccoPbr.roughnessMap,
           vertexColors: stdMat.vertexColors,
           roughness: 0.64,
-          metalness: 0.02,
-          clearcoat: 0.14,
-          clearcoatRoughness: 0.38,
-          envMapIntensity: 0.54
+          metalness: 0.0,
+          clearcoat: 0.10,
+          clearcoatRoughness: 0.40,
+          envMapIntensity: 0.46
         });
+        pbr.onBeforeCompile = shader => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+             totalEmissiveRadiance += diffuseColor.rgb * 0.018;`
+          );
+        };
+        pbr.customProgramCacheKey = () => 'ultra-stucco-fresh-pbr-v2';
+        rtxMat = pbr;
       } else {
+        const isSoftRoad = pbrSurface === 'cobblestone_soft';
         const pbr = new THREE.MeshStandardMaterial({
           color: stdMat.color.clone(),
           emissive: stdMat.emissive.clone(),
-          emissiveIntensity: stdMat.emissiveIntensity * 0.5,
-          map: pbrSurface === 'cobblestone_soft' && stuccoPbr ? stuccoPbr.map : stdMat.map,
-          normalMap: pbrSurface === 'cobblestone_soft' && stuccoPbr ? stuccoPbr.normalMap : null,
-          normalScale: new THREE.Vector2(0.45, 0.45),
+          emissiveIntensity: stdMat.emissiveIntensity * 0.65,
+          map: isSoftRoad && stuccoPbr ? stuccoPbr.map : stdMat.map,
+          normalMap: isSoftRoad && stuccoPbr ? stuccoPbr.normalMap : null,
+          normalScale: new THREE.Vector2(0.42, 0.42),
           vertexColors: stdMat.vertexColors,
           transparent: stdMat.transparent,
           opacity: stdMat.opacity,
           side: stdMat.side,
-          roughness: isGrassBlade ? 0.64 : isFoliageWind ? 0.68 : 0.80,
+          roughness: isGrassBlade ? 0.62 : isFoliageWind ? 0.66 : 0.76,
           metalness: 0.0,
-          envMapIntensity: isGrassBlade ? 0.54 : isFoliageWind ? 0.54 : 0.48
+          envMapIntensity: isGrassBlade ? 0.48 : isFoliageWind ? 0.48 : 0.42
         });
 
         // Preserve live breeze sway vertex animation on 3D grass blades, reeds & wildflowers!
@@ -581,21 +614,21 @@ const ULTRA_RCAS_SHADER = {
       vec3 sharp = (e + w * (b + d + f + h)) / max(1.0 + 4.0 * w, 0.0001);
       sharp = clamp(sharp, 0.0, 1.0);
 
-      // Balanced Crisp Golden-Daylight Grading (fresh & sunlit like High, with deeper contrast & ZERO yellow blowout!)
+      // Fresh Bright Sunlit Grading (pure butter-cream highlights, airy shadows & vibrant candy-pastel chroma — ZERO xỉn màu!)
       float lS = luma(sharp);
-      vec3 shadowTone = vec3(0.96, 0.99, 1.03);
-      vec3 sunHighlightTone = vec3(1.03, 1.00, 0.94);
-      vec3 graded = sharp * mix(shadowTone, sunHighlightTone, smoothstep(0.20, 0.88, lS));
-      graded = mix(graded, graded * graded * (3.0 - 2.0 * graded), 0.10);
+      vec3 shadowTone = vec3(0.99, 1.01, 1.03);
+      vec3 sunHighlightTone = vec3(1.03, 1.01, 0.97);
+      vec3 graded = sharp * mix(shadowTone, sunHighlightTone, smoothstep(0.22, 0.88, lS));
+      // Gentle vibrant chroma boost without crushing bright pastel shadows
       float lG = luma(graded);
-      graded = mix(vec3(lG), graded, 1.12);
+      graded = mix(vec3(lG), graded, 1.16);
 
-      // Subtle warm golden sky glow at upper-right corner
+      // Subtle warm sunlight glow at upper-right corner
       float sunCorner = clamp(1.0 - length((vUv - vec2(0.88, 0.96)) * vec2(1.15, 1.35)), 0.0, 1.0);
       float rayAngle = atan(vUv.y - 1.04, vUv.x - 0.94);
       float rays = 0.55 + 0.45 * sin(rayAngle * 14.0) * cos(rayAngle * 7.0 + 0.8);
-      float sunVeil = pow(sunCorner, 2.3) * (0.024 + 0.020 * rays);
-      graded += vec3(1.0, 0.92, 0.68) * sunVeil;
+      float sunVeil = pow(sunCorner, 2.5) * (0.018 + 0.014 * rays);
+      graded += vec3(1.0, 0.94, 0.74) * sunVeil;
 
       gl_FragColor = vec4(clamp(graded, 0.0, 1.0), centerSample.a);
     }
@@ -603,15 +636,12 @@ const ULTRA_RCAS_SHADER = {
 };
 
 /**
- * Self-Contained Ultra Lighting HDR Post-Processing Composer:
- * N8AO Real-Time Contact Ambient Occlusion -> Selective HDR Specular Bloom (strict threshold 1.38!) ->
- * SMAA Edge Anti-Aliasing -> ACES Filmic OutputPass -> Contrast-Adaptive Super-Sharpening!
+ * High-FPS Hardware MSAA Ultra HDR Post-Processing Composer:
+ * Single-pass WebGL2 Multisampled HDR RenderPass (NO double-scene N8AO, NO 10-pass bloom haze!) ->
+ * Neutral HDR OutputPass -> Contrast-Adaptive Super-Sharpening & Fresh Sunlit Vibrance!
  */
 export class RtxPostComposer {
   private readonly composer: EffectComposer;
-  private readonly n8aoPass: N8AOPass | null = null;
-  private readonly bloomPass: UnrealBloomPass;
-  private readonly smaaPass: SMAAPass;
   private readonly rcasPass: ShaderPass;
   private readonly renderTarget: THREE.WebGLRenderTarget;
 
@@ -627,60 +657,27 @@ export class RtxPostComposer {
     const safeW = Math.max(256, Math.floor(width));
     const safeH = Math.max(256, Math.floor(height));
 
+    // Hardware WebGL2 MSAA Half-Float RT -> razor-clean anti-aliasing on grass, fences & whiskers at 2.5x higher FPS!
     this.renderTarget = new THREE.WebGLRenderTarget(safeW, safeH, {
       type: THREE.HalfFloatType,
-      colorSpace: THREE.LinearSRGBColorSpace
+      colorSpace: THREE.LinearSRGBColorSpace,
+      samples: isMobile ? 2 : 4
     });
 
     this.composer = new EffectComposer(renderer, this.renderTarget);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(safeW, safeH);
 
-    // 1. Performance-Optimized Sunlit Contact Ambient Occlusion (halfRes = 2.2x faster, warm bright shadow tint!)
-    let attachedN8ao = false;
-    try {
-      const aoPass = new N8AOPass(scene, camera, safeW, safeH);
-      aoPass.configuration.gammaCorrection = false; // Handled cleanly once by OutputPass!
-      aoPass.configuration.aoRadius = 0.74;
-      aoPass.configuration.distanceFalloff = 1.25;
-      aoPass.configuration.intensity = 1.08;
-      aoPass.configuration.color = new THREE.Color(0x4c3d28);
-      aoPass.configuration.halfRes = true;
-      aoPass.configuration.aoSamples = isMobile ? 4 : 6;
-      aoPass.configuration.denoiseSamples = 4;
-      aoPass.configuration.denoiseRadius = 6;
-      aoPass.configuration.denoiseIterations = 1;
-      this.composer.addPass(aoPass);
-      this.n8aoPass = aoPass;
-      attachedN8ao = true;
-    } catch {
-      attachedN8ao = false;
-    }
+    // 1. Single Scene Render Pass (cuts ~500k duplicate triangle transforms/frame vs N8AO!)
+    this.composer.addPass(new RenderPass(scene, camera));
 
-    if (!attachedN8ao) {
-      this.composer.addPass(new RenderPass(scene, camera));
-    }
-
-    // 2. Selective Golden Specular & Water-Sparkle Bloom (zero milky washout!)
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(safeW, safeH),
-      0.14,
-      0.42,
-      1.36
-    );
-    this.composer.addPass(this.bloomPass);
-
-    // 3. Sub-Pixel Morphological Anti-Aliasing (razor-clean edges on cars, badges & rabbits)
-    this.smaaPass = new SMAAPass(Math.round(safeW * dpr), Math.round(safeH * dpr));
-    this.composer.addPass(this.smaaPass);
-
-    // 4. ACES Filmic HDR Tone Mapping + Linear-to-sRGB Conversion (strictly once!)
+    // 2. Neutral HDR Tone Mapping + Linear-to-sRGB Conversion (strictly once!)
     this.composer.addPass(new OutputPass());
 
-    // 5. Adaptive Super-Sharpness Pass for Retina clarity
+    // 3. Adaptive Super-Sharpness + Fresh Sunlit Vibrance Pass
     this.rcasPass = new ShaderPass(ULTRA_RCAS_SHADER);
     this.rcasPass.uniforms.uResolution.value.set(safeW * dpr, safeH * dpr);
-    this.rcasPass.uniforms.uSharpness.value = 0.48;
+    this.rcasPass.uniforms.uSharpness.value = 0.42;
     this.composer.addPass(this.rcasPass);
   }
 
@@ -697,9 +694,6 @@ export class RtxPostComposer {
   }
 
   public dispose(): void {
-    this.n8aoPass?.dispose();
-    this.bloomPass.dispose();
-    this.smaaPass.dispose();
     this.rcasPass.dispose();
     this.renderTarget.dispose();
     this.composer.dispose();

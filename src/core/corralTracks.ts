@@ -53,7 +53,7 @@ export const CORRAL_ENTRY_ARCHES: ReadonlyArray<{
 ];
 
 export function brookCenterZAt(x: number): number {
-  return -12.65 + Math.sin(x * 0.21 + 0.42) * 0.38;
+  return -13.12 + Math.sin(x * 0.21 + 0.42) * 0.22;
 }
 
 /**

@@ -718,7 +718,7 @@ export function getPhotorealWoodPlankPbr(): PbrTextureSet | null {
   const hctx = hc.getContext('2d')!;
   const rctx = rc.getContext('2d')!;
 
-  ctx.fillStyle = '#EAE0D2';
+  ctx.fillStyle = '#F6F0E6';
   ctx.fillRect(0, 0, size, size);
   hctx.fillStyle = '#9C9C9C';
   hctx.fillRect(0, 0, size, size);
@@ -730,15 +730,15 @@ export function getPhotorealWoodPlankPbr(): PbrTextureSet | null {
   const ph = size / planks;
   for (let p = 0; p < planks; p++) {
     const y0 = p * ph;
-    const shade = 228 + Math.round((rand() - 0.5) * 26);
-    ctx.fillStyle = `rgb(${shade}, ${shade - 8}, ${shade - 18})`;
+    const shade = 242 + Math.round((rand() - 0.5) * 16);
+    ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 10})`;
     ctx.fillRect(0, y0 + 2, size, ph - 4);
 
-    // Rich woodgrain fibers + subtle wood knots
-    for (let f = 0; f < 42; f++) {
+    // Subtle crisp woodgrain fibers (neutral bright so vertexColors stay rich & vivid!)
+    for (let f = 0; f < 38; f++) {
       const fy = y0 + 4 + rand() * (ph - 8);
       const dark = f % 2 === 0;
-      ctx.strokeStyle = dark ? 'rgba(116, 82, 52, 0.22)' : 'rgba(255, 250, 240, 0.20)';
+      ctx.strokeStyle = dark ? 'rgba(136, 102, 72, 0.14)' : 'rgba(255, 252, 244, 0.22)';
       ctx.lineWidth = 1.2 + rand() * 2.0;
       ctx.beginPath();
       ctx.moveTo(0, fy);
@@ -795,11 +795,11 @@ export function getPhotorealFieldstonePbr(): PbrTextureSet | null {
   const hctx = hc.getContext('2d')!;
   const rctx = rc.getContext('2d')!;
 
-  ctx.fillStyle = '#A89E90';
+  ctx.fillStyle = '#D4CBC0';
   ctx.fillRect(0, 0, size, size);
   hctx.fillStyle = '#202020';
   hctx.fillRect(0, 0, size, size);
-  rctx.fillStyle = '#F2F2F2';
+  rctx.fillStyle = '#E8E8E8';
   rctx.fillRect(0, 0, size, size);
 
   const rand = createRng(93211);
@@ -809,9 +809,9 @@ export function getPhotorealFieldstonePbr(): PbrTextureSet | null {
     let x = -(r % 2) * 34;
     while (x < size + 40) {
       const bw = 54 + rand() * 44;
-      const tone = 216 + Math.round((rand() - 0.5) * 44);
-      const warm = Math.round((rand() - 0.5) * 14);
-      ctx.fillStyle = `rgb(${tone + warm}, ${tone}, ${tone - warm})`;
+      const tone = 236 + Math.round((rand() - 0.5) * 26);
+      const warm = Math.round((rand() - 0.5) * 10);
+      ctx.fillStyle = `rgb(${Math.min(255, tone + warm)}, ${tone}, ${tone - warm})`;
       ctx.beginPath();
       ctx.roundRect(x + 3, r * rh + 3, bw - 6, rh - 6, 8);
       ctx.fill();
@@ -868,7 +868,7 @@ export function getPhotorealShingleRoofPbr(): PbrTextureSet | null {
   const hctx = hc.getContext('2d')!;
   const rctx = rc.getContext('2d')!;
 
-  ctx.fillStyle = '#D8CFC6';
+  ctx.fillStyle = '#F2ECE4';
   ctx.fillRect(0, 0, size, size);
   hctx.fillStyle = '#404040';
   hctx.fillRect(0, 0, size, size);
@@ -885,14 +885,14 @@ export function getPhotorealShingleRoofPbr(): PbrTextureSet | null {
     for (let col = -1; col <= cols; col++) {
       const tx = col * tw + shift;
       const ty = r * th;
-      const v = 224 + Math.round((rand() - 0.5) * 32);
+      const v = 242 + Math.round((rand() - 0.5) * 18);
 
-      // Overlapping scalloped clay tile gradient (bright rounded lip -> dark overlap shadow underneath!)
+      // Luminous scalloped clay roof tiles (bright neutral luminance so pink/gold/mint roof colors stay vibrant!)
       const tg = ctx.createLinearGradient(tx, ty, tx, ty + th);
-      tg.addColorStop(0, `rgb(${v - 34},${v - 38},${v - 40})`);
-      tg.addColorStop(0.28, `rgb(${v},${v - 2},${v - 4})`);
-      tg.addColorStop(0.86, `rgb(${Math.min(255, v + 12)},${Math.min(255, v + 10)},${Math.min(255, v + 6)})`);
-      tg.addColorStop(1, `rgb(${v - 48},${v - 50},${v - 52})`);
+      tg.addColorStop(0, `rgb(${v - 18},${v - 20},${v - 22})`);
+      tg.addColorStop(0.28, `rgb(${v},${v - 1},${v - 2})`);
+      tg.addColorStop(0.86, `rgb(${Math.min(255, v + 10)},${Math.min(255, v + 8)},${Math.min(255, v + 5)})`);
+      tg.addColorStop(1, `rgb(${v - 26},${v - 28},${v - 30})`);
       ctx.fillStyle = tg;
       ctx.beginPath();
       ctx.roundRect(tx + 1.5, ty + 1, tw - 3, th - 1.5, [0, 0, tw * 0.36, tw * 0.36]);
@@ -1068,12 +1068,12 @@ export function getPhotorealCourtyardPlazaPbr(): PbrTextureSet | null {
   const hctx = hc.getContext('2d')!;
   const rctx = rc.getContext('2d')!;
 
-  // Rich warm earthy sand-mortar grout bed
-  ctx.fillStyle = '#B79C75';
+  // Clean warm honey-cream travertine grout bed (ZERO dingy dark grey/brown floor grid!)
+  ctx.fillStyle = '#E6D2AF';
   ctx.fillRect(0, 0, size, size);
-  hctx.fillStyle = '#181818';
+  hctx.fillStyle = '#484848';
   hctx.fillRect(0, 0, size, size);
-  rctx.fillStyle = '#F2F2F2';
+  rctx.fillStyle = '#E6E6E6';
   rctx.fillRect(0, 0, size, size);
 
   const rand = createRng(202607);
@@ -1088,64 +1088,45 @@ export function getPhotorealCourtyardPlazaPbr(): PbrTextureSet | null {
       const x = col * cw + xShift;
       const y = r * ch;
 
-      // Warm golden sun-baked limestone / travertine color variation per slab!
+      // Fresh sunlit butter-cream travertine stone variation matching our joyful brand palette!
       const v = rand();
-      const baseR = Math.round(236 + (v - 0.5) * 26);
-      const baseG = Math.round(218 + (v - 0.5) * 26);
-      const baseB = Math.round(182 + (v - 0.5) * 26);
+      const baseR = Math.min(255, Math.round(252 + (v - 0.5) * 10));
+      const baseG = Math.min(255, Math.round(244 + (v - 0.5) * 12));
+      const baseB = Math.min(255, Math.round(220 + (v - 0.5) * 16));
 
-      // Soft beveled outer stone shoulder
-      ctx.fillStyle = `rgb(${baseR - 22},${baseG - 22},${baseB - 24})`;
+      ctx.fillStyle = `rgb(${baseR - 10},${baseG - 10},${baseB - 12})`;
       ctx.beginPath();
       ctx.roundRect(x + 2, y + 2, cw - 4, ch - 4, 5);
       ctx.fill();
 
-      // Sunlit top stone slab face
       const sg = ctx.createLinearGradient(x, y, x + cw, y + ch);
-      sg.addColorStop(0, `rgb(${Math.min(255, baseR + 10)},${Math.min(255, baseG + 8)},${Math.min(255, baseB + 4)})`);
+      sg.addColorStop(0, `rgb(${Math.min(255, baseR + 4)},${Math.min(255, baseG + 4)},${Math.min(255, baseB + 4)})`);
       sg.addColorStop(0.55, `rgb(${baseR},${baseG},${baseB})`);
-      sg.addColorStop(1, `rgb(${baseR - 14},${baseG - 15},${baseB - 18})`);
+      sg.addColorStop(1, `rgb(${baseR - 8},${baseG - 8},${baseB - 10})`);
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.roundRect(x + 4, y + 4, cw - 8, ch - 8, 4);
+      ctx.roundRect(x + 3.5, y + 3.5, cw - 7, ch - 7, 4);
       ctx.fill();
 
-      // Fine natural limestone mineral veins, fossils & pores!
-      for (let p = 0; p < 22; p++) {
+      // Delicate warm limestone mineral speckles
+      for (let p = 0; p < 14; p++) {
         const px = x + 6 + rand() * (cw - 12);
         const py = y + 6 + rand() * (ch - 12);
-        ctx.fillStyle = p % 2 === 0 ? 'rgba(255,250,238,0.28)' : 'rgba(136,108,72,0.16)';
-        ctx.fillRect(px, py, 2 + rand() * 5, 1.5 + rand() * 3);
+        ctx.fillStyle = p % 2 === 0 ? 'rgba(255,254,248,0.34)' : 'rgba(196,170,132,0.12)';
+        ctx.fillRect(px, py, 2 + rand() * 4, 1.5 + rand() * 2.5);
       }
 
-      // Subtle micro-moss / warm dust tucked in occasional mortar corners
-      if (rand() < 0.22) {
-        ctx.fillStyle = 'rgba(110, 146, 72, 0.26)';
-        ctx.beginPath();
-        ctx.arc(x + 3, y + 3, 4.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Deep crisp stone slab relief height + micro-pitting for real sunlight catch!
-      const elev = 200 + Math.round(rand() * 44);
-      hctx.fillStyle = `rgb(${elev - 55},${elev - 55},${elev - 55})`;
+      const elev = 206 + Math.round(rand() * 34);
+      hctx.fillStyle = `rgb(${elev - 38},${elev - 38},${elev - 38})`;
       hctx.beginPath();
       hctx.roundRect(x + 2, y + 2, cw - 4, ch - 4, 5);
       hctx.fill();
       hctx.fillStyle = `rgb(${elev},${elev},${elev})`;
       hctx.beginPath();
-      hctx.roundRect(x + 5, y + 5, cw - 10, ch - 10, 4);
+      hctx.roundRect(x + 4.5, y + 4.5, cw - 9, ch - 9, 4);
       hctx.fill();
-      for (let p = 0; p < 16; p++) {
-        const px = x + 6 + rand() * (cw - 12);
-        const py = y + 6 + rand() * (ch - 12);
-        const pit = elev - 30 + Math.round(rand() * 26);
-        hctx.fillStyle = `rgb(${pit},${pit},${pit})`;
-        hctx.fillRect(px, py, 3, 2.5);
-      }
 
-      // Realistic satin weathered stone roughness (0.50..0.72 on worn stone centers, matte 0.94 in grout!)
-      const rb = 128 + Math.round(rand() * 44);
+      const rb = 140 + Math.round(rand() * 36);
       rctx.fillStyle = `rgb(${rb},${rb},${rb})`;
       rctx.beginPath();
       rctx.roundRect(x + 3, y + 3, cw - 6, ch - 6, 4);
@@ -1155,7 +1136,7 @@ export function getPhotorealCourtyardPlazaPbr(): PbrTextureSet | null {
 
   cachedPhotorealPlazaPbr = {
     map: finalizeColorTex(c, 2.5, 2.3, true),
-    normalMap: buildNormalFromHeightCanvas(hc, 2.4, 2.5, 2.3, true),
+    normalMap: buildNormalFromHeightCanvas(hc, 1.55, 2.5, 2.3, true),
     roughnessMap: finalizeLinearTex(rc, 2.5, 2.3, true)
   };
   return cachedPhotorealPlazaPbr;
