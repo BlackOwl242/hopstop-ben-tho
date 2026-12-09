@@ -567,15 +567,16 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
 }
 
 /**
- * Robust Contrast-Adaptive Sharpening (RCAS) + Subtle Natural Clarity Pass:
- * Runs in sRGB space right after `OutputPass` to keep rabbit fur, eyes, car contours & bricks
- * crystal-sharp without haloing or over-brightening!
+ * Cozy Eye-Comfort Storybook Filmic Filter (Single-Pass Anti-Glare & Silk Micro-Smoothing):
+ * Replaces harsh RCAS pixel-sharpening with edge-aware high-frequency spike smoothing,
+ * a delicate warm butter-cream highlight bloom, calm emerald grass balancing,
+ * soft filmic highlight roll-off, and cozy sunlit framing — crisp yet silky easy on the eyes!
  */
-const ULTRA_RCAS_SHADER = {
+const ULTRA_COZY_FILMIC_SHADER = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uResolution: { value: new THREE.Vector2(1024, 1024) },
-    uSharpness: { value: 0.48 }
+    uSoftness: { value: 0.34 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -587,7 +588,7 @@ const ULTRA_RCAS_SHADER = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution;
-    uniform float uSharpness;
+    uniform float uSoftness;
     varying vec2 vUv;
 
     float luma(vec3 c) {
@@ -597,38 +598,72 @@ const ULTRA_RCAS_SHADER = {
     void main() {
       vec2 texel = 1.0 / max(uResolution, vec2(1.0));
       vec4 centerSample = texture2D(tDiffuse, vUv);
-      vec3 e = centerSample.rgb;
-      vec3 b = texture2D(tDiffuse, vUv + vec2(0.0, -texel.y)).rgb;
-      vec3 d = texture2D(tDiffuse, vUv + vec2(-texel.x, 0.0)).rgb;
-      vec3 f = texture2D(tDiffuse, vUv + vec2(texel.x, 0.0)).rgb;
-      vec3 h = texture2D(tDiffuse, vUv + vec2(0.0, texel.y)).rgb;
+      vec3 c = centerSample.rgb;
 
+      // 1. Edge-Aware Silk Micro-Smoothing (tames jagged grass blades & mortar shimmer without blurring cars/faces!)
+      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, -texel.y)).rgb;
+      vec3 s = texture2D(tDiffuse, vUv + vec2(0.0,  texel.y)).rgb;
+      vec3 w = texture2D(tDiffuse, vUv + vec2(-texel.x, 0.0)).rgb;
+      vec3 e = texture2D(tDiffuse, vUv + vec2( texel.x, 0.0)).rgb;
+
+      float lC = luma(c);
+      float lN = luma(n);
+      float lS = luma(s);
+      float lW = luma(w);
       float lE = luma(e);
-      float lMin = min(lE, min(min(luma(b), luma(h)), min(luma(d), luma(f))));
-      float lMax = max(lE, max(max(luma(b), luma(h)), max(luma(d), luma(f))));
+      float localAvgL = (lN + lS + lW + lE) * 0.25;
+      float spikeDelta = abs(lC - localAvgL);
+      float localRange = max(max(lC, max(lN, lS)), max(lW, lE)) - min(min(lC, min(lN, lS)), min(lW, lE));
 
-      float peak = mix(-0.125, -0.21, clamp(uSharpness, 0.0, 1.0));
-      float amp = clamp(min(lMin, 1.0 - lMax) / max(lMax, 0.0001), 0.0, 1.0);
-      float w = sqrt(amp) * peak;
+      // Smooth high-frequency single-pixel foliage/tile spikes ("gai mắt") while keeping clean contours intact
+      float antiSpikeAmt = clamp(smoothstep(0.055, 0.24, spikeDelta) * 0.58 + smoothstep(0.10, 0.32, localRange) * 0.14, 0.0, 0.52);
+      vec3 crossAvg = (n + s + w + e) * 0.25;
+      vec3 silky = mix(c, crossAvg, antiSpikeAmt * clamp(uSoftness * 1.45, 0.0, 0.72));
 
-      vec3 sharp = (e + w * (b + d + f + h)) / max(1.0 + 4.0 * w, 0.0001);
-      sharp = clamp(sharp, 0.0, 1.0);
+      // 2. Whisper-Soft Warm Storybook Highlight Halo (creamy sunlit bloom that eliminates harsh glare!)
+      vec2 haloStep = texel * 2.1;
+      vec3 h0 = texture2D(tDiffuse, vUv + vec2( haloStep.x,  haloStep.y)).rgb;
+      vec3 h1 = texture2D(tDiffuse, vUv + vec2(-haloStep.x,  haloStep.y)).rgb;
+      vec3 h2 = texture2D(tDiffuse, vUv + vec2( haloStep.x, -haloStep.y)).rgb;
+      vec3 h3 = texture2D(tDiffuse, vUv + vec2(-haloStep.x, -haloStep.y)).rgb;
+      vec3 haloAvg = (h0 + h1 + h2 + h3) * 0.25;
+      float haloBright = smoothstep(0.66, 1.0, luma(haloAvg));
+      silky = mix(silky, max(silky, haloAvg * vec3(1.02, 1.00, 0.96)), haloBright * 0.24);
 
-      // Fresh Bright Sunlit Grading (pure butter-cream highlights, airy shadows & vibrant candy-pastel chroma — ZERO xỉn màu!)
-      float lS = luma(sharp);
-      vec3 shadowTone = vec3(0.99, 1.01, 1.03);
-      vec3 sunHighlightTone = vec3(1.03, 1.01, 0.97);
-      vec3 graded = sharp * mix(shadowTone, sunHighlightTone, smoothstep(0.22, 0.88, lS));
-      // Gentle vibrant chroma boost without crushing bright pastel shadows
+      // 3. Eye-Comfort Botanical & Pastel Color Harmony:
+      //    - Gently calms electric neon-lime grass glare into velvety warm meadow green
+      //    - Preserves bright cheerful pink/yellow/sky-blue cars & crisp white highlights
+      float limeExcess = clamp(silky.g - max(silky.r, silky.b), 0.0, 1.0);
+      silky.g -= limeExcess * 0.095;
+      silky.r += limeExcess * 0.032;
+      silky.b += limeExcess * 0.018;
+
+      // Soft warm cream filmic curve (lifts harsh shadows subtly, rolls off blinding top highlights smoothly)
+      float lS2 = luma(silky);
+      vec3 shadowTint = vec3(0.995, 0.992, 1.008);
+      vec3 midTint = vec3(1.012, 1.002, 0.982);
+      vec3 hiTint = vec3(1.015, 0.998, 0.968);
+      vec3 toneMult = mix(
+        mix(shadowTint, midTint, smoothstep(0.12, 0.55, lS2)),
+        hiTint,
+        smoothstep(0.55, 0.94, lS2)
+      );
+      vec3 graded = silky * toneMult;
+
+      // Filmic anti-glare soft shoulder on super-bright pixels (> 0.84) so white stone/roofs feel creamy, never blinding
+      vec3 shoulder = 0.84 + 0.16 * (1.0 - exp(-(max(graded - 0.84, 0.0)) / 0.18));
+      graded = mix(graded, shoulder, step(vec3(0.84), graded));
+
+      // Balanced natural saturation (calm & pleasing, NOT over-cranked neon)
       float lG = luma(graded);
-      graded = mix(vec3(lG), graded, 1.16);
+      graded = mix(vec3(lG), graded, 1.01);
 
-      // Subtle warm sunlight glow at upper-right corner
+      // Subtle warm golden-hour sunlight glow in top-right + whisper-soft warm border framing
       float sunCorner = clamp(1.0 - length((vUv - vec2(0.88, 0.96)) * vec2(1.15, 1.35)), 0.0, 1.0);
-      float rayAngle = atan(vUv.y - 1.04, vUv.x - 0.94);
-      float rays = 0.55 + 0.45 * sin(rayAngle * 14.0) * cos(rayAngle * 7.0 + 0.8);
-      float sunVeil = pow(sunCorner, 2.5) * (0.018 + 0.014 * rays);
-      graded += vec3(1.0, 0.94, 0.74) * sunVeil;
+      graded += vec3(1.0, 0.95, 0.82) * pow(sunCorner, 2.6) * 0.024;
+      vec2 centeredUv = (vUv - 0.5) * vec2(1.0, 0.88);
+      float softVig = smoothstep(0.52, 0.95, length(centeredUv));
+      graded = mix(graded, graded * vec3(0.955, 0.940, 0.920), softVig * 0.42);
 
       gl_FragColor = vec4(clamp(graded, 0.0, 1.0), centerSample.a);
     }
@@ -637,12 +672,12 @@ const ULTRA_RCAS_SHADER = {
 
 /**
  * High-FPS Hardware MSAA Ultra HDR Post-Processing Composer:
- * Single-pass WebGL2 Multisampled HDR RenderPass (NO double-scene N8AO, NO 10-pass bloom haze!) ->
- * Neutral HDR OutputPass -> Contrast-Adaptive Super-Sharpening & Fresh Sunlit Vibrance!
+ * Single-pass WebGL2 Multisampled HDR RenderPass -> Neutral HDR OutputPass ->
+ * Cozy Eye-Comfort Storybook Filmic Filter (anti-glare, silk micro-smoothing & warm highlight bloom)!
  */
 export class RtxPostComposer {
   private readonly composer: EffectComposer;
-  private readonly rcasPass: ShaderPass;
+  private readonly filmicPass: ShaderPass;
   private readonly renderTarget: THREE.WebGLRenderTarget;
 
   constructor(
@@ -657,7 +692,7 @@ export class RtxPostComposer {
     const safeW = Math.max(256, Math.floor(width));
     const safeH = Math.max(256, Math.floor(height));
 
-    // Hardware WebGL2 MSAA Half-Float RT -> razor-clean anti-aliasing on grass, fences & whiskers at 2.5x higher FPS!
+    // Hardware WebGL2 MSAA Half-Float RT -> silky smooth anti-aliasing on grass, fences & whiskers at high FPS!
     this.renderTarget = new THREE.WebGLRenderTarget(safeW, safeH, {
       type: THREE.HalfFloatType,
       colorSpace: THREE.LinearSRGBColorSpace,
@@ -668,17 +703,17 @@ export class RtxPostComposer {
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(safeW, safeH);
 
-    // 1. Single Scene Render Pass (cuts ~500k duplicate triangle transforms/frame vs N8AO!)
+    // 1. Single Scene Render Pass
     this.composer.addPass(new RenderPass(scene, camera));
 
-    // 2. Neutral HDR Tone Mapping + Linear-to-sRGB Conversion (strictly once!)
+    // 2. Neutral HDR Tone Mapping + Linear-to-sRGB Conversion
     this.composer.addPass(new OutputPass());
 
-    // 3. Adaptive Super-Sharpness + Fresh Sunlit Vibrance Pass
-    this.rcasPass = new ShaderPass(ULTRA_RCAS_SHADER);
-    this.rcasPass.uniforms.uResolution.value.set(safeW * dpr, safeH * dpr);
-    this.rcasPass.uniforms.uSharpness.value = 0.42;
-    this.composer.addPass(this.rcasPass);
+    // 3. Cozy Eye-Comfort Storybook Filmic Filter (silky anti-glare + creamy sunlight bloom!)
+    this.filmicPass = new ShaderPass(ULTRA_COZY_FILMIC_SHADER);
+    this.filmicPass.uniforms.uResolution.value.set(safeW * dpr, safeH * dpr);
+    this.filmicPass.uniforms.uSoftness.value = 0.44;
+    this.composer.addPass(this.filmicPass);
   }
 
   public setSize(width: number, height: number, dpr: number): void {
@@ -686,7 +721,7 @@ export class RtxPostComposer {
     const safeH = Math.max(256, Math.floor(height));
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(safeW, safeH);
-    this.rcasPass.uniforms.uResolution.value.set(safeW * dpr, safeH * dpr);
+    this.filmicPass.uniforms.uResolution.value.set(safeW * dpr, safeH * dpr);
   }
 
   public render(): void {
@@ -694,7 +729,7 @@ export class RtxPostComposer {
   }
 
   public dispose(): void {
-    this.rcasPass.dispose();
+    this.filmicPass.dispose();
     this.renderTarget.dispose();
     this.composer.dispose();
   }

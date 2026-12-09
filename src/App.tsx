@@ -69,6 +69,13 @@ import {
   PlayerMetaProgress
 } from './core/types';
 import { computeUpgradeVictoryCoinBonus } from './core/upgradeBonuses';
+import {
+  FeatureDiscoveryItem,
+  detectLevelDiscoveries,
+  getUnseenDiscoveriesForLevel,
+  loadSeenDiscoveryIds,
+  saveSeenDiscoveryIds
+} from './core/featureDiscovery';
 import { ThreeGameScene } from './render/ThreeGameScene';
 import {
   ALL_SEASON_IDS,
@@ -111,6 +118,7 @@ import { PreLevelLaunchOptions, PreLevelSheet } from './ui/PreLevelSheet';
 import { SagaMapModal } from './ui/SagaMapModal';
 import { SanctuaryModal } from './ui/SanctuaryModal';
 import { ShowroomModal } from './ui/ShowroomModal';
+import { FeatureDiscoveryModal } from './ui/FeatureDiscoveryModal';
 
 const STORAGE_KEY = 'bunny_cart_jam_meta_v2';
 const GFX_STORAGE_KEY = 'hopstop_graphics_quality_v1';
@@ -248,6 +256,9 @@ export const App: React.FC = () => {
 
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const seenDiscoveriesRef = useRef<Set<string>>(new Set(loadSeenDiscoveryIds()));
+  const [discoveryModalItems, setDiscoveryModalItems] = useState<FeatureDiscoveryItem[]>([]);
+  const [levelSessionTick, setLevelSessionTick] = useState(0);
 
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
   const sceneControllerRef = useRef<ThreeGameScene | null>(null);
@@ -346,6 +357,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     let dispose: (() => void) | null = null;
     void initNativeShell(() => {
+      if (discoveryModalItems.length > 0) {
+        setDiscoveryModalItems([]);
+        return true;
+      }
       if (preLevelTarget !== null) {
         setPreLevelTarget(null);
         return true;
@@ -385,7 +400,7 @@ export const App: React.FC = () => {
     return () => {
       dispose?.();
     };
-  }, [preLevelTarget, dailyModalOpen, showroomOpen, sanctuaryOpen, sagaMapOpen, pauseOpen, cameraDrawerOpen]);
+  }, [discoveryModalItems.length, preLevelTarget, dailyModalOpen, showroomOpen, sanctuaryOpen, sagaMapOpen, pauseOpen, cameraDrawerOpen]);
 
   useEffect(() => {
     const tickHearts = () => {
@@ -449,10 +464,31 @@ export const App: React.FC = () => {
       if (sceneControllerRef.current) {
         sceneControllerRef.current.rebuildForLevel(nextSim, metaRef.current.cartStars);
       }
+      setLevelSessionTick(v => v + 1);
       forceHudSync();
     },
     [forceHudSync]
   );
+
+  // Automatically introduce core gameplay (Lv 1–2) & every newly debuted special vehicle or effect on Lv 3+!
+  useEffect(() => {
+    if (viewMode !== 'playing' || !splashDone || cloudTransition !== null || focusTransition !== null) {
+      return;
+    }
+    const curSim = simRef.current;
+    if (curSim.phase !== 'playing') return;
+    const unseen = getUnseenDiscoveriesForLevel(curSim, seenDiscoveriesRef.current);
+    if (unseen.length > 0) {
+      setDiscoveryModalItems(unseen);
+    }
+  }, [viewMode, splashDone, cloudTransition, focusTransition, levelSessionTick]);
+
+  const handleDismissDiscoveryModal = useCallback((acknowledgedIds: string[]) => {
+    acknowledgedIds.forEach(id => seenDiscoveriesRef.current.add(id));
+    saveSeenDiscoveryIds(Array.from(seenDiscoveriesRef.current));
+    setDiscoveryModalItems([]);
+    soundJuice.playDispatchCart();
+  }, []);
 
   useEffect(() => {
     sceneControllerRef.current?.setMenuShowcaseMode(viewMode === 'menu');
@@ -620,7 +656,10 @@ export const App: React.FC = () => {
         const wasTargeting = sim.targetingBooster;
         const res = handleTapCart(sim, cartId);
 
-        let needsReactHudSync = wasTargeting !== null || sim.phase !== 'playing';
+        let needsReactHudSync =
+          wasTargeting !== null ||
+          sim.phase !== 'playing' ||
+          (sim.levelNumber <= 2 && sim.moveCount <= 3);
         if (res.accepted) {
           if (wasTargeting === 'vip') {
             soundJuice.playBoosterActivate();
@@ -1494,6 +1533,28 @@ export const App: React.FC = () => {
             <div className="text-balance mx-auto max-w-[96%] rounded-2xl border-2 border-[#5C3B28] bg-[#FFFDF8]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#DFC6A8]">
               {toastMsg}
             </div>
+          ) : !cameraDrawerOpen && discoveryModalItems.length === 0 && sim.levelNumber === 1 && sim.moveCount < 2 ? (
+            <div className="text-balance mx-auto max-w-[96%] rounded-2xl border-2 border-[#E8B84E] bg-[#FFFBEF]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#5C3B28] shadow-[0_3px_0_#E5CC94]">
+              {sim.moveCount === 0
+                ? tr(
+                    lang,
+                    '👆 Tap an unblocked car matching the bunnies waiting at the gate!',
+                    '👆 Chạm 1 xe thoáng đường trùng màu đàn thỏ đứng trước cổng!'
+                  )
+                : tr(
+                    lang,
+                    '✨ Great! Keep matching bunnies and leave room across the 4 bays!',
+                    '✨ Chuẩn rồi! Tiếp tục đón thỏ cùng màu và giữ trống 4 ô bến nhé!'
+                  )}
+            </div>
+          ) : !cameraDrawerOpen && discoveryModalItems.length === 0 && sim.levelNumber === 2 && sim.moveCount < 1 ? (
+            <div className="text-balance mx-auto max-w-[96%] rounded-2xl border-2 border-[#8EC7EE] bg-[#F2FAFF]/95 px-3.5 py-1.5 text-center text-[11.5px] font-black leading-snug text-[#3D5266] shadow-[0_3px_0_#C2DFEE]">
+              {tr(
+                lang,
+                '🧭 Level 2 Tip: Clear outer-rim cars first to unlock the inner spiral!',
+                '🧭 Mẹo Màn 2: Dọn các xe ngoài rìa trước để mở lối cho vòng xe bên trong!'
+              )}
+            </div>
           ) : null}
 
           {/* Clean Pastel Medallions Row (Undo · Hint | Soi Thỏ · Camera) */}
@@ -2038,6 +2099,36 @@ export const App: React.FC = () => {
               </span>
             </button>
 
+            <button
+              onClick={() => {
+                const activeGuides = detectLevelDiscoveries(simRef.current);
+                setPauseOpen(false);
+                if (activeGuides.length > 0) {
+                  setDiscoveryModalItems(activeGuides);
+                } else {
+                  showToast(
+                    tr(
+                      lang,
+                      'Standard plaza level — tap unblocked cars matching waiting bunnies!',
+                      'Màn tiêu chuẩn — chạm xe thoáng đường trùng màu đàn thỏ đang chờ!'
+                    ),
+                    2400
+                  );
+                }
+              }}
+              className="game-tile-btn mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-2xl !bg-[#FFF8EB] px-3 text-xs font-black text-[#4A2812]"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="text-base leading-none">📖</span>
+                <span className="truncate">
+                  {tr(lang, 'Level Guide & Special Vehicles', 'Hướng dẫn & Xe đặc biệt màn này')}
+                </span>
+              </span>
+              <span className="shrink-0 rounded-full bg-[#E8A23B] px-2.5 py-0.5 text-[10px] font-black text-white">
+                {tr(lang, 'VIEW', 'XEM')}
+              </span>
+            </button>
+
             <div className="mt-4 space-y-2.5">
               <button
                 onClick={() => setPauseOpen(false)}
@@ -2092,6 +2183,16 @@ export const App: React.FC = () => {
       {/* =====================================================================
           5. GAME MODALS (Saga Map, Pre-Level, Daily Treat, Showroom, Sanctuary)
          ===================================================================== */}
+      {viewMode === 'playing' && discoveryModalItems.length > 0 && (
+        <FeatureDiscoveryModal
+          items={discoveryModalItems}
+          levelNumber={sim.levelNumber}
+          worldTierIndex={theme.tierIndex}
+          lang={lang}
+          onDismissAll={handleDismissDiscoveryModal}
+        />
+      )}
+
       {sagaMapOpen && (
         <SagaMapModal
           lang={lang}

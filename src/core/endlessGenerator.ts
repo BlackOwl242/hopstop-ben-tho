@@ -204,7 +204,7 @@ export function computeDifficultyProfile(level: number, failStreak = 0): Difficu
     level >= 9 && (level % 3 === 0 || tag === 'boss') ? (tag === 'boss' ? 4 : 2) : 0;
   const includeKeyLock =
     level >= 11 && (level % 2 === 1 || tag === 'hard' || tag === 'boss');
-  const includeTwinColor = level >= 2;
+  const includeTwinColor = level >= 3;
   const includeRainbow = level >= 6 && tag === 'relax' && mod10 === 6;
   const dualQueue = level >= 35 && (tag === 'boss' || tag === 'hard');
   const includeBonusTimer = level >= 13 && level % 3 === 1;
@@ -1572,8 +1572,8 @@ function assignWavesColorsAndObstacles(
     }
   }
 
-  // --- STEP E2: Place Linked 90° Rotator Vehicles ('↻') with 100% collision-free rotation envelopes! ---
-  if (levelNumber >= 2 && carts.length >= 14) {
+  // --- STEP E2: Place Linked 90° Rotator Vehicles ('↻') from Level 4+ (keeps Lv 1–3 focused on core gameplay!) ---
+  if (levelNumber >= 4 && carts.length >= 14) {
     const targetRotators = levelNumber >= 10 ? 5 : levelNumber >= 5 ? 4 : 3;
     const rotCands = orderedByGroupAndDepth.filter(c => {
       if (goldenGateIds.has(c.id) || directStarterIds.has(c.id)) return false;
@@ -1631,8 +1631,8 @@ function assignWavesColorsAndObstacles(
     }
   }
 
-  // --- STEP E3: Place Priority Emergency Rescue Vehicles ('🚨') on reachable early/mid waves! ---
-  if (levelNumber >= 3 && carts.length >= 16) {
+  // --- STEP E3: Place Priority Emergency Rescue Vehicles ('🚨') from Level 5+ so players master core & special buses first! ---
+  if (levelNumber >= 5 && carts.length >= 16) {
     const targetEmerg = levelNumber >= 10 ? 2 : 1;
     const emergCands = orderedByGroupAndDepth.filter(c => {
       const depth = topology.depthById.get(c.id) ?? 0;

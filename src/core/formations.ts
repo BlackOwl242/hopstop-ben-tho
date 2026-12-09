@@ -155,7 +155,7 @@ export function sampleFormationManifold(
     const k = Math.abs(idx);
     if (allowLargeWagons && k % 17 === 0) return 'double_decker';
     if (allowLargeWagons && k % 13 === 0) return 'wagon';
-    if (k % 11 === 2) return 'convertible';
+    if (allowLargeWagons && k % 11 === 2) return 'convertible';
     if (k % 5 === 3) return 'scooter';
     if (k % 4 === 0) return 'trolley';
     if (k % 3 === 1) return 'pickup';

@@ -34,6 +34,7 @@ interface Turntable3DPreviewProps {
   starLevel?: 1 | 2 | 3;
   evolutionTier?: BunnyEvolutionTier;
   worldTierIndex?: number;
+  hideStageBadge?: boolean;
 }
 
 /**
@@ -49,7 +50,8 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
   cartClass = 'stroller',
   starLevel = 1,
   evolutionTier = 0,
-  worldTierIndex = 0
+  worldTierIndex = 0,
+  hideStageBadge = false
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
 
@@ -242,9 +244,11 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
   return (
     <div className="relative w-full overflow-hidden rounded-2xl border-2 border-[#EADBC8] bg-gradient-to-b from-[#FFFDF9] to-[#F5E9D6]">
       <div ref={hostRef} className="h-[176px] w-full cursor-grab active:cursor-grabbing" />
-      <div className="pointer-events-none absolute top-1.5 left-2 rounded-full border border-[#E6B84C] bg-[#FFF8DC]/95 px-2.5 py-0.5 text-[10px] font-black text-[#6B4208] shadow-sm">
-        {stagePill}
-      </div>
+      {!hideStageBadge && (
+        <div className="pointer-events-none absolute top-1.5 left-2 rounded-full border border-[#E6B84C] bg-[#FFF8DC]/95 px-2.5 py-0.5 text-[10px] font-black text-[#6B4208] shadow-sm">
+          {stagePill}
+        </div>
+      )}
       <div className="pointer-events-none absolute bottom-1.5 right-2 rounded-full bg-[#4A3525]/75 px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFFBF5]">
         {tr(lang, '🔄 Drag 360°', '🔄 Kéo xoay 360°')}
       </div>

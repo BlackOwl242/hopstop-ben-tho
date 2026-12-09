@@ -36,6 +36,10 @@ import {
 import { createCartVisualRig } from '../src/render/models/CartEvolutionFactory';
 import { getBunnyEvolutionAccessoryGeometry } from '../src/render/models/RabbitFactory';
 import { getCartDimensions } from '../src/core/formations';
+import {
+  detectLevelDiscoveries,
+  getUnseenDiscoveriesForLevel
+} from '../src/core/featureDiscovery';
 import { BunnyColor, CartClass, CartEntity, PlayerMetaProgress } from '../src/core/types';
 import { buildLiving25DDiorama, disposeDioramaGroup } from '../src/render/DioramaWorldBuilder';
 import { applyDioramaRtxPbrUpgrade } from '../src/render/RtxLightingPipeline';
@@ -864,5 +868,34 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
     expect(lv10.carts.some(c => c.cartClass === 'mega_train' && c.capacity === 40)).toBe(true);
     expect(lv10.carts.some(c => c.cartClass === 'mega_coach' && c.capacity === 24)).toBe(true);
     expect(lv10.totalBunniesInitial).toBeGreaterThanOrEqual(400);
+  });
+
+  it('keeps Levels 1-2 focused purely on core gameplay and triggers unseen discovery notifications for special vehicles & effects from Lv 3+', () => {
+    const lv1 = generateEndlessLevelState(1, 0, 0);
+    expect(lv1.carts.every(c => !c.isRotator && !c.isEmergency && !c.mystery && c.capacity <= 6)).toBe(true);
+    expect(detectLevelDiscoveries(lv1).map(d => d.id)).toEqual(['tutorial_core']);
+
+    const lv2 = generateEndlessLevelState(2, 0, 0);
+    expect(lv2.carts.every(c => !c.isRotator && !c.isEmergency && !c.mystery && c.cartClass !== 'twin_color' && c.capacity <= 12)).toBe(true);
+    expect(detectLevelDiscoveries(lv2).map(d => d.id)).toEqual(['tutorial_strategy']);
+
+    const lv3 = generateEndlessLevelState(3, 0, 0);
+    expect(lv3.carts.every(c => !c.isRotator && !c.isEmergency && !c.mystery)).toBe(true);
+    const lv3Disc = detectLevelDiscoveries(lv3).map(d => d.id);
+    expect(lv3Disc).toContain('vehicle_articulated_bus');
+
+    const lv4 = generateEndlessLevelState(4, 0, 0);
+    const lv4Disc = detectLevelDiscoveries(lv4).map(d => d.id);
+    expect(lv4Disc).toContain('vehicle_mega_coach');
+    expect(lv4Disc).toContain('mech_mystery');
+    expect(lv4Disc).toContain('mech_rotator');
+
+    const seenThroughLv4 = new Set<string>([...lv3Disc, ...lv4Disc, 'tutorial_core', 'tutorial_strategy']);
+    const lv5 = generateEndlessLevelState(5, 0, 0);
+    const unseenLv5 = getUnseenDiscoveriesForLevel(lv5, seenThroughLv4).map(d => d.id);
+    expect(unseenLv5).toContain('vehicle_mega_train');
+    expect(unseenLv5).toContain('mech_emergency');
+    expect(unseenLv5).not.toContain('vehicle_articulated_bus');
+    expect(unseenLv5).not.toContain('mech_mystery');
   });
 });

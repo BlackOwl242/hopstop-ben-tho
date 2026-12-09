@@ -302,7 +302,7 @@ function getOrBuildMergedChassis(
   ornamentKind: string
 ): CachedChassisData {
   const secKey = cartClass === 'twin_color' && secondaryColor ? secondaryColor : 'none';
-  const cacheKey = `hopstop_chibi_lifelike_v7_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
+  const cacheKey = `hopstop_chibi_lifelike_v8_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
   const cached = chassisCache.get(cacheKey);
   if (cached) return cached;
 
@@ -709,23 +709,47 @@ function getOrBuildMergedChassis(
     parts.push(cartFlatBox(0.06, 0.16, W * 0.92, bedStart + 0.03, beltY + 0.10, 0, '#E5B076', '#A8703B'));
   }
 
-  // ARTICULATED BENDY BUS (16) & 40-SEAT MEGA PARADE TRAIN: Sculpted Pleated Accordion Rubber Coupling Joint!
-  if (isArticulated || isMegaTrain) {
-    const jointX = isMegaTrain ? -0.22 : -0.02;
-    const jointH = isMegaTrain ? bodyH + cabinH + 0.42 : bodyH + cabinH + 0.08;
-    const jointMidY = floorY + jointH * 0.5;
-    for (let rib = -2; rib <= 2; rib++) {
-      const rx = jointX + rib * 0.085;
-      const bulge = rib % 2 === 0 ? 1.05 : 0.96;
+  // ARTICULATED BENDY BUS (16) & 40-SEAT MEGA PARADE TRAIN:
+  // Sleek outer-wall coach coupling trim ONLY (100% open unobstructed interior & panoramic roof — ZERO dark bar blocking the middle!)
+  if (isArticulated) {
+    const jointX = -0.02;
+    // Flat floor turntable mat inside aisle (sits cleanly under seats, zero obstruction!)
+    const turnMat = new THREE.CylinderGeometry(W * 0.44, W * 0.44, 0.028, 14);
+    turnMat.translate(jointX, floorY + 0.018, 0);
+    parts.push(bakeVertexColorGradient(turnMat, '#E8DAC2', '#CBB99B', true));
+    // Flush sculpted cream-champagne accordion ribs strictly on the LEFT & RIGHT outer sidewalls
+    [-1, 1].forEach(side => {
+      const zWall = side * (W * 0.49);
+      for (let rib = -1; rib <= 1; rib++) {
+        const rx = jointX + rib * 0.095;
+        parts.push(
+          cartFlatBox(0.055, bodyH * 0.94, 0.068, rx, floorY + bodyH * 0.48, zWall, '#F4E8D4', '#CBB89E')
+        );
+      }
+      // Sleek matching brass-accented side post bridging window beltline on outer rail only
       parts.push(
-        cartFlatBox(0.058, jointH * bulge, W * 1.02 * bulge, rx, jointMidY, 0, '#4E4440', '#2A221F')
+        cartFlatBox(0.14, cabinH * 0.92, 0.082, jointX, beltY + cabinH * 0.46, side * (cabW * 0.485), creamTop, '#D8C5A8')
       );
-    }
-    if (isArticulated) {
-      [-L * 0.24, L * 0.18].forEach(ax => {
-        parts.push(cartPartBox(0.42, 0.11, cabW * 0.52, 0.03, ax, roofY + 0.07, 0, creamTop, '#D8CCB8'));
-      });
-    }
+      // Slim aerodynamic roof-edge luggage rails (strictly on left/right rims, leaving panoramic sunroof wide open!)
+      parts.push(
+        cartFlatBox(cabLen * 0.78, 0.045, 0.06, cabMidX, roofY + 0.06, side * (cabW * 0.46), '#FFF9EC', '#D9C7AA')
+      );
+    });
+  } else if (isMegaTrain) {
+    const jointX = -0.22;
+    // Low golden brass coupler plate on cabin floor + twin gleaming brass outer divider posts (100% open upper & lower decks!)
+    parts.push(cartFlatBox(0.18, 0.03, W * 0.96, jointX, floorY + 0.02, 0, '#E8C56A', '#B88928'));
+    [-1, 1].forEach(side => {
+      const zOuter = side * (cabW * 0.475);
+      // Sculpted cream-and-gold outer coach divider column (strictly on side edges, never crossing the center!)
+      parts.push(
+        cartFlatBox(0.11, bodyH + cabinH + 0.24, 0.088, jointX, floorY + (bodyH + cabinH + 0.24) * 0.5, zOuter, '#FFE58F', '#C98E1E')
+      );
+      // Cute brass globe finial perched on the outer upper-deck rail post
+      const finial = new THREE.SphereGeometry(0.052, 8, 6);
+      finial.translate(jointX, roofY + 0.34, zOuter);
+      parts.push(bakeVertexColorGradient(finial, '#FFF5B8', '#D99416', true));
+    });
   }
 
   // Rainbow Wildcard Pastel Candy Roof Dots!
