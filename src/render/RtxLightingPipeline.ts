@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { getCozyCraftGrainMap } from './shaders/CozyToyMaterial';
@@ -36,35 +35,51 @@ export function getRtxClearcoatCartMaterial(): THREE.MeshPhysicalMaterial {
     color: 0xffffff,
     map: getCozyCraftGrainMap(),
     normalMap: microGrainNormal,
-    normalScale: new THREE.Vector2(0.035, 0.035),
+    normalScale: new THREE.Vector2(0.032, 0.032),
     vertexColors: true,
-    roughness: 0.28,
-    metalness: 0.02,
-    clearcoat: 0.92,
-    clearcoatRoughness: 0.09,
-    reflectivity: 0.90,
-    envMapIntensity: 0.72
+    roughness: 0.25,
+    metalness: 0.04,
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.08,
+    reflectivity: 0.92,
+    envMapIntensity: 0.84
   });
   mat.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <roughnessmap_fragment>',
-      `#include <roughnessmap_fragment>
-       float vLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-       // Dark vulcanized rubber tires & wheel-well liners -> crisp matte rubber!
-       float rubberMask = 1.0 - smoothstep(0.06, 0.16, vLum);
-       // Sky-tinted glass windshields & windows -> sleek mirror automotive glass!
-       float glassMask = smoothstep(0.08, 0.22, diffuseColor.b - diffuseColor.r) * smoothstep(0.50, 0.72, diffuseColor.g);
-       roughnessFactor = mix(roughnessFactor, 0.88, rubberMask);
-       roughnessFactor = mix(roughnessFactor, 0.05, glassMask);`
-    );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>
-       // Keep candy-pastel lacquer crisp & luminous without washing out highlights!
-       totalEmissiveRadiance += diffuseColor.rgb * 0.022;`
-    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         float vLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+         float maxCh = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+         float minCh = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+         float vSat = maxCh - minCh;
+         // 1. Matte vulcanized rubber tires & wheel-well liners
+         float rubberMask = 1.0 - smoothstep(0.06, 0.16, vLum);
+         // 2. Sky-tinted mirror windshields & panoramic windows
+         float glassMask = smoothstep(0.08, 0.22, diffuseColor.b - diffuseColor.r) * smoothstep(0.50, 0.72, diffuseColor.g);
+         // 3. Pure neutral silver/white chrome bumpers, exhausts & mirror caps (NEVER match yellow paint!)
+         float chromeMask = smoothstep(0.90, 0.98, vLum) * (1.0 - smoothstep(0.02, 0.05, vSat));
+         roughnessFactor = mix(roughnessFactor, 0.90, rubberMask);
+         roughnessFactor = mix(roughnessFactor, 0.04, glassMask);
+         roughnessFactor = mix(roughnessFactor, 0.10, chromeMask);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+         metalnessFactor = mix(metalnessFactor, 0.28, chromeMask);
+         metalnessFactor = mix(metalnessFactor, 0.0, rubberMask);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+         // Crisp die-cast porcelain lacquer glow + subtle sky-lit Fresnel rim sheen on curved hoods & roofs!
+         vec3 cNorm = normalize(vNormal + vec3(1e-5));
+         vec3 cView = normalize(vViewPosition + vec3(1e-5));
+         float cFres = pow(1.0 - clamp(abs(dot(cNorm, cView)), 0.0, 1.0), 3.0);
+         totalEmissiveRadiance += diffuseColor.rgb * (0.028 + 0.032 * chromeMask) + vec3(0.97, 0.98, 1.0) * (cFres * 0.072 * (1.0 - rubberMask));`
+      );
   };
-  mat.customProgramCacheKey = () => 'hopstop-ultra-automotive-multimat-v4';
+  mat.customProgramCacheKey = () => 'hopstop-ultra-automotive-multimat-v6-vivid';
   sharedRtxCartMat = mat;
   return sharedRtxCartMat;
 }
@@ -307,18 +322,16 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
         pbr.customProgramCacheKey = () => `ultra-canopy-core-pbr-v2-${windStrength.toFixed(2)}`;
         rtxMat = pbr;
       } else if (pbrSurface === 'petal' && petalPbr) {
-        const pbr = new THREE.MeshPhysicalMaterial({
+        const pbr = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: petalPbr.map,
           normalMap: petalPbr.normalMap,
           normalScale: new THREE.Vector2(0.68, 0.68),
           roughnessMap: petalPbr.roughnessMap,
           vertexColors: true,
-          roughness: 0.48,
+          roughness: 0.44,
           metalness: 0.0,
-          clearcoat: 0.16,
-          clearcoatRoughness: 0.34,
-          envMapIntensity: 0.62
+          envMapIntensity: 0.58
         });
         const windUniforms = stdMat.userData?.windUniforms as { uTime: { value: number } } | undefined;
         const windStrength = Number(stdMat.userData?.windStrength ?? 1.0);
@@ -350,17 +363,15 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
         pbr.customProgramCacheKey = () => `ultra-botanical-petal-pbr-v2-${windStrength.toFixed(2)}`;
         rtxMat = pbr;
       } else if (pbrSurface === 'cobblestone' && plazaPbr) {
-        rtxMat = new THREE.MeshPhysicalMaterial({
-          color: stdMat.color.clone(),
+        rtxMat = new THREE.MeshStandardMaterial({
+          color: stdMat.color.clone().multiplyScalar(0.94),
           map: plazaPbr.map,
           normalMap: plazaPbr.normalMap,
-          normalScale: new THREE.Vector2(0.76, 0.76),
+          normalScale: new THREE.Vector2(1.06, 1.06),
           roughnessMap: plazaPbr.roughnessMap,
-          roughness: 0.72,
+          roughness: 0.60,
           metalness: 0.0,
-          clearcoat: 0.12,
-          clearcoatRoughness: 0.36,
-          envMapIntensity: 0.44
+          envMapIntensity: 0.46
         });
       } else if (pbrSurface === 'meadow' && meadowPbr) {
         const pbr = new THREE.MeshStandardMaterial({
@@ -421,18 +432,16 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
           envMapIntensity: 0.48
         });
       } else if (pbrSurface === 'shingle_roof' && shinglePbr) {
-        const pbr = new THREE.MeshPhysicalMaterial({
+        const pbr = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: shinglePbr.map,
           normalMap: shinglePbr.normalMap,
-          normalScale: new THREE.Vector2(0.86, 0.86),
+          normalScale: new THREE.Vector2(0.88, 0.88),
           roughnessMap: shinglePbr.roughnessMap,
           vertexColors: true,
-          roughness: 0.54,
+          roughness: 0.48,
           metalness: 0.0,
-          clearcoat: 0.18,
-          clearcoatRoughness: 0.36,
-          envMapIntensity: 0.52
+          envMapIntensity: 0.56
         });
         pbr.onBeforeCompile = shader => {
           shader.fragmentShader = shader.fragmentShader.replace(
@@ -457,18 +466,16 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
           envMapIntensity: 0.46
         });
       } else if ((pbrSurface === 'stucco' || pbrSurface === 'wood_stucco') && stuccoPbr) {
-        const pbr = new THREE.MeshPhysicalMaterial({
+        const pbr = new THREE.MeshStandardMaterial({
           color: stdMat.color.clone(),
           map: stuccoPbr.map,
           normalMap: stuccoPbr.normalMap,
-          normalScale: new THREE.Vector2(0.50, 0.50),
+          normalScale: new THREE.Vector2(0.54, 0.54),
           roughnessMap: stuccoPbr.roughnessMap,
           vertexColors: stdMat.vertexColors,
-          roughness: 0.64,
+          roughness: 0.62,
           metalness: 0.0,
-          clearcoat: 0.10,
-          clearcoatRoughness: 0.40,
-          envMapIntensity: 0.46
+          envMapIntensity: 0.48
         });
         pbr.onBeforeCompile = shader => {
           shader.fragmentShader = shader.fragmentShader.replace(
@@ -567,16 +574,17 @@ export function applyDioramaRtxPbrUpgrade(envGroup: THREE.Group, enabled: boolea
 }
 
 /**
- * Cozy Eye-Comfort Storybook Filmic Filter (Single-Pass Anti-Glare & Silk Micro-Smoothing):
- * Replaces harsh RCAS pixel-sharpening with edge-aware high-frequency spike smoothing,
- * a delicate warm butter-cream highlight bloom, calm emerald grass balancing,
- * soft filmic highlight roll-off, and cozy sunlit framing — crisp yet silky easy on the eyes!
+ * Unified 1-Pass HDR Cinema Composite Shader (Replaces 2-Pass OutputPass + Filmic Filter!):
+ * Performs Selective Linear HDR Sun-Glint Bloom (> 0.92 HDR highlights only!), Khronos Neutral
+ * HDR Tone Mapping, Linear-to-sRGB Conversion, Edge-Aware Anti-Shimmer Silk Filter, and
+ * Cozy Golden-Hour Cinema Grading in ONE single full-screen pass (-50% post-processing cost!).
  */
-const ULTRA_COZY_FILMIC_SHADER = {
+const ULTRA_CINEMA_COMPOSITE_SHADER = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uResolution: { value: new THREE.Vector2(1024, 1024) },
-    uSoftness: { value: 0.34 }
+    uExposure: { value: 0.96 },
+    uSoftness: { value: 0.40 }
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -588,6 +596,7 @@ const ULTRA_COZY_FILMIC_SHADER = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution;
+    uniform float uExposure;
     uniform float uSoftness;
     varying vec2 vUv;
 
@@ -595,85 +604,111 @@ const ULTRA_COZY_FILMIC_SHADER = {
       return dot(c, vec3(0.299, 0.587, 0.114));
     }
 
+    // Exact Khronos PBR Neutral HDR Tone Mapping (vivid pastel fidelity + soft highlight roll-off!)
+    vec3 neutralToneMap(vec3 color) {
+      const float startCompression = 0.8 - 0.04;
+      const float desaturation = 0.15;
+      float x = min(color.r, min(color.g, color.b));
+      float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+      color -= offset;
+      float peak = max(color.r, max(color.g, color.b));
+      if (peak < startCompression) return max(color, 0.0);
+      const float d = 1.0 - startCompression;
+      float newPeak = 1.0 - d * d / (peak + d - startCompression);
+      color *= newPeak / max(peak, 1e-5);
+      float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+      return max(mix(color, vec3(newPeak), g), 0.0);
+    }
+
+    vec3 linearToSrgb(vec3 c) {
+      return mix(c * 12.92, pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) * 1.055 - 0.055, step(vec3(0.0031308), c));
+    }
+
+    vec3 tonemapAndSrgb(vec3 lin) {
+      return linearToSrgb(neutralToneMap(max(lin * uExposure, vec3(0.0))));
+    }
+
+    vec3 extractHdrBloom(vec3 lin) {
+      float peak = max(lin.r, max(lin.g, lin.b));
+      float excess = max(0.0, peak - 0.90);
+      return lin * (excess / max(peak, 1e-4));
+    }
+
     void main() {
       vec2 texel = 1.0 / max(uResolution, vec2(1.0));
-      vec4 centerSample = texture2D(tDiffuse, vUv);
-      vec3 c = centerSample.rgb;
+      vec4 rawC = texture2D(tDiffuse, vUv);
 
-      // 1. Edge-Aware Silk Micro-Smoothing (tames jagged grass blades & mortar shimmer without blurring cars/faces!)
-      vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, -texel.y)).rgb;
-      vec3 s = texture2D(tDiffuse, vUv + vec2(0.0,  texel.y)).rgb;
-      vec3 w = texture2D(tDiffuse, vUv + vec2(-texel.x, 0.0)).rgb;
-      vec3 e = texture2D(tDiffuse, vUv + vec2( texel.x, 0.0)).rgb;
+      // 1. Selective Linear HDR Sun-Glint Bloom (triggers ONLY on HDR chrome, sunbeams, water sparkles & sirens!)
+      vec2 bStep = texel * 2.4;
+      vec3 b0 = extractHdrBloom(texture2D(tDiffuse, vUv + vec2( bStep.x,  bStep.y)).rgb);
+      vec3 b1 = extractHdrBloom(texture2D(tDiffuse, vUv + vec2(-bStep.x,  bStep.y)).rgb);
+      vec3 b2 = extractHdrBloom(texture2D(tDiffuse, vUv + vec2( bStep.x, -bStep.y)).rgb);
+      vec3 b3 = extractHdrBloom(texture2D(tDiffuse, vUv + vec2(-bStep.x, -bStep.y)).rgb);
+      vec3 hdrBloom = (b0 + b1 + b2 + b3) * 0.25;
 
-      float lC = luma(c);
-      float lN = luma(n);
-      float lS = luma(s);
-      float lW = luma(w);
-      float lE = luma(e);
-      float localAvgL = (lN + lS + lW + lE) * 0.25;
-      float spikeDelta = abs(lC - localAvgL);
+      // 2. Fast Linear-Space Edge-Aware Anti-Shimmer Blend -> SINGLE Neutral ToneMap + sRGB per pixel (5x less ALU!)
+      vec3 linC = rawC.rgb + hdrBloom * vec3(1.06, 0.99, 0.86) * 0.40;
+      vec3 linN = texture2D(tDiffuse, vUv + vec2(0.0, -texel.y)).rgb;
+      vec3 linS = texture2D(tDiffuse, vUv + vec2(0.0,  texel.y)).rgb;
+      vec3 linW = texture2D(tDiffuse, vUv + vec2(-texel.x, 0.0)).rgb;
+      vec3 linE = texture2D(tDiffuse, vUv + vec2( texel.x, 0.0)).rgb;
+
+      float lC = luma(linC);
+      float lN = luma(linN);
+      float lS = luma(linS);
+      float lW = luma(linW);
+      float lE = luma(linE);
+      float spikeDelta = abs(lC - (lN + lS + lW + lE) * 0.25);
       float localRange = max(max(lC, max(lN, lS)), max(lW, lE)) - min(min(lC, min(lN, lS)), min(lW, lE));
+      float antiSpikeAmt = clamp(smoothstep(0.055, 0.26, spikeDelta) * 0.56 + smoothstep(0.11, 0.36, localRange) * 0.12, 0.0, 0.48);
+      vec3 linSilky = mix(linC, (linN + linS + linW + linE) * 0.25, antiSpikeAmt * clamp(uSoftness * 1.4, 0.0, 0.68));
+      vec3 silky = tonemapAndSrgb(linSilky);
 
-      // Smooth high-frequency single-pixel foliage/tile spikes ("gai mắt") while keeping clean contours intact
-      float antiSpikeAmt = clamp(smoothstep(0.055, 0.24, spikeDelta) * 0.58 + smoothstep(0.10, 0.32, localRange) * 0.14, 0.0, 0.52);
-      vec3 crossAvg = (n + s + w + e) * 0.25;
-      vec3 silky = mix(c, crossAvg, antiSpikeAmt * clamp(uSoftness * 1.45, 0.0, 0.72));
-
-      // 2. Whisper-Soft Warm Storybook Highlight Halo (creamy sunlit bloom that eliminates harsh glare!)
-      vec2 haloStep = texel * 2.1;
-      vec3 h0 = texture2D(tDiffuse, vUv + vec2( haloStep.x,  haloStep.y)).rgb;
-      vec3 h1 = texture2D(tDiffuse, vUv + vec2(-haloStep.x,  haloStep.y)).rgb;
-      vec3 h2 = texture2D(tDiffuse, vUv + vec2( haloStep.x, -haloStep.y)).rgb;
-      vec3 h3 = texture2D(tDiffuse, vUv + vec2(-haloStep.x, -haloStep.y)).rgb;
-      vec3 haloAvg = (h0 + h1 + h2 + h3) * 0.25;
-      float haloBright = smoothstep(0.66, 1.0, luma(haloAvg));
-      silky = mix(silky, max(silky, haloAvg * vec3(1.02, 1.00, 0.96)), haloBright * 0.24);
-
-      // 3. Eye-Comfort Botanical & Pastel Color Harmony:
-      //    - Gently calms electric neon-lime grass glare into velvety warm meadow green
-      //    - Preserves bright cheerful pink/yellow/sky-blue cars & crisp white highlights
+      // 3. Peak Studio Golden-Hour Color Harmony: calm electric lime grass, rich warm sunlight vs crisp cool shadows
       float limeExcess = clamp(silky.g - max(silky.r, silky.b), 0.0, 1.0);
-      silky.g -= limeExcess * 0.095;
+      silky.g -= limeExcess * 0.090;
       silky.r += limeExcess * 0.032;
-      silky.b += limeExcess * 0.018;
+      silky.b += limeExcess * 0.016;
 
-      // Soft warm cream filmic curve (lifts harsh shadows subtly, rolls off blinding top highlights smoothly)
       float lS2 = luma(silky);
-      vec3 shadowTint = vec3(0.995, 0.992, 1.008);
-      vec3 midTint = vec3(1.012, 1.002, 0.982);
-      vec3 hiTint = vec3(1.015, 0.998, 0.968);
+      vec3 shadowTint = vec3(0.985, 0.992, 1.018);
+      vec3 midTint = vec3(1.014, 1.003, 0.980);
+      vec3 hiTint = vec3(1.022, 1.002, 0.962);
       vec3 toneMult = mix(
-        mix(shadowTint, midTint, smoothstep(0.12, 0.55, lS2)),
+        mix(shadowTint, midTint, smoothstep(0.10, 0.54, lS2)),
         hiTint,
-        smoothstep(0.55, 0.94, lS2)
+        smoothstep(0.54, 0.94, lS2)
       );
       vec3 graded = silky * toneMult;
 
-      // Filmic anti-glare soft shoulder on super-bright pixels (> 0.84) so white stone/roofs feel creamy, never blinding
-      vec3 shoulder = 0.84 + 0.16 * (1.0 - exp(-(max(graded - 0.84, 0.0)) / 0.18));
-      graded = mix(graded, shoulder, step(vec3(0.84), graded));
+      // Subtle micro-contrast S-curve for studio depth without crushing shadows or blowing out cream paving
+      vec3 sCurve = graded * graded * (3.0 - 2.0 * graded);
+      graded = mix(graded, sCurve, 0.09);
 
-      // Balanced natural saturation (calm & pleasing, NOT over-cranked neon)
+      // Filmic anti-glare soft shoulder (> 0.86) so white roofs & stonework stay creamy and eye-comfortable
+      vec3 shoulder = 0.86 + 0.14 * (1.0 - exp(-(max(graded - 0.86, 0.0)) / 0.16));
+      graded = mix(graded, shoulder, step(vec3(0.86), graded));
+
+      // Vibrant sunlit saturation polish (+4% natural vividness!)
       float lG = luma(graded);
-      graded = mix(vec3(lG), graded, 1.01);
+      graded = mix(vec3(lG), graded, 1.04);
 
-      // Subtle warm golden-hour sunlight glow in top-right + whisper-soft warm border framing
-      float sunCorner = clamp(1.0 - length((vUv - vec2(0.88, 0.96)) * vec2(1.15, 1.35)), 0.0, 1.0);
-      graded += vec3(1.0, 0.95, 0.82) * pow(sunCorner, 2.6) * 0.024;
+      // Dreamy upper-right golden sun corner radiance + whisper-soft studio framing
+      float sunCorner = clamp(1.0 - length((vUv - vec2(0.88, 0.96)) * vec2(1.10, 1.30)), 0.0, 1.0);
+      graded += vec3(1.0, 0.94, 0.78) * pow(sunCorner, 2.3) * 0.036;
       vec2 centeredUv = (vUv - 0.5) * vec2(1.0, 0.88);
-      float softVig = smoothstep(0.52, 0.95, length(centeredUv));
-      graded = mix(graded, graded * vec3(0.955, 0.940, 0.920), softVig * 0.42);
+      float softVig = smoothstep(0.54, 0.96, length(centeredUv));
+      graded = mix(graded, graded * vec3(0.948, 0.936, 0.922), softVig * 0.40);
 
-      gl_FragColor = vec4(clamp(graded, 0.0, 1.0), centerSample.a);
+      gl_FragColor = vec4(clamp(graded, 0.0, 1.0), rawC.a);
     }
   `
 };
 
 /**
- * High-FPS Hardware MSAA Ultra HDR Post-Processing Composer:
- * Single-pass WebGL2 Multisampled HDR RenderPass -> Neutral HDR OutputPass ->
- * Cozy Eye-Comfort Storybook Filmic Filter (anti-glare, silk micro-smoothing & warm highlight bloom)!
+ * High-FPS Single-Pass Hardware MSAA Ultra HDR Post-Processing Composer:
+ * Single-pass WebGL2 2x MSAA HDR RenderPass -> Unified HDR Bloom + Neutral ToneMap + Cinema Filmic Pass!
+ * Eliminates the extra OutputPass framebuffer copy (-50% post-processing fillrate cost!).
  */
 export class RtxPostComposer {
   private readonly composer: EffectComposer;
@@ -687,32 +722,30 @@ export class RtxPostComposer {
     width: number,
     height: number,
     dpr: number,
-    isMobile: boolean
+    _isMobile: boolean
   ) {
     const safeW = Math.max(256, Math.floor(width));
     const safeH = Math.max(256, Math.floor(height));
 
-    // Hardware WebGL2 MSAA Half-Float RT -> silky smooth anti-aliasing on grass, fences & whiskers at high FPS!
+    // Hardware WebGL2 2x MSAA Half-Float RT -> silky smooth edges at HALF the MSAA resolve bandwidth of 4x!
     this.renderTarget = new THREE.WebGLRenderTarget(safeW, safeH, {
       type: THREE.HalfFloatType,
       colorSpace: THREE.LinearSRGBColorSpace,
-      samples: isMobile ? 2 : 4
+      samples: 2
     });
 
     this.composer = new EffectComposer(renderer, this.renderTarget);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(safeW, safeH);
 
-    // 1. Single Scene Render Pass
+    // 1. Single Scene HDR Render Pass
     this.composer.addPass(new RenderPass(scene, camera));
 
-    // 2. Neutral HDR Tone Mapping + Linear-to-sRGB Conversion
-    this.composer.addPass(new OutputPass());
-
-    // 3. Cozy Eye-Comfort Storybook Filmic Filter (silky anti-glare + creamy sunlight bloom!)
-    this.filmicPass = new ShaderPass(ULTRA_COZY_FILMIC_SHADER);
+    // 2. Unified Single-Pass HDR Sun-Glint Bloom + Neutral ToneMap + Edge-Aware Silk + Cinema Grading!
+    this.filmicPass = new ShaderPass(ULTRA_CINEMA_COMPOSITE_SHADER);
     this.filmicPass.uniforms.uResolution.value.set(safeW * dpr, safeH * dpr);
-    this.filmicPass.uniforms.uSoftness.value = 0.44;
+    this.filmicPass.uniforms.uExposure.value = 0.96;
+    this.filmicPass.uniforms.uSoftness.value = 0.40;
     this.composer.addPass(this.filmicPass);
   }
 

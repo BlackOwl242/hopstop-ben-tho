@@ -748,6 +748,35 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
       false
     );
     expect(handles.waterUniforms).not.toBeNull();
+    expect(handles.ultraSunbeams).not.toBeNull();
+    expect(handles.ultraSunMotes).not.toBeNull();
+
+    // Enforce strict Diorama + 50-Car Level 5 triangle optimization budgets (prevents geometry bloat regressions!)
+    let dioramaTris = 0;
+    stdGroup.traverse(obj => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      const g = m.geometry;
+      const perMesh = g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3;
+      const instCount = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1;
+      dioramaTris += perMesh * instCount;
+    });
+    expect(dioramaTris).toBeLessThan(280000);
+
+    const lv5Sim = generateEndlessLevelState(5, 0, 0);
+    batcher.beginFrame();
+    lv5Sim.carts.forEach(c => batcher.pushCart(c, 0, 1, c.x, 0.1, c.z, -c.angle, 0, 0, 1, false, false, 0));
+    batcher.endFrame();
+    let lv5CartTris = 0;
+    batcher.root.children.forEach(ch => {
+      const inst = ch as THREE.InstancedMesh;
+      if (inst.isInstancedMesh && inst.count > 0 && inst.geometry) {
+        const g = inst.geometry;
+        const tp = g.index ? g.index.count / 3 : (g.attributes.position?.count ?? 0) / 3;
+        lv5CartTris += tp * inst.count;
+      }
+    });
+    expect(lv5CartTris).toBeLessThan(215000);
 
     const originalToonMeshes: Array<{ mesh: THREE.Mesh; mat: THREE.Material }> = [];
     stdGroup.traverse(obj => {

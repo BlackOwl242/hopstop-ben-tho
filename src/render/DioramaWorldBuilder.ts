@@ -58,6 +58,10 @@ export interface BuiltDioramaHandles {
   maxGrassCount: number;
   meadowClumpInst: THREE.InstancedMesh | null;
   maxMeadowClumpCount: number;
+  flowerInst: THREE.InstancedMesh | null;
+  ultraSunbeams: THREE.Object3D | null;
+  ultraSunMotes: THREE.Object3D | null;
+  ultraAtmosphereUniforms: { uTime: { value: number } } | null;
 }
 
 /**
@@ -634,7 +638,7 @@ function appendHopstopPastelCottage(
     winXs.forEach(wx => {
       if (rowIdx === 0 && Math.abs(wx) < 0.48) return;
       pushLocalBox(0.56, 0.56, 0.08, 0.025, wx, wy, frontZ, '#C68850', '#966032');
-      const pane = new RoundedBoxGeometry(0.42, 0.42, 0.09, 1, 0.015);
+      const pane = new THREE.BoxGeometry(0.42, 0.42, 0.09);
       pane.rotateY(rotY);
       const [px, py, pz] = localToWorld(wx, wy, frontZ + 0.015);
       pane.translate(px, py, pz);
@@ -725,7 +729,7 @@ function appendHopstopPastelWatermill(
   }
   for (let p = 0; p < 12; p++) {
     const ang = (p / 12) * Math.PI * 2;
-    const paddle = new RoundedBoxGeometry(0.32, 0.045, 0.22, 1, 0.01);
+    const paddle = new THREE.BoxGeometry(0.32, 0.045, 0.22);
     paddle.rotateX(ang + 0.35);
     paddle.translate(0, Math.sin(ang) * 0.64, Math.cos(ang) * 0.64);
     paddle.rotateY(rotY);
@@ -734,7 +738,7 @@ function appendHopstopPastelWatermill(
   }
 
   // Wooden overhead millrace flume trough feeding brook water onto the top buckets
-  const flume = new RoundedBoxGeometry(0.68, 0.14, 0.26, 1, 0.015);
+  const flume = new THREE.BoxGeometry(0.68, 0.14, 0.26);
   flume.rotateY(rotY);
   flume.translate(wx - 0.22 * cosY, wy + 0.84, wz + 0.22 * sinY);
   parts.push(bakeVertexColorGradient(flume, '#BA7B42', '#7E4D22', true));
@@ -1117,12 +1121,16 @@ export function buildLiving25DDiorama(
         return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
       }
 
-      // Realistic 3-octave scrolling river wave heightfield (NO fake swimming-pool sine stripes!)
+      // Realistic scrolling river wave heightfield: fast 2-octave in Smooth/High, full 3-octave FBM in Ultra!
       float riverWave(vec2 wp, float t) {
         vec2 p1 = wp * vec2(1.15, 1.75) + vec2(-t * 0.85, t * 0.18);
         vec2 p2 = wp * vec2(2.45, 3.20) + vec2(-t * 1.35, -t * 0.34);
-        vec2 p3 = wp * vec2(5.10, 5.80) + vec2(-t * 1.90, t * 0.52);
-        return vnoise(p1) * 0.52 + vnoise(p2) * 0.32 + vnoise(p3) * 0.16;
+        float w = vnoise(p1) * 0.62 + vnoise(p2) * 0.38;
+        if (uRtxMode > 0.5) {
+          vec2 p3 = wp * vec2(5.10, 5.80) + vec2(-t * 1.90, t * 0.52);
+          w = w * 0.84 + vnoise(p3) * 0.16;
+        }
+        return w;
       }
 
       void main() {
@@ -1162,11 +1170,17 @@ export function buildLiving25DDiorama(
         float reflMix = mix(0.26, 0.54, uRtxMode);
         vec3 waterCol = mix(refracted, skyMirror, clamp(fresnel * reflMix + 0.10, 0.0, 0.72));
 
-        // Crisp pinpoint natural sunlight glints dancing across tiny wave facets!
+        // Crisp pinpoint natural sunlight glints + Ultra dancing diamond micro-sparkles across wave facets!
         vec3 sunDir = normalize(vec3(0.48, 0.72, 0.46));
         vec3 halfV = normalize(sunDir + viewDir + vec3(1e-5));
-        float specGlint = pow(max(0.0001, dot(waveNorm, halfV)), 84.0) * mix(0.85, 1.85, uRtxMode);
-        waterCol += vec3(1.0, 0.98, 0.88) * specGlint;
+        float specGlint = pow(max(0.0001, dot(waveNorm, halfV)), 84.0) * mix(0.85, 1.95, uRtxMode);
+        if (uRtxMode > 0.5) {
+          float microFacet = vnoise(vWPos.xz * 12.5 + vec2(-flowT * 2.4, flowT * 0.85));
+          float diamondSpark = pow(max(0.0001, dot(waveNorm, halfV)), 28.0) * smoothstep(0.76, 0.94, microFacet) * 1.35;
+          specGlint += diamondSpark * depthT;
+          refracted += vec3(0.10, 0.22, 0.20) * causticNet * 0.22;
+        }
+        waterCol += vec3(1.0, 0.98, 0.86) * specGlint;
 
         if (uFreeze > 0.1) {
           float glint = pow(max(0.0001, hC), 4.0);
@@ -1572,7 +1586,7 @@ export function buildLiving25DDiorama(
   }
 
   // 11. GPU Instanced AAA Botanical Alpha-Card Nature + Wild Meadow Grass & Dandelions + East Gate!
-  const { grassInst, maxGrassCount, meadowClumpInst, maxMeadowClumpCount } =
+  const { grassInst, maxGrassCount, meadowClumpInst, maxMeadowClumpCount, flowerInst } =
     populateInstancedWorldNature(
       envGroup,
       theme,
@@ -1681,6 +1695,151 @@ export function buildLiving25DDiorama(
     }
   }
 
+  // 14. ULTRA-EXCLUSIVE CINEMATIC GOLDEN SUNBEAMS & GPU FLOATING POLLEN MOTES (2 draw calls, 0 CPU cost!)
+  let ultraSunbeams: THREE.Object3D | null = null;
+  let ultraSunMotes: THREE.Object3D | null = null;
+  let ultraAtmosphereUniforms: { uTime: { value: number } } | null = null;
+
+  if (!highContrastFocus && season.id !== 'rain') {
+    ultraAtmosphereUniforms = { uTime: { value: 0 } };
+    const beamTint =
+      season.id === 'winter'
+        ? new THREE.Color(0.88, 0.95, 1.0)
+        : season.id === 'autumn'
+          ? new THREE.Color(1.0, 0.86, 0.56)
+          : new THREE.Color(1.0, 0.95, 0.76);
+
+    // 5 soft angled volumetric golden sunlight shafts drifting over the village rooftops, brook & meadow
+    const beamGeos: THREE.BufferGeometry[] = [];
+    const beamSpecs: Array<[number, number, number, number, number, number]> = [
+      [5.5, 6.2, -13.5, 4.8, 16.5, 0.0],
+      [-2.8, 6.4, -14.8, 4.2, 15.8, 1.4],
+      [11.2, 5.8, -6.2, 4.4, 15.2, 2.7],
+      [-9.5, 5.8, -8.8, 3.8, 14.5, 4.1],
+      [8.2, 5.6, 5.5, 4.2, 14.2, 5.2]
+    ];
+    for (const [bx, by, bz, bw, bh, phase] of beamSpecs) {
+      const plane = new THREE.PlaneGeometry(bw, bh, 1, 1);
+      plane.rotateX(-0.26);
+      plane.rotateZ(0.46);
+      plane.rotateY(-0.18);
+      plane.translate(bx, by, bz);
+      const nonIdx = plane.toNonIndexed();
+      const vCnt = nonIdx.attributes.position.count;
+      const pArr = new Float32Array(vCnt);
+      pArr.fill(phase);
+      nonIdx.setAttribute('aPhase', new THREE.BufferAttribute(pArr, 1));
+      beamGeos.push(nonIdx);
+    }
+    const mergedBeams = mergeGeometries(beamGeos, false);
+    const beamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: ultraAtmosphereUniforms.uTime,
+        uColor: { value: beamTint }
+      },
+      vertexShader: /* glsl */ `
+        attribute float aPhase;
+        varying vec2 vUv;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          vPhase = aPhase;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        varying float vPhase;
+        void main() {
+          // Soft horizontal beam envelope + graceful vertical top-to-ground fade
+          float edgeX = sin(clamp(vUv.x, 0.0, 1.0) * 3.14159265);
+          edgeX = edgeX * edgeX;
+          float fadeY = smoothstep(0.0, 0.42, vUv.y) * smoothstep(1.0, 0.55, vUv.y);
+          float shimmer = 0.78 + 0.22 * sin(uTime * 0.55 + vPhase + vUv.x * 4.2);
+          float alpha = edgeX * fadeY * shimmer * 0.120;
+          if (alpha < 0.002) discard;
+          gl_FragColor = vec4(uColor * alpha, alpha);
+        }
+      `
+    });
+    const beamMesh = new THREE.Mesh(mergedBeams, beamMat);
+    beamMesh.visible = false; // Activated strictly in Ultra (`Siêu nét`)!
+    beamMesh.renderOrder = 8;
+    beamMesh.frustumCulled = false;
+    envGroup.add(beamMesh);
+    ultraSunbeams = beamMesh;
+
+    // 84 GPU-animated floating golden sunlight pollen & blossom dust motes (0 CPU per frame!)
+    const moteCount = 84;
+    const motePositions = new Float32Array(moteCount * 3);
+    const moteSeeds = new Float32Array(moteCount * 3);
+    for (let m = 0; m < moteCount; m++) {
+      const h1 = Math.sin(m * 12.9898 + 1.23) * 43758.5453;
+      const h2 = Math.sin(m * 78.233 + 4.56) * 43758.5453;
+      const h3 = Math.sin(m * 39.425 + 7.89) * 43758.5453;
+      const r1 = h1 - Math.floor(h1);
+      const r2 = h2 - Math.floor(h2);
+      const r3 = h3 - Math.floor(h3);
+      motePositions[m * 3] = (r1 - 0.5) * 28.0;
+      motePositions[m * 3 + 1] = 1.2 + r2 * 6.2;
+      motePositions[m * 3 + 2] = -18.5 + r3 * 34.0;
+      moteSeeds[m * 3] = r1 * 6.283;
+      moteSeeds[m * 3 + 1] = 0.55 + r2 * 0.95;
+      moteSeeds[m * 3 + 2] = 0.65 + r3 * 0.75;
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+    moteGeo.setAttribute('aSeed', new THREE.BufferAttribute(moteSeeds, 3));
+    const moteMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: ultraAtmosphereUniforms.uTime,
+        uColor: { value: beamTint }
+      },
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        attribute vec3 aSeed;
+        varying float vTwinkle;
+        void main() {
+          vec3 p = position;
+          float t = uTime * aSeed.y + aSeed.x;
+          p.x += sin(t * 0.65) * 0.85;
+          p.y += sin(t * 0.92 + 1.3) * 0.42;
+          p.z += cos(t * 0.52) * 0.72;
+          vTwinkle = 0.42 + 0.58 * sin(uTime * 1.9 + aSeed.x * 2.1);
+          vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+          gl_PointSize = clamp((95.0 / max(8.0, -mvPos.z)) * aSeed.z, 2.2, 6.2);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        varying float vTwinkle;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          float disc = smoothstep(0.5, 0.08, d);
+          float a = disc * disc * vTwinkle * 0.62;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(uColor * 1.25, a);
+        }
+      `
+    });
+    const motes = new THREE.Points(moteGeo, moteMat);
+    motes.visible = false; // Activated strictly in Ultra (`Siêu nét`)!
+    motes.renderOrder = 9;
+    motes.frustumCulled = false;
+    envGroup.add(motes);
+    ultraSunMotes = motes;
+  }
+
   return {
     plusBayMarkers,
     windmillBlades: bladesPivot,
@@ -1702,7 +1861,11 @@ export function buildLiving25DDiorama(
     grassInst,
     maxGrassCount,
     meadowClumpInst,
-    maxMeadowClumpCount
+    maxMeadowClumpCount,
+    flowerInst,
+    ultraSunbeams,
+    ultraSunMotes,
+    ultraAtmosphereUniforms
   };
 }
 
@@ -1719,7 +1882,7 @@ function boxPart(
   rotY = 0
 ): THREE.BufferGeometry {
   const g =
-    bevel <= 0.022
+    bevel <= 0.048 || Math.min(sx, sy, sz) < 0.24
       ? new THREE.BoxGeometry(sx, sy, sz)
       : new RoundedBoxGeometry(sx, sy, sz, 1, bevel);
   if (rotY !== 0) g.rotateY(rotY);
@@ -1914,7 +2077,7 @@ function appendGrandBunnyOriginVillage(
     const va = (v / 8) * Math.PI;
     const vx = bx + Math.cos(va) * 1.12;
     const vy = by + 0.44 + Math.sin(va) * 1.12;
-    const voussoir = new RoundedBoxGeometry(0.24, 0.20, 0.24, 1, 0.025);
+    const voussoir = new THREE.BoxGeometry(0.24, 0.20, 0.24);
     voussoir.rotateZ(va - Math.PI * 0.5);
     voussoir.translate(vx, vy, bz + 1.04);
     parts.push(bakeVertexColorGradient(voussoir, v === 4 ? '#FAF2E2' : v % 2 === 0 ? '#E8DAC2' : '#D4C2A6', '#9C8A70', true));
@@ -2074,7 +2237,7 @@ function appendStoneWellParts(
   // Pitched A-frame well roof + 3 overlapping 3D shingle rows on each slope + ridge cap!
   [-0.36, 0.36].forEach(sideZ => {
     const tilt = sideZ < 0 ? 0.55 : -0.55;
-    const slope = new RoundedBoxGeometry(1.36, 0.075, 0.82, 1, 0.02);
+    const slope = new THREE.BoxGeometry(1.36, 0.075, 0.82);
     slope.rotateX(tilt);
     slope.translate(wx, wy + 1.92, wz + sideZ * 0.85);
     parts.push(bakeVertexColorGradient(slope, roofHex, undefined, true));
@@ -2173,7 +2336,7 @@ function appendMarketStallParts(
     const lx = -totalW * 0.5 + sw * (s + 0.5);
     const [sx, sz] = toW(lx, 0.04);
     const col = s % 2 === 0 ? stripeHexA : stripeHexB;
-    const stripeGeo = new RoundedBoxGeometry(sw + 0.015, 0.075, 1.56, 2, 0.02);
+    const stripeGeo = new THREE.BoxGeometry(sw + 0.015, 0.075, 1.56);
     stripeGeo.rotateX(0.16);
     stripeGeo.rotateY(rotY);
     stripeGeo.translate(sx, my + 1.82, sz);
@@ -2295,12 +2458,12 @@ function appendWindmillParts(
   );
   for (let i = 0; i < 4; i++) {
     const ang = (i / 4) * Math.PI * 2;
-    const spar = new RoundedBoxGeometry(0.08, 1.96, 0.08, 1, 0.015);
+    const spar = new THREE.BoxGeometry(0.08, 1.96, 0.08);
     spar.translate(0, 0.98, 0);
     spar.rotateZ(ang);
     bladeParts.push(bakeVertexColorGradient(spar, '#8C5830', '#633B1C', true));
 
-    const sail = new RoundedBoxGeometry(0.38, 1.44, 0.025, 1, 0.01);
+    const sail = new THREE.BoxGeometry(0.38, 1.44, 0.025);
     sail.translate(0.19, 1.12, 0.02);
     sail.rotateZ(ang);
     bladeParts.push(bakeVertexColorGradient(sail, '#FFFDF7', '#EAE0CE', true));
@@ -2449,7 +2612,7 @@ function appendSharedBunnyCorralAndGates(
     const slatW = (roofW - (slatCount - 1) * 0.03) / slatCount;
     for (let s = 0; s < slatCount; s++) {
       const slatX = sx - roofW * 0.5 + slatW * 0.5 + s * (slatW + 0.03);
-      const slat = new RoundedBoxGeometry(slatW, 0.075, 0.94, 1, 0.02);
+      const slat = new THREE.BoxGeometry(slatW, 0.075, 0.94);
       slat.rotateX(0.18);
       slat.translate(slatX, 1.32, -7.78);
       parts.push(
@@ -2622,7 +2785,7 @@ function appendSurroundingBiomesArchitecture(
       parts.push(boxPart(0.24, 0.04, 0.06, 0.005, x, by + 0.20, z + 0.25, '#3A261A', '#22150E'));
       // Overhanging pitched roof lid
       [-0.17, 0.17].forEach(rz => {
-        const lid = new RoundedBoxGeometry(0.60, 0.055, 0.38, 1, 0.015);
+        const lid = new THREE.BoxGeometry(0.60, 0.055, 0.38);
         lid.rotateX(rz > 0 ? 0.38 : -0.38);
         lid.translate(x, by + 0.78, z + rz);
         parts.push(bakeVertexColorGradient(lid, roofCol as string, '#B88450', true));
@@ -3826,8 +3989,8 @@ function appendRingRoadAndBays(
       vipBadge.translate(pose.x, 0.052, pose.z);
       parts.push(bakeVertexColorGradient(vipBadge, '#FFD166', '#F4A261', true));
     } else if (bayIdx >= 4) {
-      const b1 = new RoundedBoxGeometry(0.46, 0.04, 0.12, 1, 0.01);
-      const b2 = new RoundedBoxGeometry(0.12, 0.04, 0.46, 1, 0.01);
+      const b1 = new THREE.BoxGeometry(0.46, 0.04, 0.12);
+      const b2 = new THREE.BoxGeometry(0.12, 0.04, 0.46);
       const pm = new THREE.Mesh(mergeGeometries([b1, b2], false), plusMat);
       pm.position.set(pose.x, 0.058, pose.z);
       pm.rotation.y = yaw;
@@ -4020,47 +4183,28 @@ function append3DWildflowerBlossom(
   petalBotHex: string,
   centerHex: string
 ): void {
-  const stem = new THREE.CylinderGeometry(0.010, 0.015, stemH, 4);
+  const stem = new THREE.CylinderGeometry(0.010, 0.015, stemH, 3);
   stem.translate(0, stemH * 0.5, 0);
   stem.rotateX(tiltX);
   stem.rotateZ(tiltZ);
   stem.translate(ox, oy, oz);
   parts.push(bakeVertexColorGradient(stem, '#8EE864', '#4B9A3A', true));
 
-  [-1, 1].forEach(side => {
-    const lf = new THREE.SphereGeometry(petalRadius * 0.56, 4, 3);
-    lf.scale(1.45, 0.22, 0.58);
-    lf.translate(petalRadius * 0.52, 0, 0);
-    lf.rotateZ(0.45);
-    lf.rotateY(side * 1.15 + ox * 4.0);
-    lf.translate(
-      ox - Math.sin(tiltZ) * stemH * 0.48,
-      oy + Math.cos(tiltX) * Math.cos(tiltZ) * stemH * 0.48,
-      oz + Math.sin(tiltX) * stemH * 0.48
-    );
-    parts.push(bakeVertexColorGradient(lf, '#94EA6C', '#4B9638', true));
-  });
-
   const headX = ox - Math.sin(tiltZ) * stemH;
   const headY = oy + Math.cos(tiltX) * Math.cos(tiltZ) * stemH;
   const headZ = oz + Math.sin(tiltX) * stemH;
 
-  const calyx = new THREE.ConeGeometry(petalRadius * 0.52, petalRadius * 0.42, 4);
-  calyx.rotateX(Math.PI);
-  calyx.translate(headX, headY - petalRadius * 0.16, headZ);
-  parts.push(bakeVertexColorGradient(calyx, '#7ED454', '#3E822E', true));
-
-  const center = new THREE.SphereGeometry(petalRadius * 0.42, 5, 3);
+  const center = new THREE.SphereGeometry(petalRadius * 0.44, 4, 2);
   center.scale(1.0, 0.72, 1.0);
-  center.translate(headX, headY + 0.018, headZ);
+  center.translate(headX, headY + 0.016, headZ);
   parts.push(bakeVertexColorGradient(center, centerHex, '#DF9826', true));
 
-  // 6 smooth rounded petals (`5x3` sphere -> organic rounded oval petals at 55% fewer tris!)
-  for (let p = 0; p < 6; p++) {
-    const ang = (p / 6) * Math.PI * 2 + ox * 3.1;
-    const petal = new THREE.SphereGeometry(petalRadius * 0.60, 5, 3);
-    petal.scale(1.30, 0.28, 0.80);
-    petal.translate(petalRadius * 0.66, 0, 0);
+  // 5 smooth rounded oval petals (`4x2` sphere -> ~65% fewer triangles across 103 wildflower clusters!)
+  for (let p = 0; p < 5; p++) {
+    const ang = (p / 5) * Math.PI * 2 + ox * 3.1;
+    const petal = new THREE.SphereGeometry(petalRadius * 0.64, 4, 2);
+    petal.scale(1.30, 0.28, 0.84);
+    petal.translate(petalRadius * 0.64, 0, 0);
     petal.rotateZ(0.24);
     petal.rotateY(ang);
     petal.rotateX(tiltX * 0.60);
@@ -4070,7 +4214,7 @@ function append3DWildflowerBlossom(
   }
 }
 
-/** Builds a GPU-optimized Sculpted 6-Petal Cupped Tulip / Lily Chalice with Arching Spear Leaves! */
+/** Builds a GPU-optimized Sculpted Cupped Tulip / Lily Chalice with Arching Spear Leaves! */
 function appendSculptedCuppedTulip(
   parts: THREE.BufferGeometry[],
   ox: number,
@@ -4083,7 +4227,7 @@ function appendSculptedCuppedTulip(
   petalTopHex: string,
   petalBotHex: string
 ): void {
-  const stem = new THREE.CylinderGeometry(0.011, 0.016, stemH, 4);
+  const stem = new THREE.CylinderGeometry(0.011, 0.016, stemH, 3);
   stem.translate(0, stemH * 0.5, 0);
   stem.rotateX(tiltX);
   stem.rotateZ(tiltZ);
@@ -4104,30 +4248,21 @@ function appendSculptedCuppedTulip(
   const headY = oy + Math.cos(tiltX) * Math.cos(tiltZ) * stemH;
   const headZ = oz + Math.sin(tiltX) * stemH;
 
-  const pistil = new THREE.SphereGeometry(cupRadius * 0.28, 4, 3);
-  pistil.scale(0.9, 1.45, 0.9);
-  pistil.translate(headX, headY + cupRadius * 0.52, headZ);
-  parts.push(bakeVertexColorGradient(pistil, '#FFF078', '#E5961E', true));
-
-  for (let ring = 0; ring < 2; ring++) {
-    const tiltCup = ring === 0 ? 0.38 : 0.20;
-    const radScale = ring === 0 ? 1.0 : 0.86;
-    for (let p = 0; p < 3; p++) {
-      const a = (p / 3) * Math.PI * 2 + ring * (Math.PI / 3);
-      const pet = new THREE.SphereGeometry(cupRadius * 0.58 * radScale, 4, 3);
-      pet.scale(0.42, 1.45, 0.84);
-      pet.translate(0, cupRadius * 0.56, 0);
-      pet.rotateZ(-tiltCup);
-      pet.rotateY(a);
-      pet.rotateX(tiltX * 0.5);
-      pet.rotateZ(tiltZ * 0.5);
-      pet.translate(headX, headY, headZ);
-      parts.push(bakeVertexColorGradient(pet, petalTopHex, petalBotHex, true));
-    }
+  for (let p = 0; p < 4; p++) {
+    const a = (p / 4) * Math.PI * 2;
+    const pet = new THREE.SphereGeometry(cupRadius * 0.60, 4, 2);
+    pet.scale(0.46, 1.45, 0.88);
+    pet.translate(0, cupRadius * 0.56, 0);
+    pet.rotateZ(-0.32);
+    pet.rotateY(a);
+    pet.rotateX(tiltX * 0.5);
+    pet.rotateZ(tiltZ * 0.5);
+    pet.translate(headX, headY, headZ);
+    parts.push(bakeVertexColorGradient(pet, petalTopHex, petalBotHex, true));
   }
 }
 
-/** Builds a GPU-optimized Tall Blooming Lavender / Lupine Floral Spire with 9 Tiered Spiraling 3D Florets! */
+/** Builds a GPU-optimized Tall Blooming Lavender / Lupine Floral Spire with Tiered Spiraling 3D Florets! */
 function appendLavenderFlowerSpire(
   parts: THREE.BufferGeometry[],
   ox: number,
@@ -4139,23 +4274,23 @@ function appendLavenderFlowerSpire(
   topHex: string,
   botHex: string
 ): void {
-  const stem = new THREE.CylinderGeometry(0.009, 0.014, stemH, 4);
+  const stem = new THREE.CylinderGeometry(0.009, 0.014, stemH, 3);
   stem.translate(0, stemH * 0.5, 0);
   stem.rotateX(tiltX);
   stem.rotateZ(tiltZ);
   stem.translate(ox, oy, oz);
   parts.push(bakeVertexColorGradient(stem, '#84D862', '#428A34', true));
 
-  for (let f = 0; f < 6; f++) {
-    const t = f / 5;
-    const hAlong = stemH * (0.48 + t * 0.56);
+  for (let f = 0; f < 4; f++) {
+    const t = f / 3;
+    const hAlong = stemH * (0.50 + t * 0.54);
     const a = f * 2.15;
-    const rad = 0.036 * (1.0 - t * 0.45);
+    const rad = 0.038 * (1.0 - t * 0.42);
     const fx = ox - Math.sin(tiltZ) * hAlong + Math.cos(a) * rad * 0.9;
     const fy = oy + Math.cos(tiltX) * Math.cos(tiltZ) * hAlong;
     const fz = oz + Math.sin(tiltX) * hAlong + Math.sin(a) * rad * 0.9;
-    const floret = new THREE.SphereGeometry(0.036 * (1.0 - t * 0.35), 4, 3);
-    floret.scale(1.15, 1.25, 0.85);
+    const floret = new THREE.SphereGeometry(0.040 * (1.0 - t * 0.30), 4, 2);
+    floret.scale(1.15, 1.30, 0.90);
     floret.translate(fx, fy, fz);
     parts.push(bakeVertexColorGradient(floret, topHex, botHex, true));
   }
@@ -4320,6 +4455,7 @@ function populateInstancedWorldNature(
   maxGrassCount: number;
   meadowClumpInst: THREE.InstancedMesh | null;
   maxMeadowClumpCount: number;
+  flowerInst: THREE.InstancedMesh | null;
 } {
   const isCustomBiome = theme.ornamentKind !== 'meadow';
   const dummy = new THREE.Object3D();
@@ -4410,9 +4546,9 @@ function populateInstancedWorldNature(
     [0.0, -21.4, 1.38]
   ];
 
-  // Sculpted gnarled hardwood trunk + 5 surface roots + 5 spreading primary limbs!
+  // Sculpted gnarled hardwood trunk + 3 surface roots + 4 spreading primary limbs (-55% tris across 57 trees!)
   const trunkParts: THREE.BufferGeometry[] = [];
-  const mainTrunk = new THREE.CylinderGeometry(0.12, 0.27, 1.22, 12, 4);
+  const mainTrunk = new THREE.CylinderGeometry(0.12, 0.27, 1.22, 8, 2);
   const tp = mainTrunk.attributes.position;
   for (let i = 0; i < tp.count; i++) {
     const vx = tp.getX(i);
@@ -4426,9 +4562,9 @@ function populateInstancedWorldNature(
   }
   mainTrunk.computeVertexNormals();
   trunkParts.push(bakeVertexColorGradient(mainTrunk, '#987254', '#5A3E2A', true));
-  for (let r = 0; r < 5; r++) {
-    const ang = (r / 5) * Math.PI * 2 + 0.35;
-    const root = new THREE.CylinderGeometry(0.048, 0.115, 0.42, 7);
+  for (let r = 0; r < 3; r++) {
+    const ang = (r / 3) * Math.PI * 2 + 0.35;
+    const root = new THREE.CylinderGeometry(0.048, 0.115, 0.42, 5);
     root.rotateZ(0.84);
     root.rotateY(ang);
     root.translate(Math.cos(ang) * 0.25, 0.09, -Math.sin(ang) * 0.25);
@@ -4438,10 +4574,9 @@ function populateInstancedWorldNature(
     [0.24, 1.02, 0.12, 0.42, -0.66, 0.78, 0.092],
     [-0.25, 0.98, -0.09, -0.36, 0.68, 0.76, 0.090],
     [0.04, 1.04, -0.22, -0.66, 0.16, 0.72, 0.084],
-    [-0.08, 1.06, 0.21, 0.62, -0.20, 0.70, 0.080],
-    [0.08, 1.24, -0.04, 0.18, -0.24, 0.68, 0.072]
+    [-0.08, 1.06, 0.21, 0.62, -0.20, 0.70, 0.080]
   ].forEach(([bx, by, bz, rx, rz, len, rad]) => {
-    const branch = new THREE.CylinderGeometry(rad * 0.48, rad, len, 7);
+    const branch = new THREE.CylinderGeometry(rad * 0.48, rad, len, 5);
     branch.rotateX(rx);
     branch.rotateZ(rz);
     branch.translate(bx, by, bz);
@@ -4615,12 +4750,12 @@ function populateInstancedWorldNature(
 
   // Tall tapering redwood/spruce bark trunk visible authentically between the drooping needle whorls!
   const pineTrunkParts: THREE.BufferGeometry[] = [];
-  const pTrunk = new THREE.CylinderGeometry(0.05, 0.24, 2.85, 10, 3);
+  const pTrunk = new THREE.CylinderGeometry(0.05, 0.24, 2.85, 7, 2);
   pTrunk.translate(0, 1.40, 0);
   pineTrunkParts.push(bakeVertexColorGradient(pTrunk, '#8A5D3B', '#4B2E1A', true));
-  for (let r = 0; r < 4; r++) {
-    const a = (r / 4) * Math.PI * 2;
-    const rt = new THREE.CylinderGeometry(0.045, 0.10, 0.34, 6);
+  for (let r = 0; r < 3; r++) {
+    const a = (r / 3) * Math.PI * 2;
+    const rt = new THREE.CylinderGeometry(0.045, 0.10, 0.34, 5);
     rt.rotateZ(0.78);
     rt.rotateY(a);
     rt.translate(Math.cos(a) * 0.20, 0.08, -Math.sin(a) * 0.20);
@@ -4754,12 +4889,10 @@ function populateInstancedWorldNature(
   const mossCapBot = season.id === 'winter' ? '#B8D4E8' : season.id === 'autumn' ? '#8A6228' : '#5AA648';
   const rockGeo = mergeGeometries(
     [
-      makeSmoothRiverBoulder(0.38, 0, 0.16, 0, 1.28, 0.72, 1.10, 1.2, '#C8D0C8', '#85918B'),
-      makeSmoothRiverBoulder(0.24, 0.34, 0.11, 0.17, 1.14, 0.68, 0.96, 3.4, '#D6DCD5', '#919D96'),
-      makeSmoothRiverBoulder(0.18, -0.30, 0.09, 0.22, 1.18, 0.62, 1.02, 5.7, '#B8C2BA', '#7B8781'),
-      makeSmoothRiverBoulder(0.11, 0.14, 0.06, -0.30, 1.22, 0.56, 0.94, 8.1, '#DCE0D6', '#98A29A'),
+      makeSmoothRiverBoulder(0.40, 0, 0.16, 0, 1.30, 0.72, 1.12, 1.2, '#C8D0C8', '#85918B'),
+      makeSmoothRiverBoulder(0.25, 0.34, 0.11, 0.17, 1.16, 0.68, 0.98, 3.4, '#D6DCD5', '#919D96'),
       // Lush velvety moss cushion perched naturally across the main stone shoulder!
-      makeSmoothRiverBoulder(0.20, -0.05, 0.27, 0.05, 1.25, 0.34, 1.05, 9.4, mossCapTop, mossCapBot)
+      makeSmoothRiverBoulder(0.22, -0.05, 0.27, 0.05, 1.28, 0.34, 1.08, 9.4, mossCapTop, mossCapBot)
     ],
     false
   );
@@ -4801,28 +4934,26 @@ function populateInstancedWorldNature(
 
   // --- 4. WIND-SWAYING CATTAIL WATER REEDS, ARCHED BLADES & MULTI-PETAL PINK LOTUS LILYPADS ---
   const reedParts: THREE.BufferGeometry[] = [
-    bakeVertexColorGradient(new THREE.CylinderGeometry(0.016, 0.022, 0.72, 8).translate(-0.08, 0.34, 0), '#74C655', '#3F8230', true),
-    bakeVertexColorGradient(new THREE.CylinderGeometry(0.036, 0.036, 0.19, 10).translate(-0.08, 0.61, 0), '#6E4220', '#4A2B13', true),
-    bakeVertexColorGradient(new THREE.CylinderGeometry(0.008, 0.012, 0.10, 6).translate(-0.08, 0.74, 0), '#8FD464', '#5A9A42', true),
-    bakeVertexColorGradient(new THREE.CylinderGeometry(0.016, 0.022, 0.60, 8).rotateZ(0.14).translate(0.07, 0.29, 0.05), '#82D462', '#468E35', true),
-    bakeVertexColorGradient(new THREE.CylinderGeometry(0.034, 0.034, 0.17, 10).rotateZ(0.14).translate(0.04, 0.52, 0.05), '#6E4220', '#4A2B13', true),
-    // 3 arched slender reed leaves flanking the cattails
-    bakeVertexColorGradient(new THREE.ConeGeometry(0.032, 0.56, 4).rotateZ(-0.28).translate(-0.18, 0.26, 0.04), '#94E06B', '#4A9638', true),
-    bakeVertexColorGradient(new THREE.ConeGeometry(0.028, 0.48, 4).rotateZ(0.32).rotateY(0.9).translate(0.14, 0.22, -0.06), '#8AD862', '#438D34', true),
-    bakeVertexColorGradient(new THREE.ConeGeometry(0.030, 0.52, 4).rotateX(0.26).translate(-0.02, 0.24, 0.14), '#9BE874', '#4E9B3B', true),
-    // Sculpted notched lilypad disc (thetaLength 5.65 rad leaves the authentic V-notch!)
-    bakeVertexColorGradient(new THREE.CylinderGeometry(0.24, 0.24, 0.024, 12, 1, false, 0, Math.PI * 1.82).translate(0.23, 0.04, 0.18), '#60C85E', '#3A8D3B', true),
-    bakeVertexColorGradient(new THREE.CylinderGeometry(0.15, 0.15, 0.020, 10, 1, false, 1.2, Math.PI * 1.82).translate(0.04, 0.038, 0.34), '#74D66D', '#439842', true)
+    bakeVertexColorGradient(new THREE.CylinderGeometry(0.016, 0.022, 0.72, 5).translate(-0.08, 0.34, 0), '#74C655', '#3F8230', true),
+    bakeVertexColorGradient(new THREE.CylinderGeometry(0.036, 0.036, 0.19, 6).translate(-0.08, 0.61, 0), '#6E4220', '#4A2B13', true),
+    bakeVertexColorGradient(new THREE.CylinderGeometry(0.016, 0.022, 0.60, 5).rotateZ(0.14).translate(0.07, 0.29, 0.05), '#82D462', '#468E35', true),
+    bakeVertexColorGradient(new THREE.CylinderGeometry(0.034, 0.034, 0.17, 6).rotateZ(0.14).translate(0.04, 0.52, 0.05), '#6E4220', '#4A2B13', true),
+    // 2 arched slender reed leaves flanking the cattails
+    bakeVertexColorGradient(new THREE.ConeGeometry(0.032, 0.56, 3).rotateZ(-0.28).translate(-0.18, 0.26, 0.04), '#94E06B', '#4A9638', true),
+    bakeVertexColorGradient(new THREE.ConeGeometry(0.028, 0.48, 3).rotateZ(0.32).rotateY(0.9).translate(0.14, 0.22, -0.06), '#8AD862', '#438D34', true),
+    // Sculpted notched lilypad discs (8-seg -> crisp V-notch silhouette at half triangles!)
+    bakeVertexColorGradient(new THREE.CylinderGeometry(0.24, 0.24, 0.024, 8, 1, false, 0, Math.PI * 1.82).translate(0.23, 0.04, 0.18), '#60C85E', '#3A8D3B', true),
+    bakeVertexColorGradient(new THREE.CylinderGeometry(0.15, 0.15, 0.020, 7, 1, false, 1.2, Math.PI * 1.82).translate(0.04, 0.038, 0.34), '#74D66D', '#439842', true)
   ];
-  // 6-petal cupped pink water-lily blossom perched on the main lilypad!
-  const lotusCenter = new THREE.SphereGeometry(0.042, 5, 4);
+  // 5-petal cupped pink water-lily blossom perched on the main lilypad!
+  const lotusCenter = new THREE.SphereGeometry(0.042, 4, 2);
   lotusCenter.scale(1, 0.65, 1);
   lotusCenter.translate(0.23, 0.085, 0.18);
   reedParts.push(bakeVertexColorGradient(lotusCenter, '#FFE066', '#E89B24', true));
-  for (let lp = 0; lp < 6; lp++) {
-    const a = (lp / 6) * Math.PI * 2;
-    const petal = new THREE.SphereGeometry(0.044, 5, 3);
-    petal.scale(1.35, 0.38, 0.72);
+  for (let lp = 0; lp < 5; lp++) {
+    const a = (lp / 5) * Math.PI * 2;
+    const petal = new THREE.SphereGeometry(0.046, 4, 2);
+    petal.scale(1.35, 0.38, 0.76);
     petal.translate(0.056, 0, 0);
     petal.rotateZ(0.42);
     petal.rotateY(a);
@@ -5306,7 +5437,7 @@ function populateInstancedWorldNature(
     clouds.push(sp);
   });
 
-  return { grassInst, maxGrassCount, meadowClumpInst, maxMeadowClumpCount };
+  return { grassInst, maxGrassCount, meadowClumpInst, maxMeadowClumpCount, flowerInst };
 }
 
 /**

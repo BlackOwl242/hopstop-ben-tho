@@ -242,7 +242,9 @@ export class ThreeGameScene {
   private lightningFlash = 0;
 
   // Zero-allocation ring-buffer frametime & spike diagnostics (tracks last 300 frames!)
-  private maxTargetDpr = 2.0;
+  private maxTargetDpr = 1.5;
+  private slowFrameStreak = 0;
+  private fastFrameStreak = 0;
   private frameAccumSec = 0;
   private frameCountWindow = 0;
   private lastFramePerfNow = 0;
@@ -592,13 +594,15 @@ export class ThreeGameScene {
       typeof window !== 'undefined' && (window.innerWidth <= 900 || 'ontouchstart' in window);
 
     if (this.graphicsQuality === 'smooth') {
-      this.maxTargetDpr = Math.min(deviceDpr, 1.15);
+      this.maxTargetDpr = Math.min(deviceDpr, 1.0);
     } else if (rtxActive) {
-      // Crisp DPR (1.5x mobile / 1.75x desktop) paired with Hardware MSAA + RCAS -> Retina sharpness at -30% GPU pixel cost!
-      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.5 : 1.75);
+      // Calibrated Retina DPR (1.35x mobile / 1.60x desktop) + 2x MSAA + 1-Pass HDR Cinema Filter -> ultra crisp at high FPS!
+      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.35 : 1.60);
     } else {
-      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.5 : 2.0);
+      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.25 : 1.50);
     }
+    this.slowFrameStreak = 0;
+    this.fastFrameStreak = 0;
     this.currentDpr = this.maxTargetDpr;
     this.renderer.setPixelRatio(this.currentDpr);
 
@@ -645,6 +649,12 @@ export class ThreeGameScene {
     applyDioramaRtxPbrUpgrade(this.stdEnvGroup, rtxActive);
     if (this.stdDiorama?.waterUniforms) {
       this.stdDiorama.waterUniforms.uRtxMode.value = rtxActive ? 1 : 0;
+    }
+    if (this.stdDiorama?.ultraSunbeams) {
+      this.stdDiorama.ultraSunbeams.visible = rtxActive;
+    }
+    if (this.stdDiorama?.ultraSunMotes) {
+      this.stdDiorama.ultraSunMotes.visible = rtxActive;
     }
     this.syncGrassCarpetDensity();
 
@@ -741,6 +751,12 @@ export class ThreeGameScene {
       if (this.stdDiorama?.waterUniforms) {
         this.stdDiorama.waterUniforms.uRtxMode.value = rtxNow ? 1 : 0;
       }
+      if (this.stdDiorama?.ultraSunbeams) {
+        this.stdDiorama.ultraSunbeams.visible = rtxNow;
+      }
+      if (this.stdDiorama?.ultraSunMotes) {
+        this.stdDiorama.ultraSunMotes.visible = rtxNow;
+      }
       this.syncGrassCarpetDensity();
     }
 
@@ -774,10 +790,10 @@ export class ThreeGameScene {
         grass.count = 0;
       } else if (this.graphicsQuality === 'rtx') {
         grass.visible = true;
-        grass.count = maxCount;
+        grass.count = Math.floor(maxCount * 0.70);
       } else {
         grass.visible = true;
-        grass.count = Math.floor(maxCount * 0.34);
+        grass.count = Math.floor(maxCount * 0.28);
       }
     }
     const clumps = this.stdDiorama?.meadowClumpInst;
@@ -788,11 +804,15 @@ export class ThreeGameScene {
         clumps.count = 0;
       } else if (this.graphicsQuality === 'rtx') {
         clumps.visible = true;
-        clumps.count = maxClumps;
+        clumps.count = Math.floor(maxClumps * 0.72);
       } else {
         clumps.visible = true;
-        clumps.count = Math.floor(maxClumps * 0.36);
+        clumps.count = Math.floor(maxClumps * 0.30);
       }
+    }
+    const flowers = this.stdDiorama?.flowerInst;
+    if (flowers) {
+      flowers.visible = !this.highContrastMode && this.graphicsQuality !== 'smooth';
     }
   }
 
@@ -990,9 +1010,9 @@ export class ThreeGameScene {
     this.bunnyCloseupActive = false;
     this.bunnyBatcher.setCloseupHq(false);
     const presets = [
-      { pitch: 55, zoom: 0.90, panZ: 0.25, label: '📐 Góc Giải Đố Rõ Sân (55°)' },
-      { pitch: 35, zoom: 0.82, panZ: -3.4, label: '🏞️ Toàn Cảnh Làng Thỏ & Núi Rừng 3D (35°)' },
-      { pitch: 66, zoom: 0.96, panZ: 0.55, label: '🦅 Góc Nhìn Trên Cao Rõ 4 Hướng (66°)' }
+      { pitch: 55, zoom: 0.90, panZ: 0.25, label: 'Góc Giải Đố Rõ Sân (55°)' },
+      { pitch: 35, zoom: 0.82, panZ: -3.4, label: 'Toàn Cảnh Làng Thỏ & Núi Rừng 3D (35°)' },
+      { pitch: 66, zoom: 0.96, panZ: 0.55, label: 'Góc Nhìn Trên Cao Rõ 4 Hướng (66°)' }
     ];
     this.pitchPresetIdx = (this.pitchPresetIdx + 1) % presets.length;
     const p = presets[this.pitchPresetIdx];
@@ -1420,7 +1440,7 @@ export class ThreeGameScene {
         this.sunLight.color.set(
           season.id === 'winter' ? '#FFF8EE' : season.id === 'rain' ? '#EBF4FF' : '#FFF6DF'
         );
-        this.sunLight.intensity = season.sunIntensity * 1.14;
+        this.sunLight.intensity = season.sunIntensity * 1.08;
         this.sunLight.position.set(15, 22, 14);
         this.hemiLight.color.set(season.id === 'winter' ? '#EEF7FF' : '#FFFDF6');
         this.hemiLight.groundColor.set(season.id === 'winter' ? '#B8D0E4' : '#E2D49C');
@@ -1838,6 +1858,9 @@ export class ThreeGameScene {
       if (this.diorama.puddleUniforms) {
         this.diorama.puddleUniforms.uTime.value = this.animClock;
       }
+      if (this.diorama.ultraAtmosphereUniforms && this.isRtxActive()) {
+        this.diorama.ultraAtmosphereUniforms.uTime.value = this.animClock;
+      }
 
       for (let i = 0; i < this.diorama.plusBayMarkers.length; i++) {
         this.diorama.plusBayMarkers[i].visible = i >= state.unlockedPlusBays;
@@ -1893,12 +1916,12 @@ export class ThreeGameScene {
           this.sunLight.intensity = this.activeSeason.sunIntensity * sunMult;
         }
 
-        // Real-Time 3D Weather Particles (0 extra draw calls via pooled particleInst!)
+        // Real-Time 3D Weather Particles (skipped in Smooth mode for zero fillrate overhead on budget devices!)
         this.weatherSpawnAccum += dt;
         const wk = this.activeSeason.weatherKind;
         const weatherInterval =
           wk === 'rain' ? 0.022 : wk === 'snow' ? 0.048 : wk === 'leaves' ? 0.068 : 0.09;
-        if (this.weatherSpawnAccum >= weatherInterval) {
+        if (this.graphicsQuality !== 'smooth' && this.weatherSpawnAccum >= weatherInterval) {
           this.weatherSpawnAccum = 0;
           const cols = this.activeSeason.weatherColors;
           if (wk === 'rain') {
@@ -2006,7 +2029,7 @@ export class ThreeGameScene {
           this.diorama.chevronArrows[i].scale.setScalar(0.84 + wave * 0.25);
         }
 
-        if (this.activeSeason.chimneySmokeInterval > 0) {
+        if (this.graphicsQuality !== 'smooth' && this.activeSeason.chimneySmokeInterval > 0) {
           this.chimneySmokeAccum += dt;
           if (this.chimneySmokeAccum >= this.activeSeason.chimneySmokeInterval) {
             this.chimneySmokeAccum = 0;
@@ -2160,7 +2183,7 @@ export class ThreeGameScene {
         pitchRad = 0.036 + Math.sin(roadOsc * 0.7) * 0.036;
         rollRad = Math.sin(roadOsc * 0.55) * 0.028;
 
-        if (puffBudgetThisFrame > 0 && !this.highContrastMode) {
+        if (puffBudgetThisFrame > 0 && !this.highContrastMode && this.graphicsQuality !== 'smooth') {
           puffBudgetThisFrame--;
           const tailX = wx - ux * (c.length * 0.52);
           const tailZ = wz - uz * (c.length * 0.52);
@@ -2304,10 +2327,11 @@ export class ThreeGameScene {
       }
     }
 
-    // 2B. Abundant, Long Marching Species Parades across all 3 Outer Feeder Bridges (up to 78 queued bunnies visible!)
-    //     Uses permanent per-species track assignments (`corralFlockMap`) + monotonic `streamExitedCounts`
-    //     so marching herds NEVER jump between bridges, NEVER flip left/right lanes, and march C⁰-continuously!
-    const maxVisibleFeeder = Math.min(78, Math.max(48, Math.round(activeCorralCap * 2.4)));
+    // 2B. Abundant, Long Marching Species Parades across all 3 Outer Feeder Bridges
+    //     Scales cleanly by quality tier (68 in Ultra, 56 in High, 36 in Smooth) while locking permanent tracks!
+    const feederTierCap =
+      this.graphicsQuality === 'smooth' ? 36 : this.graphicsQuality === 'high' ? 56 : 68;
+    const maxVisibleFeeder = Math.min(feederTierCap, Math.max(36, Math.round(activeCorralCap * 2.2)));
     const feederCount = Math.min(maxVisibleFeeder, Math.max(0, state.queue.length - corral.length));
     const lanesPerStream = 2;
     const rowStepU = 0.044;
@@ -2728,6 +2752,38 @@ export class ThreeGameScene {
       this.diagnostics.drawCalls = this.renderer.info.render.calls;
       this.diagnostics.triangles = this.renderer.info.render.triangles;
       this.diagnostics.dpr = this.currentDpr;
+
+      // Smooth Adaptive Dynamic Resolution Guard (protects real 2x/3x phones & 4K monitors against sustained GPU lag!)
+      const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      if (nativeDpr > 1.05 && this.frameCountWindow >= 8) {
+        const dprFloor = this.graphicsQuality === 'smooth' ? 0.80 : 0.90;
+        if (avgFrameMs > 26.5 && this.currentDpr > dprFloor + 0.02) {
+          this.slowFrameStreak++;
+          this.fastFrameStreak = 0;
+          if (this.slowFrameStreak >= 2) {
+            this.slowFrameStreak = 0;
+            this.currentDpr = Math.max(dprFloor, Number((this.currentDpr - 0.15).toFixed(2)));
+            this.renderer.setPixelRatio(this.currentDpr);
+            if (this.rtxComposer && this.isRtxActive()) {
+              this.rtxComposer.setSize(this.viewportW, this.viewportH, this.currentDpr);
+            }
+          }
+        } else if (avgFrameMs < 15.5 && this.currentDpr < this.maxTargetDpr - 0.02) {
+          this.fastFrameStreak++;
+          this.slowFrameStreak = 0;
+          if (this.fastFrameStreak >= 3) {
+            this.fastFrameStreak = 0;
+            this.currentDpr = Math.min(this.maxTargetDpr, Number((this.currentDpr + 0.10).toFixed(2)));
+            this.renderer.setPixelRatio(this.currentDpr);
+            if (this.rtxComposer && this.isRtxActive()) {
+              this.rtxComposer.setSize(this.viewportW, this.viewportH, this.currentDpr);
+            }
+          }
+        } else {
+          this.slowFrameStreak = 0;
+          this.fastFrameStreak = 0;
+        }
+      }
 
       if (this.showFpsHud && this.fpsBadgeEl) {
         this.fpsBadgeEl.textContent = `${this.diagnostics.fps} FPS · avg ${this.diagnostics.frameTimeMs}ms · max ${this.diagnostics.maxMs}ms · js ${this.diagnostics.jsMaxMs}ms · ${this.diagnostics.drawCalls}dc`;

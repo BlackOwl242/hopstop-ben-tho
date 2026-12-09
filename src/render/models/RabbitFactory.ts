@@ -458,15 +458,16 @@ function applyRabbitCoatTintShaderPatch(
          vec3 nView = normalize(vNormal + vec3(1e-5));
          vec3 vDir = normalize(vViewPosition + vec3(1e-5));
          float ndotv = clamp(abs(dot(nView, vDir)), 0.0, 1.0);
-         // Silky Backlit Golden Peach-Fuzz Velvet Rim + Living Liquid-Glass Eye Sparkle!
-         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.3);
-         float fuzzTex = mix(0.88, 1.12, bunnyFurStrand);
-         vec3 furHalo = diffuseColor.rgb * vec3(1.14, 1.07, 0.88) * (0.055 + velvetRim * 0.20 * fuzzTex) * (1.0 - bunnyEyeGloss);
+         // Pixar-Grade Golden-Hour Backlit Peach-Fuzz Velvet Rim + Dual-Catchlight Liquid-Glass Eyes!
+         float velvetRim = pow(max(0.0001, 1.0 - ndotv), 2.15);
+         float fuzzTex = mix(0.88, 1.14, bunnyFurStrand);
+         vec3 furHalo = diffuseColor.rgb * vec3(1.18, 1.09, 0.86) * (0.060 + velvetRim * 0.26 * fuzzTex) * (1.0 - bunnyEyeGloss);
          // Warm translucent rose subsurface glow inside pink nose & soft inner ears!
-         vec3 pinkSub = vec3(1.0, 0.48, 0.56) * bunnyPinkSoft * 0.14;
-         // Crisp sunlit sky specular glint on living liquid-glass bunny eyes!
-         vec3 eyeHalf = normalize(normalize(vec3(0.42, 0.64, 0.64)) + vDir);
-         float eyeSpark = pow(max(0.0001, dot(nView, eyeHalf)), 78.0) * 1.40 * bunnyEyeGloss;
+         vec3 pinkSub = vec3(1.0, 0.48, 0.56) * bunnyPinkSoft * 0.18;
+         // Crisp sunlit dual-catchlight specular glints on living liquid-glass bunny eyes!
+         vec3 eyeHalf1 = normalize(normalize(vec3(0.42, 0.64, 0.64)) + vDir);
+         vec3 eyeHalf2 = normalize(normalize(vec3(-0.36, 0.48, 0.78)) + vDir);
+         float eyeSpark = (pow(max(0.0001, dot(nView, eyeHalf1)), 86.0) * 1.65 + pow(max(0.0001, dot(nView, eyeHalf2)), 48.0) * 0.48) * bunnyEyeGloss;
          totalEmissiveRadiance += furHalo + pinkSub + vec3(1.0, 0.99, 0.95) * eyeSpark;`
       : `#include <emissivemap_fragment>
          vec3 nView = normalize(vNormal + vec3(1e-5));
@@ -497,14 +498,18 @@ function applyRabbitCoatTintShaderPatch(
                targetCoat *= vColor;
              #endif
 
-             // TRUE 3-AXIS TRI-PLANAR OBJECT-SPACE PLUSH VELVET MICRO-TEXTURE (ZERO UV seams, ZERO stripes!)
+             ${
+               rtxPlushMode
+                 ? `// TRUE 3-AXIS TRI-PLANAR OBJECT-SPACE PLUSH VELVET MICRO-TEXTURE (Ultra only — 0 UV seams/stripes!)
              vec3 triW = pow( abs( normalize( vBunnyLocalNormal + vec3( 1e-5 ) ) ), vec3( 4.0 ) );
              triW /= max( triW.x + triW.y + triW.z, 1e-4 );
              float furScale = 4.6;
              float sXY = dot( texture2D( uFurDetailMap, vBunnyLocalPos.xy * furScale ).rgb, vec3( 0.3333 ) );
              float sYZ = dot( texture2D( uFurDetailMap, vBunnyLocalPos.yz * furScale ).rgb, vec3( 0.3333 ) );
              float sXZ = dot( texture2D( uFurDetailMap, vBunnyLocalPos.xz * furScale ).rgb, vec3( 0.3333 ) );
-             bunnyFurStrand = sYZ * triW.x + sXZ * triW.y + sXY * triW.z;
+             bunnyFurStrand = sYZ * triW.x + sXZ * triW.y + sXY * triW.z;`
+                 : `// Fast Smooth/High mode skips 3x tri-planar texture lookups per rabbit pixel!`
+             }
              // Subtle fine velvety micro-tuft depth strictly on fur coat (NEVER bands hats, ears or face!)
              float furActive = smoothstep( 0.35, 0.85, coatMask );
              float groomedLockShade = mix( 0.93, 1.07, smoothstep( 0.62, 0.98, bunnyFurStrand ) );
