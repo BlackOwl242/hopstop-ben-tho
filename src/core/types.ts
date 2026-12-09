@@ -1,15 +1,20 @@
 export type BunnyColor = 'red' | 'blue' | 'yellow' | 'green' | 'purple' | 'orange';
 
-export type CartCapacity = 2 | 4 | 6 | 10 | 12;
+export type CartCapacity = 2 | 4 | 6 | 8 | 10 | 12 | 16 | 24 | 40;
 
 export type CartClass =
-  | 'scooter'       // 2 seats, ultra-compact
-  | 'stroller'      // 4 seats, nimble
-  | 'trolley'       // 6 seats, medium workhorse
-  | 'wagon'         // 10 seats, grand harvest/limo
-  | 'double_decker' // 12 seats, Boss parade carriage
-  | 'twin_color'    // 4+4 two-stage dual-color cart
-  | 'rainbow';      // 4 seats wildcard (accepts any front bunny color!)
+  | 'scooter'          // 2 seats, ultra-compact roadster
+  | 'stroller'         // 4 seats, nimble cozy coupe
+  | 'pickup'           // 4 seats, open-bed farm pickup truck
+  | 'trolley'          // 6 seats, medium skylight van
+  | 'convertible'      // 8 seats, open-top stretch roadster limousine
+  | 'wagon'            // 10 seats, grand village tour bus
+  | 'double_decker'    // 12 seats, classic 2-story sightseeing bus
+  | 'articulated_bus'  // 16 seats, 3-axle bendy accordion articulated bus
+  | 'mega_coach'       // 24 seats, giant 3-axle double-decker touring liner
+  | 'mega_train'       // 40 seats, colossal 4-axle 2-story parade land-train!
+  | 'twin_color'       // 3+3 two-stage dual-color shuttle
+  | 'rainbow';         // 4 seats wildcard (accepts any front bunny color!)
 
 export type FormationKind =
   | 'nautilus_spiral'     // Level 18 style continuous 360° circular spiral

@@ -187,7 +187,7 @@ export const RABBIT_SPECIES_EN: Record<string, { featureTag: string; desc: strin
 
 export const CART_CLASS_EN: Record<string, { name: string; seatsLabel: string; roleDesc: string }> = {
   scooter: {
-    name: 'Mini Scooter',
+    name: 'Mini Roadster',
     seatsLabel: '2 Seats',
     roleDesc: 'Ultra-compact open-top 2-seater built for squeezing out of tight jams'
   },
@@ -196,20 +196,45 @@ export const CART_CLASS_EN: Record<string, { name: string; seatsLabel: string; r
     seatsLabel: '4 Seats',
     roleDesc: 'Rounded cream-pastel mini car that weaves easily through the plaza'
   },
+  pickup: {
+    name: 'Farm Pickup Truck',
+    seatsLabel: '4 Pickup',
+    roleDesc: 'Classic open-bed timber-rail pickup truck carrying bunnies in the rear bed'
+  },
   trolley: {
     name: 'Sunroof Van',
     seatsLabel: '6 Seats',
     roleDesc: 'Spacious skylight van built to pick up a full matching bunny flock'
   },
+  convertible: {
+    name: 'Stretch Roadster Limo',
+    seatsLabel: '8 Limo',
+    roleDesc: 'Low-slung open-top vintage convertible limousine with swept tailfins'
+  },
   wagon: {
-    name: 'Village Bus',
+    name: 'Village Tour Bus',
     seatsLabel: '10 Seats',
-    roleDesc: 'Long-haul tour bus that clears crowded high-count levels fast'
+    roleDesc: 'Long-haul panoramic tour bus that clears crowded levels briskly'
   },
   double_decker: {
-    name: 'Boss Double-Decker',
-    seatsLabel: '12 Boss',
-    roleDesc: 'Grand open-top parade bus featured on epic Boss stages'
+    name: 'Sightseeing Double-Decker',
+    seatsLabel: '12 Double',
+    roleDesc: 'Grand 2-story open-top parade bus with upper-deck promenade rails'
+  },
+  articulated_bus: {
+    name: 'Articulated Bendy Bus',
+    seatsLabel: '16 Bendy',
+    roleDesc: '3-axle twin-coach articulated city bus joined by a flexible bellows joint'
+  },
+  mega_coach: {
+    name: 'Grand Mega Liner',
+    seatsLabel: '24 Mega',
+    roleDesc: 'Massive 3-axle 2-story touring liner built for huge bunny crowds'
+  },
+  mega_train: {
+    name: 'Colossal Parade Train',
+    seatsLabel: '40 Titan',
+    roleDesc: 'Epic 4-axle 2-story locomotive parade land-train carrying 40 bunnies at once!'
   },
   twin_color: {
     name: 'Twin-Color Shuttle',

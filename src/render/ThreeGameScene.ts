@@ -383,7 +383,7 @@ export class ThreeGameScene {
     this.envGroup.add(this.stdEnvGroup, this.hcEnvGroup);
     this.cartLayer = new THREE.Group();
     this.fxLayer = new THREE.Group();
-    this.bunnyBatcher = new BunnyInstancedBatcher(140);
+    this.bunnyBatcher = new BunnyInstancedBatcher(180);
     this.cartBatcher = new CartInstancedBatcher();
 
     this.particleInst = this.initInstancedParticlePool();
@@ -1414,6 +1414,11 @@ export class ThreeGameScene {
       }
       this.sceneFog.color.set(season.fogHex);
     }
+    this.cartBatcher.setSunDirection(
+      this.sunLight.position.x,
+      this.sunLight.position.y,
+      this.sunLight.position.z
+    );
     this.lightningFlash = 0;
     this.lightningTimer = season.hasLightning ? 2.2 : 6.0;
     for (let i = 0; i < MAX_POOLED_PARTICLES; i++) {
@@ -2160,11 +2165,18 @@ export class ThreeGameScene {
         rollRad = Math.cos(this.animClock * (idleFreq * 0.8) + c.id) * 0.032;
       }
 
-      // Gently scale docked/departing miniature cars up to fill the wide 1.88m slanted bays!
+      // Gently scale docked/departing miniature cars up to fill the wide 1.88m slanted bays
+      // without letting colossal 16/24/40-seat mega-vehicles collide with neighboring bays!
+      const maxDockVisualLen = c.capacity >= 24 ? 2.95 : c.capacity >= 16 ? 2.65 : 2.30;
       const baseScaleGuess = Math.max(0.38, c.length / 1.92);
-      const targetDockMult = Math.min(1.52, Math.max(1.08, 0.62 / baseScaleGuess));
+      const desiredDockMult = Math.min(1.52, Math.max(1.04, 0.62 / baseScaleGuess));
+      const clampedDockMult = Math.min(desiredDockMult, Math.max(0.68, maxDockVisualLen / Math.max(0.5, c.length)));
       const scaleMultiplier =
-        c.state === 'lot' ? 1.0 : c.state === 'driving' ? 1.0 + (targetDockMult - 1) * 0.55 : targetDockMult;
+        c.state === 'lot'
+          ? 1.0
+          : c.state === 'driving'
+            ? 1.0 + (clampedDockMult - 1) * 0.55
+            : clampedDockMult;
 
       // Smooth 90° turntable spin interpolation for linked rotator carts!
       let renderAngle = c.angle;
@@ -2384,7 +2396,8 @@ export class ThreeGameScene {
       const maxSocks = seatSockets.length;
       const isDeparting = c.state === 'departing';
       const cheerFreq = isDeparting ? 11.5 : 6.8;
-      const seatBunnyScale = Math.max(0.42, 0.74 * rScale);
+      const seatBunnyBase = c.capacity >= 24 ? 0.50 : c.capacity >= 16 ? 0.58 : 0.74;
+      const seatBunnyScale = Math.max(0.34, seatBunnyBase * rScale);
 
       if (c.loadedSlots && c.loadedSlots.length > 0) {
         for (let sIdx = 0; sIdx < maxSocks; sIdx++) {
@@ -2575,21 +2588,7 @@ export class ThreeGameScene {
       }
     }
 
-    // 5. Smart-Throttled 2048px Shadow Update (refresh shadows at 15 Hz ONLY while vehicles are moving -> huge GPU win!)
-    if (this.isRtxActive()) {
-      let anyCartMoving = false;
-      for (let ci = 0; ci < state.carts.length; ci++) {
-        const st = state.carts[ci].state;
-        if (st === 'driving' || st === 'departing') {
-          anyCartMoving = true;
-          break;
-        }
-      }
-      if (anyCartMoving && (this.frameCountWindow % 4 === 0)) {
-        this.renderer.shadowMap.needsUpdate = true;
-      }
-    }
-
+    // 5. Static World Shadow Map stays baked once per level/season (moving vehicles use silky 60-FPS dual-layer ground shadows!)
     // 6. Render via Ultra Hardware-MSAA HDR Pipeline (RenderPass -> Neutral OutputPass -> RCAS) or Direct MSAA!
     this.renderer.info.reset();
     if (this.isRtxActive() && this.rtxComposer) {

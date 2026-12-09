@@ -1190,13 +1190,26 @@ export function stepSimulation(
       let bestBunnyIdx = -1;
       let bestGateDist = 999;
 
+      // Check if any waiting docked vehicle is a 16/24/40-seat Mega Coach/Train -> turbo-pull bunnies rapidly!
+      let hasMegaAccepting = false;
+      for (let di = 0; di < _dockedScratch.length; di++) {
+        if (_dockedScratch[di].capacity >= 16) {
+          hasMegaAccepting = true;
+          break;
+        }
+      }
+      const gateHalfX = hasMegaAccepting ? 2.15 : 1.45;
+      const gateMinZ = hasMegaAccepting ? -9.85 : -9.35;
+      const reachX = hasMegaAccepting ? 1.65 : 1.05;
+      const reachZ = hasMegaAccepting ? 1.42 : 1.02;
+
       for (let bi = 0; bi < corral.length; bi++) {
         const b = corral[bi];
-        if (b.entryProgress < 0.5) continue;
-        if (Math.abs(b.x) > 1.45 || b.z < -9.35) continue;
+        if (b.entryProgress < (hasMegaAccepting ? 0.35 : 0.5)) continue;
+        if (Math.abs(b.x) > gateHalfX || b.z < gateMinZ) continue;
         const dx = Math.abs(b.x - gate.x);
         const dz = Math.abs(b.z - gate.z);
-        if (dx <= 1.05 && dz <= 1.02) {
+        if (dx <= reachX && dz <= reachZ) {
           let canMatch = false;
           for (let di = 0; di < _dockedScratch.length; di++) {
             if (canCartAcceptBunny(_dockedScratch[di], b.color)) {
@@ -1260,7 +1273,7 @@ export function stepSimulation(
             targetCartId: chosenCart.id,
             seatIndex: seatIdx,
             progress: 0,
-            duration: chosenCart.isEmergency ? 0.13 : 0.19
+            duration: chosenCart.isEmergency || chosenCart.capacity >= 16 ? 0.13 : 0.19
           });
 
           // Release emptied species track immediately if this was the last bunny of its color in corral!
@@ -1305,7 +1318,7 @@ export function stepSimulation(
             });
           }
 
-          gateCooldowns[g] = 0.045;
+          gateCooldowns[g] = chosenCart.capacity >= 16 ? 0.018 : 0.045;
           launchedAny = true;
         }
       }

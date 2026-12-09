@@ -279,12 +279,17 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
     ornamentKind: 'meadow',
     cartTierNames: {
       scooter: 'Scooter Củ Cà Rốt (2 chỗ)',
-      stroller: 'Giỏ Mây Picnic Caro (4 chỗ)',
-      trolley: 'Xe Đẩy Gỗ Sồi Vườn (6 chỗ)',
-      wagon: 'Xe Kéo Mùa Vụ Đèn Lồng (10 chỗ)',
-      double_decker: 'Xe Buýt Nông Trại 2 Tầng (12 chỗ)',
-      twin_color: 'Xe Kéo Đôi Hai Giỏ (8 chỗ)',
-      rainbow: 'Giỏ Hoa Cầu Vồng VIP (4 chỗ)'
+      stroller: 'Xe Coupe Kem Sữa (4 chỗ)',
+      pickup: 'Xe Bán Tải Nông Trại (4 chỗ)',
+      trolley: 'Xe Van Cửa Sổ Trời (6 chỗ)',
+      convertible: 'Xe Limo Mui Trần Vàng (8 chỗ)',
+      wagon: 'Xe Buýt Làng Đèn Lồng (10 chỗ)',
+      double_decker: 'Xe Buýt 2 Tầng Tham Quan (12 chỗ)',
+      articulated_bus: 'Xe Buýt Nối Toa Khớp Gấp (16 chỗ)',
+      mega_coach: 'Siêu Buýt 2 Tầng 3 Trục (24 chỗ)',
+      mega_train: 'Siêu Đoàn Xe Thỏ Khổng Lồ (40 chỗ)',
+      twin_color: 'Xe Kéo Đôi Hai Màu (3+3 chỗ)',
+      rainbow: 'Xe Hoa Cầu Vồng VIP (4 chỗ)'
     }
   },
   {
@@ -323,11 +328,16 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
     ornamentKind: 'bakery',
     cartTierNames: {
       scooter: 'Xe Bánh Donut Cốm (2 chỗ)',
-      stroller: 'Tách Trà Sứ Cupcake (4 chỗ)',
-      trolley: 'Xe Bánh Cuộn Kem Dâu (6 chỗ)',
-      wagon: 'Tàu Lửa Macaron Hoàng Gia (10 chỗ)',
+      stroller: 'Xe Cupcake Kem Dâu (4 chỗ)',
+      pickup: 'Xe Bán Tải Chở Bánh Ngọt (4 chỗ)',
+      trolley: 'Xe Van Bánh Cuộn Kem (6 chỗ)',
+      convertible: 'Limo Sô-cô-la Mui Trần (8 chỗ)',
+      wagon: 'Xe Buýt Macaron Hoàng Gia (10 chỗ)',
       double_decker: 'Lâu Đài Bánh Kem 2 Tầng (12 chỗ)',
-      twin_color: 'Xe Đôi Kem Vani – Dâu (8 chỗ)',
+      articulated_bus: 'Xe Buýt Nối Toa Kẹo Ngọt (16 chỗ)',
+      mega_coach: 'Siêu Xe Bánh Tầng 3 Trục (24 chỗ)',
+      mega_train: 'Đoàn Tàu Bánh Kem Khổng Lồ (40 chỗ)',
+      twin_color: 'Xe Đôi Kem Vani – Dâu (3+3 chỗ)',
       rainbow: 'Xe Kẹo Bông Gòn 7 Màu (4 chỗ)'
     }
   },
@@ -366,12 +376,17 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
     wheelStyle: 'gold_wood',
     ornamentKind: 'sakura',
     cartTierNames: {
-      scooter: 'Chậu Gỗ Tắm Onsen Lăn (2 chỗ)',
-      stroller: 'Xe Kéo Jinrikisha Lụa Đào (4 chỗ)',
-      trolley: 'Thuyền Trà Đạo Chiếu Hoa (6 chỗ)',
+      scooter: 'Xe Gỗ Suối Khoáng Nhí (2 chỗ)',
+      stroller: 'Xe Kéo Lụa Đào Sakura (4 chỗ)',
+      pickup: 'Xe Tải Gỗ Chở Quýt Yuzu (4 chỗ)',
+      trolley: 'Xe Van Trà Đạo Chiếu Hoa (6 chỗ)',
+      convertible: 'Limo Đèn Lồng Mui Trần (8 chỗ)',
       wagon: 'Kiệu Lễ Hội Cá Koi Vàng (10 chỗ)',
       double_decker: 'Lầu Các Hoa Anh Đào 2 Tầng (12 chỗ)',
-      twin_color: 'Kiệu Đôi Đèn Lồng Đỏ (8 chỗ)',
+      articulated_bus: 'Xe Buýt Nối Toa Đỏ Son (16 chỗ)',
+      mega_coach: 'Siêu Kiệu Anh Đào 2 Tầng (24 chỗ)',
+      mega_train: 'Đoàn Tàu Lễ Hội Sakura (40 chỗ)',
+      twin_color: 'Kiệu Đôi Đèn Lồng Đỏ (3+3 chỗ)',
       rainbow: 'Cỗ Xe Hồ Ly Ánh Sắc (4 chỗ)'
     }
   },
@@ -410,12 +425,17 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
     wheelStyle: 'hibiscus',
     ornamentKind: 'tropical',
     cartTierNames: {
-      scooter: 'Ván Lướt Sóng Cánh Buồm (2 chỗ)',
+      scooter: 'Xe Ván Lướt Sóng Nhí (2 chỗ)',
       stroller: 'Xe Vỏ Sò Ngọc Trai (4 chỗ)',
-      trolley: 'Thuyền Hồng Hạc Kính Râm (6 chỗ)',
-      wagon: 'Du Thuyền Cá Voi Bông (10 chỗ)',
+      pickup: 'Xe Bán Tải Bãi Biển Aloha (4 chỗ)',
+      trolley: 'Xe Van Hồng Hạc Kính Râm (6 chỗ)',
+      convertible: 'Limo Bờ Biển Mui Trần (8 chỗ)',
+      wagon: 'Xe Buýt Cá Voi Bông (10 chỗ)',
       double_decker: 'Du Thuyền San Hô 2 Tầng (12 chỗ)',
-      twin_color: 'Ca-nô Đôi Trái Dừa (8 chỗ)',
+      articulated_bus: 'Xe Buýt Nối Toa Bờ Biển (16 chỗ)',
+      mega_coach: 'Siêu Du Thuyền Đảo Dừa (24 chỗ)',
+      mega_train: 'Đoàn Xe Đại Dương Khổng Lồ (40 chỗ)',
+      twin_color: 'Ca-nô Đôi Trái Dừa (3+3 chỗ)',
       rainbow: 'Vỏ Sò Cầu Vồng Đại Dương (4 chỗ)'
     }
   },
@@ -455,11 +475,16 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
     ornamentKind: 'carnival',
     cartTierNames: {
       scooter: 'Giỏ Khinh Khí Cầu Nhí (2 chỗ)',
-      stroller: 'Xe Đụng Gấu Bông Phát Sáng (4 chỗ)',
+      stroller: 'Xe Đụng Gấu Bông (4 chỗ)',
+      pickup: 'Xe Bán Tải Chở Bóng Bay (4 chỗ)',
       trolley: 'Cỗ Xe Ngựa Gỗ Vòng Quay (6 chỗ)',
-      wagon: 'Tàu Lượn Rồng Bông Siêu Cấp (10 chỗ)',
+      convertible: 'Limo Ảo Thuật Mui Trần (8 chỗ)',
+      wagon: 'Xe Rồng Bông Siêu Cấp (10 chỗ)',
       double_decker: 'Sân Khấu Diễu Hành 2 Tầng (12 chỗ)',
-      twin_color: 'Toa Tàu Xiếc Song Sinh (8 chỗ)',
+      articulated_bus: 'Xe Xiếc Nối Toa Sọc Đỏ (16 chỗ)',
+      mega_coach: 'Siêu Xe Diễu Hành 24 Chỗ (24 chỗ)',
+      mega_train: 'Đoàn Tàu Lễ Hội Khổng Lồ (40 chỗ)',
+      twin_color: 'Toa Tàu Xiếc Song Sinh (3+3 chỗ)',
       rainbow: 'Xe Ngựa Kỳ Lân 7 Sắc (4 chỗ)'
     }
   },
@@ -500,11 +525,16 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
     cartTierNames: {
       scooter: 'Xe Nôi Đám Mây Bông (2 chỗ)',
       stroller: 'Cỗ Xe Bí Ngô Pha Lê (4 chỗ)',
+      pickup: 'Xe Kiệu Chở Báu Vật Vàng (4 chỗ)',
       trolley: 'Cỗ Xe Bạch Mã Vương Gia (6 chỗ)',
-      wagon: 'Chiến Hạm Thiên Nga Cánh Vàng (10 chỗ)',
+      convertible: 'Limo Hoàng Gia Mui Trần (8 chỗ)',
+      wagon: 'Chiến Hạm Thiên Nga Vàng (10 chỗ)',
       double_decker: 'Cung Điện Thiên Nga 2 Tầng (12 chỗ)',
-      twin_color: 'Song Kiệu Nhật Nguyệt (8 chỗ)',
-      rainbow: 'Cỗ Xe Pha Lê Ánh Cầu Vồng (4 chỗ)'
+      articulated_bus: 'Xe Hoàng Gia Nối Toa (16 chỗ)',
+      mega_coach: 'Siêu Cung Điện Di Động (24 chỗ)',
+      mega_train: 'Đoàn Xe Vương Triều 40 Chỗ (40 chỗ)',
+      twin_color: 'Song Kiệu Nhật Nguyệt (3+3 chỗ)',
+      rainbow: 'Cỗ Xe Pha Lê Cầu Vồng (4 chỗ)'
     }
   },
   {
@@ -543,11 +573,16 @@ export const WORLD_THEMES: WorldThemeConfig[] = [
     ornamentKind: 'galaxy',
     cartTierNames: {
       scooter: 'Đĩa Bay UFO Tai Thỏ (2 chỗ)',
-      stroller: 'Phi Thuyền Kẹo Sao Vòm Kính (4 chỗ)',
-      trolley: 'Xe Tự Hành Mặt Trăng Bông (6 chỗ)',
-      wagon: 'Tàu Cao Tốc Shinkansen Ngân Hà (10 chỗ)',
-      double_decker: 'Mẫu Hạm Thỏ Sao Băng 2 Tầng (12 chỗ)',
-      twin_color: 'Tàu Vệ Tinh Kép Ngân Hà (8 chỗ)',
+      stroller: 'Phi Thuyền Kẹo Sao (4 chỗ)',
+      pickup: 'Xe Tự Hành Chở Thiên Thạch (4 chỗ)',
+      trolley: 'Xe Van Mặt Trăng Bông (6 chỗ)',
+      convertible: 'Limo Sao Băng Mui Trần (8 chỗ)',
+      wagon: 'Tàu Cao Tốc Ngân Hà (10 chỗ)',
+      double_decker: 'Mẫu Hạm Sao Băng 2 Tầng (12 chỗ)',
+      articulated_bus: 'Tàu Nối Khoang Cực Quang (16 chỗ)',
+      mega_coach: 'Siêu Mẫu Hạm Vũ Trụ (24 chỗ)',
+      mega_train: 'Siêu Đoàn Tàu Ngân Hà 40 Chỗ (40 chỗ)',
+      twin_color: 'Tàu Vệ Tinh Kép Ngân Hà (3+3 chỗ)',
       rainbow: 'Đĩa Bay Tinh Vân Đa Sắc (4 chỗ)'
     }
   }

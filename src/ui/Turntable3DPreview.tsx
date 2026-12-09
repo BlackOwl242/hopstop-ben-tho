@@ -9,7 +9,11 @@ import {
   getCartStarPerks
 } from '../core/upgradeBonuses';
 import { AppLanguage, tr } from '../i18n/locale';
-import { createCartVisualRig, syncCartSeatedBunnies } from '../render/models/CartEvolutionFactory';
+import {
+  createCartVisualRig,
+  getCanonicalCartDimensions,
+  syncCartSeatedBunnies
+} from '../render/models/CartEvolutionFactory';
 import {
   RabbitSpeciesId,
   createBunnyMesh3D,
@@ -71,9 +75,16 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
     scene.environmentIntensity = 0.55;
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(26, w / h, 0.1, 40);
-    camera.position.set(0, mode === 'bunny' ? 1.38 : 2.25, mode === 'bunny' ? 3.25 : 5.55);
-    camera.lookAt(0, mode === 'bunny' ? 0.48 : 0.45, 0);
+    const canonCart = mode === 'cart' ? getCanonicalCartDimensions(cartClass) : { length: 1.92, width: 1.06 };
+    const cartZoomFactor = mode === 'cart' ? Math.max(1.0, canonCart.length / 2.75) : 1.0;
+
+    const camera = new THREE.PerspectiveCamera(26, w / h, 0.1, 45);
+    camera.position.set(
+      0,
+      mode === 'bunny' ? 1.38 : 2.15 * cartZoomFactor,
+      mode === 'bunny' ? 3.25 : 5.35 * cartZoomFactor
+    );
+    camera.lookAt(0, mode === 'bunny' ? 0.48 : 0.55, 0);
 
     const hemi = new THREE.HemisphereLight(0xfffaf2, 0xc8a47c, 1.05);
     const dir = new THREE.DirectionalLight(0xfff1d6, 1.55);
@@ -83,8 +94,8 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
     const stage = new THREE.Group();
     scene.add(stage);
 
-    // Cozy Wooden Turntable Pedestal Disc
-    const pedestalRadius = mode === 'bunny' ? 0.68 : 2.15;
+    // Cozy Wooden Turntable Pedestal Disc (expands smoothly for 16/24/40-seat Mega Coaches & Parade Trains!)
+    const pedestalRadius = mode === 'bunny' ? 0.68 : Math.max(2.15, canonCart.length * 0.58);
     const pedestal = new THREE.Mesh(
       new THREE.CylinderGeometry(pedestalRadius, pedestalRadius * 1.06, 0.12, 32),
       getCozyToyMaterial('#DFC39D', 0.03, 0.72)
@@ -112,7 +123,16 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
       stage.add(liveBunny);
     } else {
       const dims = getCartDimensions(cartClass);
-      const sampleLoaded = cartClass === 'twin_color' ? 4 : Math.min(2, dims.capacity);
+      const sampleLoaded =
+        cartClass === 'mega_train'
+          ? 12
+          : cartClass === 'mega_coach'
+            ? 8
+            : cartClass === 'articulated_bus'
+              ? 6
+              : cartClass === 'twin_color'
+                ? 4
+                : Math.min(4, dims.capacity);
       const dummyCart: CartEntity = {
         id: 1,
         cartClass,

@@ -35,7 +35,8 @@ import {
 } from '../src/core/upgradeBonuses';
 import { createCartVisualRig } from '../src/render/models/CartEvolutionFactory';
 import { getBunnyEvolutionAccessoryGeometry } from '../src/render/models/RabbitFactory';
-import { BunnyColor, CartEntity, PlayerMetaProgress } from '../src/core/types';
+import { getCartDimensions } from '../src/core/formations';
+import { BunnyColor, CartClass, CartEntity, PlayerMetaProgress } from '../src/core/types';
 import { buildLiving25DDiorama, disposeDioramaGroup } from '../src/render/DioramaWorldBuilder';
 import { applyDioramaRtxPbrUpgrade } from '../src/render/RtxLightingPipeline';
 import { CartInstancedBatcher } from '../src/render/models/CartEvolutionFactory';
@@ -501,9 +502,14 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
       cartStars: {
         scooter: 1,
         stroller: 1,
+        pickup: 1,
         trolley: 1,
+        convertible: 1,
         wagon: 1,
         double_decker: 1,
+        articulated_bus: 1,
+        mega_coach: 1,
+        mega_train: 1,
         twin_color: 1,
         rainbow: 1
       },
@@ -779,16 +785,84 @@ describe('Boosters, Undo & Second-Chance Revive Invariants', () => {
         cartStars: {
           scooter: 3,
           stroller: 2,
+          pickup: 1,
           trolley: 1,
+          convertible: 1,
           wagon: 1,
           double_decker: 1,
+          articulated_bus: 1,
+          mega_coach: 1,
+          mega_train: 2,
           twin_color: 1,
           rainbow: 1
         },
         sanctuaryZones: { berry_patch: 3, dutch_pond: 2 }
       },
-      ['scooter', 'stroller']
+      ['scooter', 'stroller', 'mega_train']
     );
     expect(bonus).toBeGreaterThan(15);
+  });
+
+  it('builds all 12 vehicle classes up to 40-seat Mega Parade Train with exact seat counts and 60-FPS grounded dual-layer shadows', () => {
+    const allClasses: CartClass[] = [
+      'scooter',
+      'stroller',
+      'pickup',
+      'trolley',
+      'convertible',
+      'wagon',
+      'double_decker',
+      'articulated_bus',
+      'mega_coach',
+      'mega_train',
+      'twin_color',
+      'rainbow'
+    ];
+    const batcher = new CartInstancedBatcher();
+    batcher.setSunDirection(15, 22, 14);
+    batcher.setRtxMode(true);
+    batcher.beginFrame();
+
+    for (let i = 0; i < allClasses.length; i++) {
+      const cls = allClasses[i];
+      const dims = getCartDimensions(cls, 0.62);
+      const cart: CartEntity = {
+        ...makeDummyCart(i + 1, i === 0 ? 0 : 9.2, i === 0 ? 1.5 : -6.35, 0, dims.length, dims.width),
+        cartClass: cls,
+        capacity: dims.capacity,
+        secondaryColor: cls === 'twin_color' ? 'blue' : undefined,
+        primaryHalfCap: cls === 'twin_color' ? 3 : undefined
+      };
+      const pushed = batcher.pushCart(cart, 0, 2, cart.x, i === 0 ? 0.105 : 0.048, cart.z, 0, 0, 0, 1.0, false, false, 0);
+      expect(pushed.seatSockets.length, `${cls} seat sockets must match capacity ${dims.capacity}`).toBe(dims.capacity);
+    }
+    batcher.endFrame();
+
+    // Dual-layer shadows: 2 instances (contact + sun-projected cast) per car, positioned strictly above plaza/road surface!
+    const shadowInst = batcher.root.children[0] as THREE.InstancedMesh;
+    expect(shadowInst.count).toBe(allClasses.length * 2);
+    const m = new THREE.Matrix4();
+    shadowInst.getMatrixAt(0, m); // Plaza car contact shadow -> y >= 0.109
+    expect(m.elements[13]).toBeGreaterThan(0.108);
+    shadowInst.getMatrixAt(2, m); // Bay road car contact shadow -> y >= 0.052
+    expect(m.elements[13]).toBeGreaterThan(0.051);
+    expect(m.elements[13]).toBeLessThan(0.08);
+
+    // Dynamic vehicle buckets must NOT cast choppy shadow-map shadows (castShadow === false)
+    batcher.root.children.forEach((child, idx) => {
+      if (idx > 0 && child instanceof THREE.InstancedMesh) {
+        expect(child.castShadow).toBe(false);
+      }
+    });
+
+    // Level 5 & Level 10 spawn colossal 40-seat Mega Parade Train + rich diverse vehicle fleet & bigger bunny swarms!
+    const lv5 = generateEndlessLevelState(5, 0, 0);
+    expect(lv5.carts.some(c => c.cartClass === 'mega_train' && c.capacity === 40)).toBe(true);
+    expect(lv5.totalBunniesInitial).toBeGreaterThanOrEqual(220);
+
+    const lv10 = generateEndlessLevelState(10, 0, 0);
+    expect(lv10.carts.some(c => c.cartClass === 'mega_train' && c.capacity === 40)).toBe(true);
+    expect(lv10.carts.some(c => c.cartClass === 'mega_coach' && c.capacity === 24)).toBe(true);
+    expect(lv10.totalBunniesInitial).toBeGreaterThanOrEqual(400);
   });
 });

@@ -54,10 +54,18 @@ const CART_CLASSES_ORDER: Array<{
   {
     cls: 'stroller',
     seatsLabel: '4 Chỗ',
-    roleDesc: 'Xe mini bo tròn màu kem pastel, dễ len lỏi nhất sân bến',
+    roleDesc: 'Xe coupe bo tròn màu kem pastel, dễ len lỏi nhất sân bến',
     baseCost: 80,
     previewImg: '/assets/sprites/cart_4_iso.png',
     sampleColor: 'red'
+  },
+  {
+    cls: 'pickup',
+    seatsLabel: '4 Chỗ Tải',
+    roleDesc: 'Xe bán tải nông trại thùng gỗ mở thoáng, chở thỏ ngắm cảnh gió mát',
+    baseCost: 90,
+    previewImg: '/assets/sprites/cart_4_iso.png',
+    sampleColor: 'orange'
   },
   {
     cls: 'trolley',
@@ -66,6 +74,14 @@ const CART_CLASSES_ORDER: Array<{
     baseCost: 100,
     previewImg: '/assets/sprites/cart_6_iso.png',
     sampleColor: 'blue'
+  },
+  {
+    cls: 'convertible',
+    seatsLabel: '8 Chỗ Limo',
+    roleDesc: 'Xe limo mui trần cổ điển dáng dài có đuôi vây cá sang trọng',
+    baseCost: 120,
+    previewImg: '/assets/sprites/cart_6_iso.png',
+    sampleColor: 'red'
   },
   {
     cls: 'wagon',
@@ -77,11 +93,35 @@ const CART_CLASSES_ORDER: Array<{
   },
   {
     cls: 'double_decker',
-    seatsLabel: '12 Chỗ Boss',
-    roleDesc: 'Xe buýt hai tầng mui trần chuyên xuất hiện ở các màn Boss',
-    baseCost: 180,
+    seatsLabel: '12 Chỗ 2 Tầng',
+    roleDesc: 'Xe buýt hai tầng mui trần sang trọng với lan can tầng thượng',
+    baseCost: 165,
     previewImg: '/assets/sprites/cart_10_iso.png',
     sampleColor: 'purple'
+  },
+  {
+    cls: 'articulated_bus',
+    seatsLabel: '16 Chỗ Nối Toa',
+    roleDesc: 'Xe buýt 3 trục nối hai khoang bằng khớp gấp mềm, quét sạch cả đàn',
+    baseCost: 190,
+    previewImg: '/assets/sprites/cart_10_iso.png',
+    sampleColor: 'blue'
+  },
+  {
+    cls: 'mega_coach',
+    seatsLabel: '24 Chỗ Siêu To',
+    roleDesc: 'Siêu xe buýt 2 tầng 3 trục khổng lồ chở tới 24 bé thỏ mỗi chuyến',
+    baseCost: 220,
+    previewImg: '/assets/sprites/cart_10_iso.png',
+    sampleColor: 'yellow'
+  },
+  {
+    cls: 'mega_train',
+    seatsLabel: '40 Chỗ Đại Tiệc',
+    roleDesc: 'Siêu đoàn xe đầu máy 4 trục 2 tầng khổng lồ đón trọn 40 thỏ cùng lúc!',
+    baseCost: 260,
+    previewImg: '/assets/sprites/cart_10_iso.png',
+    sampleColor: 'red'
   },
   {
     cls: 'twin_color',

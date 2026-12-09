@@ -13,11 +13,16 @@ export interface CandidatePose {
 const CANONICAL_DIMS: Record<CartClass, { capacity: CartCapacity; length: number; width: number }> = {
   scooter: { capacity: 2, length: 1.32, width: 0.98 },
   stroller: { capacity: 4, length: 1.92, width: 1.06 },
+  pickup: { capacity: 4, length: 2.18, width: 1.08 },
   rainbow: { capacity: 4, length: 1.92, width: 1.06 },
   trolley: { capacity: 6, length: 2.58, width: 1.10 },
   twin_color: { capacity: 6, length: 2.66, width: 1.12 },
+  convertible: { capacity: 8, length: 3.04, width: 1.12 },
   wagon: { capacity: 10, length: 3.42, width: 1.15 },
-  double_decker: { capacity: 12, length: 3.55, width: 1.28 }
+  double_decker: { capacity: 12, length: 3.55, width: 1.28 },
+  articulated_bus: { capacity: 16, length: 4.18, width: 1.28 },
+  mega_coach: { capacity: 24, length: 4.55, width: 1.38 },
+  mega_train: { capacity: 40, length: 5.20, width: 1.48 }
 };
 
 /**
@@ -96,7 +101,8 @@ export function sampleFormationManifold(
   allowLargeWagons: boolean,
   includeBossBus: boolean,
   rng: () => number,
-  cartScale = 0.56
+  cartScale = 0.56,
+  megaTier: 0 | 1 | 2 | 3 = 0
 ): CandidatePose[] {
   const cz = 2.25;
   const list: CandidatePose[] = [];
@@ -117,21 +123,42 @@ export function sampleFormationManifold(
     });
   };
 
-  // Optional Boss 12-seat Double-Decker Coaches anchoring the center!
+  // Hero Mega-Vehicles anchored cleanly near courtyard heart (non-overlapping & 100% peelable outward!)
+  // megaTier 1: Articulated 16-seat Bus | megaTier 2: + 24-seat Mega Coach | megaTier 3: + COLOSSAL 40-SEAT PARADE TRAIN!
+  if (megaTier >= 3) {
+    // Colossal 40-bunny Parade Land-Train proudly anchoring center plaza!
+    pushPose(0, cz + 0.10, rng() < 0.5 ? 0 : Math.PI, 'mega_train');
+    if (includeBossBus) {
+      pushPose(-0.35, cz - 1.25 * Math.min(1.45, sp), Math.PI, 'mega_coach');
+      pushPose(0.35, cz + 1.45 * Math.min(1.45, sp), 0, 'articulated_bus');
+    } else {
+      pushPose(0.25, cz - 1.28 * Math.min(1.45, sp), Math.PI, 'articulated_bus');
+    }
+  } else if (megaTier === 2) {
+    pushPose(0, cz, rng() < 0.5 ? 0 : Math.PI, 'mega_coach');
+    pushPose(0.2, cz - 1.30 * Math.min(1.45, sp), Math.PI, 'articulated_bus');
+  } else if (megaTier === 1) {
+    pushPose(0, cz + 0.05, rng() < 0.5 ? 0 : Math.PI, 'articulated_bus');
+  }
+
+  // Classic 12-seat Double-Decker Coaches anchoring Boss/Mid formations
   if (includeBossBus) {
-    const bossCount = targetCount >= 140 ? 3 : 2;
+    const bossCount = megaTier >= 3 ? 2 : targetCount >= 140 ? 3 : 2;
     for (let b = 0; b < bossCount; b++) {
-      const bx = (b - (bossCount - 1) * 0.5) * (1.85 * sp);
-      const bz = cz + (b % 2 === 0 ? -0.45 : 0.55) * sp;
-      pushPose(bx, bz, (b % 2 === 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.28, 'double_decker');
+      const bx = (b === 0 ? -2.25 : 2.25) * Math.min(1.25, sp * 0.85);
+      const bz = cz + (b % 2 === 0 ? -2.15 : 2.35);
+      pushPose(bx, bz, (b % 2 === 0 ? 0 : Math.PI) + (rng() - 0.5) * 0.18, 'double_decker');
     }
   }
 
   const pickStandardClass = (idx: number): CartClass => {
     const k = Math.abs(idx);
-    if (allowLargeWagons && k % 10 === 0) return 'wagon';
+    if (allowLargeWagons && k % 17 === 0) return 'double_decker';
+    if (allowLargeWagons && k % 13 === 0) return 'wagon';
+    if (k % 11 === 2) return 'convertible';
     if (k % 5 === 3) return 'scooter';
     if (k % 4 === 0) return 'trolley';
+    if (k % 3 === 1) return 'pickup';
     return 'stroller';
   };
 

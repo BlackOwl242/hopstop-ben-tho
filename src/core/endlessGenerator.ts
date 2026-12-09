@@ -15,7 +15,7 @@ import {
  * - Tight enough that partial-fill traps & bay-capacity decisions genuinely punish blind/greedy clicks!
  */
 export function computeCorralCapacityForQueue(totalBunnies: number): number {
-  return Math.min(CORRAL_CAPACITY, Math.max(16, Math.round(totalBunnies * 0.13)));
+  return Math.min(CORRAL_CAPACITY, Math.max(18, Math.round(totalBunnies * 0.14)));
 }
 
 export function mulberry32(seed: number): () => number {
@@ -45,6 +45,7 @@ export interface DifficultyProfile {
   targetUnblockedRatio: number;
   allowWagons: boolean;
   includeBossBus: boolean;
+  megaTier: 0 | 1 | 2 | 3; // 0: std, 1: 16-seat Bendy Bus, 2: 24-seat Mega Coach, 3: 40-seat Parade Train!
   mysteryCount: number;
   iceCartsCount: number;
   includeKeyLock: boolean;
@@ -89,33 +90,44 @@ export function computeDifficultyProfile(level: number, failStreak = 0): Difficu
 
   const score = Math.max(0.08, Math.min(0.94, base + waveDelta));
 
-  // 2x on Normal/Relax, 3x–3.5x on Hard, scaling up to MAX 5x ONLY on BOSS levels!
+  // Lively crowd density scaling smoothly with diverse 12-class fleet & 16/24/40-seat Mega Vehicles!
   let targetCartCount: number;
-  if (level === 1) targetCartCount = 16;
-  else if (level === 2) targetCartCount = 20;
-  else if (level === 3) targetCartCount = 24;
-  else if (level === 4) targetCartCount = 28;
+  if (level === 1) targetCartCount = 20;
+  else if (level === 2) targetCartCount = 24;
+  else if (level === 3) targetCartCount = 28;
+  else if (level === 4) targetCartCount = 34;
   else if (tag === 'boss') {
-    targetCartCount = level === 10 ? 70 : Math.min(86, Math.round(72 + score * 15));
+    targetCartCount = level === 10 ? 74 : Math.min(88, Math.round(74 + score * 15));
   } else if (tag === 'hard') {
-    targetCartCount = level === 5 ? 42 : Math.min(58, Math.round(42 + score * 18));
+    targetCartCount = level === 5 ? 50 : Math.min(62, Math.round(48 + score * 16));
   } else if (tag === 'relax') {
-    targetCartCount = Math.min(34, Math.round(24 + score * 12));
+    targetCartCount = Math.min(38, Math.round(28 + score * 12));
   } else {
-    targetCartCount = Math.min(42, Math.round(28 + score * 14));
+    targetCartCount = Math.min(46, Math.round(32 + score * 14));
   }
+
+  // Mega-vehicle tier progression:
+  // Lv 3 -> Articulated Bus (16) | Lv 4 -> Mega Coach (24) | Lv 5+ Hard/Boss/Every 3rd level -> 40-Seat Mega Train!
+  const megaTier: 0 | 1 | 2 | 3 =
+    level >= 5 && (tag === 'boss' || tag === 'hard' || level % 3 === 2)
+      ? 3
+      : level >= 4
+        ? 2
+        : level >= 3
+          ? 1
+          : 0;
 
   // Large, razor-sharp, comfortable-to-tap vehicle scale at every tier!
   const cartScale =
-    targetCartCount <= 18 ? 0.86 :
-    targetCartCount <= 26 ? 0.78 :
-    targetCartCount <= 36 ? 0.70 :
-    targetCartCount <= 48 ? 0.62 :
-    targetCartCount <= 62 ? 0.56 :
-    targetCartCount <= 74 ? 0.52 : 0.49;
+    targetCartCount <= 22 ? 0.80 :
+    targetCartCount <= 28 ? 0.72 :
+    targetCartCount <= 36 ? 0.64 :
+    targetCartCount <= 52 ? 0.56 :
+    targetCartCount <= 64 ? 0.52 :
+    targetCartCount <= 76 ? 0.49 : 0.47;
 
-  // Dynamic Corral active herd (~22% of expected total bunnies, strictly < Wave 0 so 2-color waves stay tight!)
-  const estTotalBunnies = targetCartCount * 4.1;
+  // Dynamic Corral active herd scaling generously for larger bunny swarms & mega coaches!
+  const estTotalBunnies = targetCartCount * 5.0 + (megaTier === 3 ? 48 : megaTier === 2 ? 28 : 0);
   const corralCapacity = computeCorralCapacityForQueue(estTotalBunnies);
 
   const activeColorCount =
@@ -212,8 +224,9 @@ export function computeDifficultyProfile(level: number, failStreak = 0): Difficu
     maxWinningFirstMoves: maxWinningFirstMoves + mercySteps * 2,
     minHumanWinRate: Math.min(0.95, minHumanWinRate + mercySteps * 0.12),
     targetUnblockedRatio,
-    allowWagons: level >= 4,
+    allowWagons: level >= 2,
     includeBossBus: tag === 'boss',
+    megaTier,
     mysteryCount,
     iceCartsCount,
     includeKeyLock,
@@ -368,12 +381,13 @@ export function generateEndlessLevelState(
     profile.allowWagons,
     profile.includeBossBus,
     layoutRng,
-    profile.cartScale
+    profile.cartScale,
+    profile.megaTier
   );
 
   // Step 1: Non-overlapping tight OBB placement scaled proportionally to `profile.cartScale`
   const placementPadding = Math.max(0.030, profile.cartScale * 0.085);
-  const broadphaseBound = profile.cartScale * 3.8 + 0.35;
+  const broadphaseBound = profile.cartScale * 5.8 + 0.55;
   const placed: CartEntity[] = [];
   for (let i = 0; i < candidates.length && placed.length < profile.targetCartCount; i++) {
     const c = candidates[i];
@@ -805,7 +819,7 @@ export function generateEndlessLevelState(
       trialCorralCap,
       levelNumber >= 3 && failStreak < 3,
       minOpeningS0,
-      profile.includeBossBus,
+      profile.includeBossBus || profile.megaTier >= 1,
       trialRng
     );
 
@@ -1105,11 +1119,17 @@ function assignWavesColorsAndObstacles(
 
   const targetPrimarySeats = Math.max(
     profile.corralCapacity + 6,
-    Math.round(totalSeats * (lateTriad.length >= 3 ? 0.34 : 0.42))
+    Math.min(
+      Math.round(carts.filter(c => c.capacity <= 6).reduce((s, c) => s + c.capacity, 0) * 0.52),
+      Math.round(totalSeats * (lateTriad.length >= 3 ? 0.32 : 0.40))
+    )
   );
   const targetS2Seats = Math.max(
-    profile.corralCapacity + 6,
-    Math.round(totalSeats * (lateTriad.length >= 3 ? 0.20 : 0.24))
+    Math.min(profile.corralCapacity + 6, 36),
+    Math.min(
+      Math.round(carts.filter(c => c.capacity <= 6).reduce((s, c) => s + c.capacity, 0) * 0.30),
+      Math.round(totalSeats * (lateTriad.length >= 3 ? 0.18 : 0.22))
+    )
   );
 
   const assignGroup = (id: number, g: 0 | 1 | 2) => {
@@ -1442,23 +1462,18 @@ function assignWavesColorsAndObstacles(
       const g2Rank = group2LateOrder.get(cart.id) ?? 0;
       const g2Frac = g2Rank / Math.max(1, group2Ids.length);
       if (latePool.length >= 3 && g2Frac < 0.68) {
-        // Clean peel-aligned Wave 2A (`S3` + `S4` on outer/mid layers, ZERO buried `S5` blockers jamming Wave 2A!)
-        // Every Depth-0 `S3`/`S4` cart is STILL a 100% dead-end decoy on Turn 1 since opening Corral only has `S0/S1/S2`!
+        // Strict peel-order Wave 2A (`S3` + `S4` on outer/mid layers, NEVER inverting a mega-vehicle into S5 ahead of S3/S4!)
         const pickL0 = (colorSeatTotals[latePool[0]] ?? 0) <= (colorSeatTotals[latePool[1]] ?? 0) + 2;
         chosenCol = pickL0 ? latePool[0] : latePool[1];
         partnerCol = pickL0 ? latePool[1] : latePool[0];
+      } else if (latePool.length >= 3) {
+        // Strict peel-order Wave 2B (`S5` ONLY on deep core `g2Frac >= 0.68` -> NEVER buries an `S3`/`S4` cart or half-cart behind `S5`!)
+        chosenCol = latePool[2];
+        partnerCol = latePool[2];
       } else {
-        let minCol = latePool[latePool.length - 1];
-        let minSeats = colorSeatTotals[minCol] ?? 0;
-        for (let k = 0; k < latePool.length; k++) {
-          const lc = latePool[k];
-          if ((colorSeatTotals[lc] ?? 0) < minSeats) {
-            minSeats = colorSeatTotals[lc] ?? 0;
-            minCol = lc;
-          }
-        }
-        chosenCol = minCol;
-        partnerCol = latePool[(latePool.indexOf(minCol) + 1) % latePool.length];
+        const pickL0 = (colorSeatTotals[latePool[0]] ?? 0) <= (colorSeatTotals[latePool[latePool.length - 1]] ?? 0) + 2;
+        chosenCol = pickL0 ? latePool[0] : latePool[latePool.length - 1];
+        partnerCol = pickL0 ? latePool[latePool.length - 1] : latePool[0];
       }
     }
 
@@ -1501,7 +1516,7 @@ function assignWavesColorsAndObstacles(
   const mysteryCandidates = orderedByGroupAndDepth.filter(c => {
     const d = topology.depthById.get(c.id) ?? 0;
     const g = groupOfCart[c.id];
-    if (c.cartClass === 'rainbow' || goldenGateIds.has(c.id) || directStarterIds.has(c.id)) return false;
+    if (c.cartClass === 'rainbow' || c.capacity >= 24 || goldenGateIds.has(c.id) || directStarterIds.has(c.id)) return false;
     if (d === 0 && g === 0) return false;
     return d >= 1 || (levelNumber >= 5 && g >= 1);
   });
@@ -1788,16 +1803,22 @@ function buildCohesiveSquadQueue(
     take(s3, Math.min(remaining[s3], 16));
 
     const maxSquad = hasBossBuses
-      ? Math.max(4, Math.min(8, Math.floor(headCap * 0.55)))
+      ? Math.max(6, Math.min(10, Math.floor(headCap * 0.44)))
       : Math.max(4, Math.min(6, Math.floor(headCap * 0.5)));
 
     const emitLateSquads = (cohort: BunnyColor[]) => {
+      // Strictly alternate colors round-robin so a color carrying a 24/40-seat Mega Train
+      // NEVER monopolizes the corral ahead of its partner color's outer blocking cars!
       let guard = 0;
+      let rrIdx = cohort.length > 1 ? 1 : 0; // Start with S4 right after the opening S3 gate-clearing burst!
       while (guard++ < 500) {
         const active = cohort.filter(c => (remaining[c] ?? 0) > 0);
         if (active.length === 0) break;
-        active.sort((a, b) => (remaining[b] - remaining[a]) + (rng() - 0.5) * 2.4);
-        const chosen = active[0];
+        const chosen =
+          active.length === 1
+            ? active[0]
+            : active[rrIdx % active.length];
+        rrIdx++;
         const rem = remaining[chosen];
         const squadSize = rem <= maxSquad ? rem : maxSquad;
         take(chosen, squadSize);
@@ -2540,11 +2561,14 @@ export function solveBoardWithBeamSearch(
     const freeBays = bayCount - node.bays.length;
     let sc = node.departed * 64 + node.cursor * 3.6 + freeBays * 68;
 
-    // Penalize stalled bays (especially when only 0–1 working bay remains!)
+    // Penalize stalled bays (capped for 16/24/40-seat Mega Vehicles so the solver happily parks a Mega Train to vacuum waves!)
     for (let bi = 0; bi < node.bays.length; bi++) {
       const slot = node.bays[bi];
-      const rem = cartCap[slot.idx] - slot.loaded;
-      sc -= rem * 5.2;
+      const cap = cartCap[slot.idx];
+      const rem = cap - slot.loaded;
+      const effectiveRem = cap >= 16 ? Math.min(slot.loaded > 0 ? 5 : 8, rem) : Math.min(10, rem);
+      sc -= effectiveRem * 5.2;
+      if (cap >= 16 && slot.loaded >= 6) sc += Math.min(18, slot.loaded) * 1.4;
       if (slot.loaded === 0 && freeBays <= 1) sc -= 55;
     }
 

@@ -146,9 +146,14 @@ const DEFAULT_META: PlayerMetaProgress = {
   cartStars: {
     scooter: 1,
     stroller: 1,
+    pickup: 1,
     trolley: 1,
+    convertible: 1,
     wagon: 1,
     double_decker: 2,
+    articulated_bus: 1,
+    mega_coach: 1,
+    mega_train: 2,
     twin_color: 1,
     rainbow: 2
   },

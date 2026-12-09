@@ -20,7 +20,7 @@ export interface TrackPoint3D {
   tz: number;
 }
 
-export const CORRAL_CAPACITY = 34;
+export const CORRAL_CAPACITY = 48;
 
 export const CORRAL_FENCE_BOUNDS = {
   minX: -5.8,

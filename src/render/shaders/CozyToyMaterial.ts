@@ -684,6 +684,69 @@ export function getCozyGlassMaterial(
   });
 }
 
+let sharedVehicleShadowMat: THREE.MeshBasicMaterial | null = null;
+let vehicleShadowTex: THREE.CanvasTexture | null = null;
+
+/**
+ * Crisp Rounded-Rectangle Ground Shadow Material for Dynamic Vehicles (60/120 FPS lockstep, ZERO shadow-map jitter!):
+ * Soft feathered warm-cocoa shadow matching building/tree cast shadows with polygonOffset to eliminate Z-fighting!
+ */
+export function getVehicleGroundShadowMaterial(): THREE.MeshBasicMaterial {
+  if (sharedVehicleShadowMat) return sharedVehicleShadowMat;
+
+  if (!vehicleShadowTex && typeof document !== 'undefined') {
+    const w = 128;
+    const h = 64;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, w, h);
+
+    const drawRoundRect = (x: number, y: number, rw: number, rh: number, rad: number) => {
+      const r = Math.min(rad, rw * 0.5, rh * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + rw - r, y);
+      ctx.quadraticCurveTo(x + rw, y, x + rw, y + r);
+      ctx.lineTo(x + rw, y + rh - r);
+      ctx.quadraticCurveTo(x + rw, y + rh, x + rw - r, y + rh);
+      ctx.lineTo(x + r, y + rh);
+      ctx.quadraticCurveTo(x, y + rh, x, y + rh - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    };
+
+    // Multi-pass soft penumbra rounded rectangle -> crisp chassis silhouette with smooth feathered edge!
+    const layers: Array<[number, number, string]> = [
+      [4, 16, 'rgba(64, 46, 30, 0.06)'],
+      [8, 14, 'rgba(64, 46, 30, 0.09)'],
+      [13, 11, 'rgba(58, 40, 26, 0.13)'],
+      [18, 9, 'rgba(54, 36, 22, 0.16)']
+    ];
+    for (const [pad, rad, fill] of layers) {
+      drawRoundRect(pad, pad * 0.62, w - pad * 2, h - pad * 1.24, rad);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    vehicleShadowTex = new THREE.CanvasTexture(c);
+    vehicleShadowTex.needsUpdate = true;
+  }
+
+  sharedVehicleShadowMat = new THREE.MeshBasicMaterial({
+    map: vehicleShadowTex ?? null,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2
+  });
+  return sharedVehicleShadowMat;
+}
+
 export function getSoftContactShadowMaterial(): THREE.MeshBasicMaterial {
   if (sharedDropShadowMat) return sharedDropShadowMat;
 
