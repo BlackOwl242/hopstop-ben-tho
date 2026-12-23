@@ -1,4 +1,14 @@
 import * as THREE from 'three';
+import {
+  CART_IDLE_VERTEX_CHUNK,
+  applyGroundCloudShadow,
+  buildCartoonRampTexture,
+  cartoonUniforms,
+  installCartoonShaderChunks
+} from '../cartoon/CartoonShading';
+import { getCartoonRoadTexture } from '../cartoon/CartoonGround';
+
+installCartoonShaderChunks();
 
 export const COZY_OUTLINE_HEX = 0x5c3b28;
 
@@ -7,6 +17,7 @@ let sharedGradientMap: THREE.DataTexture | null = null;
 let sharedVertexColorMat: THREE.MeshToonMaterial | null = null;
 let sharedEmissiveVcolMat: THREE.MeshBasicMaterial | null = null;
 let sharedWoodCartMat: THREE.MeshToonMaterial | null = null;
+let sharedVehicleToonMat: THREE.MeshToonMaterial | null = null;
 let sharedGroundSurfaceMat: THREE.MeshToonMaterial | null = null;
 let sharedVehicleOutlineMat: THREE.MeshBasicMaterial | null = null;
 let sharedArchOutlineMat: THREE.MeshBasicMaterial | null = null;
@@ -30,26 +41,12 @@ function createSeededRand(seedInit: number): () => number {
 }
 
 /**
- * 4-Step Smooth-Pastel Cel-Shading Gradient Map (Cat Snack Bar / Treeplla Aesthetic!):
- * Bright sunlit cream face -> warm midtone -> gentle pastel shadow band (NEVER murky grey/black!).
- * Runs 3-4x faster than MeshStandardMaterial/MeshPhysicalMaterial on mobile GPUs!
+ * Shared cel ramp: cool lavender shadow -> warm midtone -> sunlit band, joined by short soft steps
+ * (see `buildCartoonRampTexture`). Used by every toon material so the whole world shades alike.
  */
 export function getCatSnackToonGradientMap(): THREE.DataTexture {
-  if (sharedGradientMap) return sharedGradientMap;
-  // Bright sunlit Hopstop Storybook Pastel Cel Ramp (warm luminous shadows, never murky grey!)
-  const data = new Uint8Array([
-    182, 182, 182, 255, // Soft warm pastel shadow band (clear shape without darkening pastel hues!)
-    222, 222, 222, 255, // Creamy mid-tone transition
-    248, 248, 248, 255, // Sunlit milk-cream face
-    255, 255, 255, 255  // Crisp highlight band
-  ]);
-  const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  sharedGradientMap = tex;
-  return tex;
+  if (!sharedGradientMap) sharedGradientMap = buildCartoonRampTexture();
+  return sharedGradientMap;
 }
 
 /**
@@ -577,7 +574,9 @@ export function applyStorybookShaderPatch(
          // Single-pass Warm Cocoa Ink Silhouette Rim (keeps Panel-08 hand-inked crispness with 0 extra triangles!)
          float inkRim = (1.0 - smoothstep(0.15, 0.28, ndotv)) * uInkStrength;
          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.06, 0.032), inkRim);
-         totalEmissiveRadiance += diffuseColor.rgb * (0.065 * (1.0 - inkRim));`
+         // Sky-lit rim just inside the ink line separates overlapping shapes and adds volume.
+         float skyRim = smoothstep(0.62, 0.34, ndotv) * (1.0 - inkRim) * clamp(nView.y * 0.6 + 0.4, 0.0, 1.0);
+         totalEmissiveRadiance += diffuseColor.rgb * (0.05 * (1.0 - inkRim)) + mix(diffuseColor.rgb, vec3(0.78, 0.88, 1.0), 0.35) * (skyRim * uRimStrength);`
       );
   };
   mat.customProgramCacheKey = () => cacheTag;
@@ -590,7 +589,7 @@ export function getCozyVertexColorMaterial(_roughness = 0.7): THREE.MeshToonMate
     vertexColors: true,
     gradientMap: getCatSnackToonGradientMap()
   });
-  applyStorybookShaderPatch(mat, 'catsnack-vcol-toon-v2', 0.10, 0.45);
+  applyStorybookShaderPatch(mat, 'catsnack-vcol-toon-v3', 0.10, 0.45);
   sharedVertexColorMat = mat;
   return mat;
 }
@@ -603,10 +602,11 @@ export function getCozyGroundSurfaceMaterial(): THREE.MeshToonMaterial {
   if (sharedGroundSurfaceMat) return sharedGroundSurfaceMat;
   const mat = new THREE.MeshToonMaterial({
     color: 0xffffff,
-    map: getCozyCraftGrainMap(),
+    map: getCartoonRoadTexture(),
     vertexColors: true,
     gradientMap: getCatSnackToonGradientMap()
   });
+  applyGroundCloudShadow(mat, 'cartoon-road-v1', 0.12);
   sharedGroundSurfaceMat = mat;
   return mat;
 }
@@ -622,8 +622,52 @@ export function getCozyWoodCartMaterial(): THREE.MeshToonMaterial {
     vertexColors: true,
     gradientMap: getCatSnackToonGradientMap()
   });
-  applyStorybookShaderPatch(mat, 'catsnack-cart-toon-v2', 0.14, 0.72);
+  applyStorybookShaderPatch(mat, 'catsnack-arch-toon-v3', 0.14, 0.72);
   sharedWoodCartMat = mat;
+  return mat;
+}
+
+/**
+ * Toy-car enamel: richer paint, a hard-edged cartoon highlight and GPU idle breathing.
+ * Separate from the architecture material so buildings never pick up the vehicle animation.
+ */
+export function getVehicleToonMaterial(): THREE.MeshToonMaterial {
+  if (sharedVehicleToonMat) return sharedVehicleToonMat;
+  const mat = new THREE.MeshToonMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    gradientMap: getCatSnackToonGradientMap()
+  });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTime = cartoonUniforms.uTime;
+    shader.vertexShader =
+      'uniform float uTime;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', CART_IDLE_VERTEX_CHUNK);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+       {
+         vec3 nView = normalize( vNormal + vec3( 1e-5 ) );
+         vec3 vDir = normalize( vViewPosition + vec3( 1e-5 ) );
+         float ndotv = clamp( abs( dot( nView, vDir ) ), 0.0, 1.0 );
+         float paintLuma = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
+         diffuseColor.rgb = max( mix( vec3( paintLuma ), diffuseColor.rgb, 1.02 ), vec3( 0.0 ) );
+         // Fade the ink where normals change faster than a pixel (tiny bevels), which otherwise reads as dotted noise.
+         // (Contours come from the modelled ink shell; the paint itself only gets a soft darker edge.)
+         float ink = ( 1.0 - smoothstep( 0.10, 0.34, ndotv ) ) * 0.3 * ( 1.0 - smoothstep( 0.10, 0.30, fwidth( ndotv ) ) );
+         diffuseColor.rgb *= 1.0 - ink;
+         float gloss = 0.0;
+         #if NUM_DIR_LIGHTS > 0
+           vec3 halfV = normalize( directionalLights[ 0 ].direction + vDir );
+           gloss = smoothstep( 0.955, 0.972, dot( nView, halfV ) ) * smoothstep( 0.05, 0.16, paintLuma );
+         #endif
+         float rim = smoothstep( 0.62, 0.34, ndotv ) * ( 1.0 - ink );
+         totalEmissiveRadiance += diffuseColor.rgb * 0.06 * ( 1.0 - ink ) + vec3( 1.0, 0.97, 0.9 ) * gloss * 0.26 + diffuseColor.rgb * rim * 0.12;
+       }`
+    );
+  };
+  mat.customProgramCacheKey = () => 'cartoon-vehicle-v3';
+  sharedVehicleToonMat = mat;
   return mat;
 }
 
@@ -645,7 +689,7 @@ export function getCozyToyMaterial(
     emissive,
     gradientMap: getCatSnackToonGradientMap()
   });
-  applyStorybookShaderPatch(mat, 'catsnack-solid-toon-v1', 0.10);
+  applyStorybookShaderPatch(mat, 'catsnack-solid-toon-v2', 0.10);
   toonMaterialCache.set(key, mat);
   return mat;
 }
@@ -720,10 +764,10 @@ export function getVehicleGroundShadowMaterial(): THREE.MeshBasicMaterial {
 
     // Multi-pass soft penumbra rounded rectangle -> crisp chassis silhouette with smooth feathered edge!
     const layers: Array<[number, number, string]> = [
-      [4, 16, 'rgba(64, 46, 30, 0.06)'],
-      [8, 14, 'rgba(64, 46, 30, 0.09)'],
-      [13, 11, 'rgba(58, 40, 26, 0.13)'],
-      [18, 9, 'rgba(54, 36, 22, 0.16)']
+      [4, 16, 'rgba(70, 38, 52, 0.09)'],
+      [8, 14, 'rgba(70, 38, 52, 0.13)'],
+      [13, 11, 'rgba(64, 34, 48, 0.17)'],
+      [18, 9, 'rgba(58, 30, 44, 0.2)']
     ];
     for (const [pad, rad, fill] of layers) {
       drawRoundRect(pad, pad * 0.62, w - pad * 2, h - pad * 1.24, rad);

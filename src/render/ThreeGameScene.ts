@@ -22,10 +22,19 @@ import {
   disposeDioramaGroup
 } from './DioramaWorldBuilder';
 import {
+  PARTICLE_PETAL,
+  PARTICLE_PUFF,
+  PARTICLE_STAR,
+  ParticleShape,
+  createParticleMesh
+} from './cartoon/AmbientLife';
+import { cartoonUniforms } from './cartoon/CartoonShading';
+import {
   RtxPostComposer,
-  applyDioramaRtxPbrUpgrade,
-  buildOutdoorRtxEnvMap
+  applyDioramaRtxPbrUpgrade
 } from './RtxLightingPipeline';
+import { buildUltraEnvironment } from './ultra/UltraMaterials';
+import { initUltraTextures, prepareUltraSurfaces } from './ultra/UltraTextures';
 import {
   CartInstancedBatcher,
   CartVisualRig,
@@ -54,6 +63,9 @@ export interface RenderDiagnostics {
   triangles: number;
   dpr: number;
 }
+
+/** Realistic mode uses real sun-to-sky contrast, far above the evenly lit storybook rig. */
+const ULTRA_SUN_GAIN = 2.6;
 
 const COLOR_ORDER: Record<BunnyColor, number> = {
   red: 0,
@@ -122,6 +134,11 @@ export class ThreeGameScene {
   private rtxBounceLight: THREE.DirectionalLight;
   private rtxRimLight: THREE.DirectionalLight;
   private rtxEnvMap: THREE.Texture | null = null;
+  private ultraReady = false;
+  private ultraPreparing = false;
+  private ultraWanted = false;
+  private isDisposed = false;
+  private ultraNoticeEl: HTMLDivElement | null = null;
   private rtxComposer: RtxPostComposer | null = null;
   private baseCamDist = 34;
   private currentDpr = 1.5;
@@ -182,6 +199,8 @@ export class ThreeGameScene {
   private cartRenderPos = new Map<
     number,
     {
+      loaded: number;
+      state: string;
       cart: LevelSimulationState['carts'][number];
       x: number;
       y: number;
@@ -218,6 +237,7 @@ export class ThreeGameScene {
 
   // Single-Draw-Call Instanced Particle Pool (0 runtime allocations!)
   private particleInst: THREE.InstancedMesh;
+  private particleShapes!: THREE.InstancedBufferAttribute;
   private giantHaloInst: THREE.InstancedMesh;
   private particleSlots: PooledParticle[] = [];
   private vipBalloonAnim: VipBalloonLiftAnim | null = null;
@@ -243,6 +263,7 @@ export class ThreeGameScene {
 
   // Zero-allocation ring-buffer frametime & spike diagnostics (tracks last 300 frames!)
   private maxTargetDpr = 1.5;
+  private ultraSlowStreak = 0;
   private slowFrameStreak = 0;
   private fastFrameStreak = 0;
   private frameAccumSec = 0;
@@ -443,12 +464,8 @@ export class ThreeGameScene {
   }
 
   private initInstancedParticlePool(): THREE.InstancedMesh {
-    const geo = new THREE.SphereGeometry(0.18, 8, 6);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const inst = new THREE.InstancedMesh(geo, mat, MAX_POOLED_PARTICLES);
-    inst.count = 0;
-    inst.frustumCulled = false;
-    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const { mesh: inst, shapes } = createParticleMesh(MAX_POOLED_PARTICLES);
+    this.particleShapes = shapes;
 
     const white = new THREE.Color(0xffffff);
     for (let i = 0; i < MAX_POOLED_PARTICLES; i++) {
@@ -487,7 +504,8 @@ export class ThreeGameScene {
     growSpeed = 1.2,
     gravity = 0,
     stretchY = 1.0,
-    tiltZ = 0
+    tiltZ = 0,
+    shape: ParticleShape = PARTICLE_PUFF
   ): void {
     for (let i = 0; i < MAX_POOLED_PARTICLES; i++) {
       const slot = this.particleSlots[i];
@@ -508,6 +526,7 @@ export class ThreeGameScene {
         slot.gravity = gravity;
         this.tmpPartColor.set(hexColor);
         this.particleInst.setColorAt(i, this.tmpPartColor);
+        this.particleShapes.setX(i, shape);
         this.particleColorDirty = true;
         return;
       }
@@ -587,6 +606,35 @@ export class ThreeGameScene {
    * Applies complete lighting, IBL reflections, shadow resolution, PBR material upgrades,
    * and HDR N8AO + Bloom + SMAA + DLSS-RCAS composer state for `smooth` / `high` / `rtx`!
    */
+  /** Three little stars pop out of a seat when a bunny lands in it. */
+  private emitBoardingSparkle(x: number, y: number, z: number, color: BunnyColor): void {
+    const hex = BUNNY_BREEDS[color].lightHex;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + this.animClock * 3;
+      this.emitParticle(
+        x, y, z,
+        Math.cos(a) * 1.15, 2.1, Math.sin(a) * 1.15,
+        i === 0 ? '#FFE66D' : hex,
+        0.55, 0.72, -0.4, 5.2, 1.0, 0, PARTICLE_STAR
+      );
+    }
+  }
+
+  /** Low ring of dust when a car sets off or parks. */
+  private emitDustRing(x: number, y: number, z: number, radius: number): void {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4;
+      const dx = Math.cos(a);
+      const dz = Math.sin(a);
+      this.emitParticle(
+        x + dx * radius, y, z + dz * radius,
+        dx * 0.9, 0.42, dz * 0.9,
+        '#FFF6EA',
+        0.42, 0.5, 1.1, 0.4
+      );
+    }
+  }
+
   private syncRtxAndGraphicsPipeline(warmUpRender = false): void {
     const rtxActive = this.isRtxActive();
     const deviceDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
@@ -597,9 +645,11 @@ export class ThreeGameScene {
       this.maxTargetDpr = Math.min(deviceDpr, 1.0);
     } else if (rtxActive) {
       // Calibrated Retina DPR (1.35x mobile / 1.60x desktop) + 2x MSAA + 1-Pass HDR Cinema Filter -> ultra crisp at high FPS!
-      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.35 : 1.60);
+      // Four-sample edges already hide stair-steps here, so 1x monitors are not rendered larger than shown.
+      this.maxTargetDpr = isMobileViewport ? Math.min(deviceDpr, 1.35) : Math.min(deviceDpr, 1.5);
     } else {
-      this.maxTargetDpr = Math.min(deviceDpr, isMobileViewport ? 1.25 : 1.50);
+      // Desktop monitors at 1x are rendered a little larger than shown: smoother outlines and leaf edges.
+      this.maxTargetDpr = isMobileViewport ? Math.min(deviceDpr, 1.5) : Math.min(Math.max(deviceDpr, 1.4), 1.75);
     }
     this.slowFrameStreak = 0;
     this.fastFrameStreak = 0;
@@ -613,7 +663,7 @@ export class ThreeGameScene {
     this.renderer.shadowMap.autoUpdate = false;
     this.sunLight.castShadow = allowShadows;
 
-    const desiredShadowRes = rtxActive ? 2048 : 1024;
+    const desiredShadowRes = rtxActive ? (isMobileViewport ? 2048 : 4096) : 1024;
     if (this.sunLight.shadow.mapSize.x !== desiredShadowRes) {
       this.sunLight.shadow.mapSize.set(desiredShadowRes, desiredShadowRes);
       if (this.sunLight.shadow.map) {
@@ -630,18 +680,20 @@ export class ThreeGameScene {
 
     if (rtxActive) {
       if (!this.rtxEnvMap) {
-        this.rtxEnvMap = buildOutdoorRtxEnvMap(this.renderer);
+        initUltraTextures(this.renderer, isMobileViewport);
+        this.rtxEnvMap = buildUltraEnvironment(this.renderer);
       }
       this.scene.environment = this.rtxEnvMap;
-      this.scene.environmentIntensity = 0.42;
+      this.scene.environmentIntensity = 0.95;
     } else {
       this.scene.environment = null;
     }
 
     this.rtxBounceLight.visible = rtxActive;
     this.rtxRimLight.visible = rtxActive;
-    this.rtxBounceLight.intensity = 0.18;
-    this.rtxRimLight.intensity = 0.24;
+    // Sky, sun and ground light come from the environment; the extra studio lights stay almost off.
+    this.rtxBounceLight.intensity = 0.0;
+    this.rtxRimLight.intensity = 0.1;
 
     // Upgrade or restore PBR materials across Vehicles, Rabbits, and World Diorama
     this.cartBatcher.setRtxMode(rtxActive);
@@ -790,7 +842,7 @@ export class ThreeGameScene {
         grass.count = 0;
       } else if (this.graphicsQuality === 'rtx') {
         grass.visible = true;
-        grass.count = Math.floor(maxCount * 0.70);
+        grass.count = Math.floor(maxCount * 0.5);
       } else {
         grass.visible = true;
         grass.count = Math.floor(maxCount * 0.28);
@@ -804,10 +856,10 @@ export class ThreeGameScene {
         clumps.count = 0;
       } else if (this.graphicsQuality === 'rtx') {
         clumps.visible = true;
-        clumps.count = Math.floor(maxClumps * 0.72);
+        clumps.count = maxClumps;
       } else {
         clumps.visible = true;
-        clumps.count = Math.floor(maxClumps * 0.30);
+        clumps.count = Math.floor(maxClumps * 0.16);
       }
     }
     const flowers = this.stdDiorama?.flowerInst;
@@ -840,9 +892,72 @@ export class ThreeGameScene {
   }
 
   public setGraphicsQuality(mode: GraphicsQualityMode, warmUp = true): void {
+    this.ultraWanted = mode === 'rtx';
     if (this.graphicsQuality === mode) return;
+    if (mode === 'rtx' && !this.ultraReady) {
+      // Dozens of shaders and surface scans: get them ready while the current mode keeps playing.
+      if (!this.ultraPreparing) void this.prepareUltra();
+      return;
+    }
     this.graphicsQuality = mode;
     this.syncRtxAndGraphicsPipeline(warmUp);
+  }
+
+  /** Builds everything the realistic mode needs in the background, then switches to it in one frame. */
+  private async prepareUltra(): Promise<void> {
+    this.ultraPreparing = true;
+    this.showUltraNotice(true);
+    // A timer, not requestAnimationFrame: preparation should also finish while the tab is hidden.
+    const nextFrame = () => new Promise<void>(resolve => setTimeout(resolve, 24));
+    const compact = window.innerWidth <= 900 || 'ontouchstart' in window;
+    try {
+      await nextFrame();
+      initUltraTextures(this.renderer, compact);
+      await prepareUltraSurfaces(nextFrame);
+      if (this.isDisposed) return;
+      await nextFrame();
+      if (!this.rtxEnvMap) this.rtxEnvMap = buildUltraEnvironment(this.renderer);
+      await nextFrame();
+      if (!this.highContrastMode) {
+        // Dress the scene for Ultra just long enough to queue its shaders, then undress before the next frame.
+        const playing = this.graphicsQuality;
+        this.graphicsQuality = 'rtx';
+        this.syncRtxAndGraphicsPipeline(false);
+        const compiled = this.rtxComposer?.prepare();
+        this.graphicsQuality = playing;
+        this.syncRtxAndGraphicsPipeline(false);
+        await compiled;
+      }
+      if (this.isDisposed) return;
+      this.ultraReady = true;
+      if (this.ultraWanted) {
+        this.graphicsQuality = 'rtx';
+        this.syncRtxAndGraphicsPipeline(true);
+      }
+    } finally {
+      this.ultraPreparing = false;
+      this.showUltraNotice(false);
+    }
+  }
+
+  private showUltraNotice(visible: boolean): void {
+    this.ultraNoticeEl?.remove();
+    this.ultraNoticeEl = null;
+    if (!visible || typeof document === 'undefined') return;
+    const el = document.createElement('div');
+    el.id = 'ultra-notice';
+    el.setAttribute('role', 'status');
+    el.style.cssText =
+      'position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:9998;pointer-events:none;background:#FFFDF8;color:#5C3B28;border:2px solid #5C3B28;font:800 12px/1.2 Nunito,system-ui,sans-serif;padding:7px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 3px 0 rgba(92,59,40,.35);';
+    let english = false;
+    try {
+      english = localStorage.getItem('hopstop_lang_v1') === 'en';
+    } catch {
+      // Storage can be blocked; Vietnamese is the default language.
+    }
+    el.textContent = english ? 'Preparing Ultra graphics…' : 'Đang chuẩn bị đồ hoạ Ultra…';
+    document.body.appendChild(el);
+    this.ultraNoticeEl = el;
   }
 
   public setSanctuaryZones(zones: Record<string, number> | undefined): void {
@@ -1036,6 +1151,8 @@ export class ThreeGameScene {
   }
 
   public dispose(): void {
+    this.isDisposed = true;
+    this.showUltraNotice(false);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('orientationchange', this.handleResize);
     if (this.resizeObserver) {
@@ -1440,11 +1557,11 @@ export class ThreeGameScene {
         this.sunLight.color.set(
           season.id === 'winter' ? '#FFF8EE' : season.id === 'rain' ? '#EBF4FF' : '#FFF6DF'
         );
-        this.sunLight.intensity = season.sunIntensity * 1.08;
+        this.sunLight.intensity = season.sunIntensity * ULTRA_SUN_GAIN;
         this.sunLight.position.set(15, 22, 14);
         this.hemiLight.color.set(season.id === 'winter' ? '#EEF7FF' : '#FFFDF6');
         this.hemiLight.groundColor.set(season.id === 'winter' ? '#B8D0E4' : '#E2D49C');
-        this.hemiLight.intensity = season.hemiIntensity * 0.78;
+        this.hemiLight.intensity = season.hemiIntensity * 0.16;
         this.rtxBounceLight.color.set(season.id === 'autumn' ? '#FFE8C2' : season.id === 'winter' ? '#E6F5FF' : '#E4F3FF');
         this.rtxRimLight.color.set(season.id === 'winter' ? '#F8FCFF' : '#FFE4A0');
       } else {
@@ -1744,10 +1861,13 @@ export class ThreeGameScene {
         4.8 + Math.random() * 6.0,
         (Math.random() - 0.5) * 8.5,
         colors[i % colors.length],
-        1.15,
-        0.55,
-        -0.25,
-        12.5
+        1.45,
+        0.95,
+        -0.2,
+        10.5,
+        1.0,
+        0,
+        i % 3 === 0 ? PARTICLE_STAR : PARTICLE_PETAL
       );
     }
   }
@@ -1764,6 +1884,7 @@ export class ThreeGameScene {
     this.lastSimState = state;
     this.animClock += dt;
     rabbitSoulUniforms.uTime.value = this.animClock;
+    cartoonUniforms.uTime.value = this.animClock;
 
     // Decay trauma smoothly in real time (per gamedev-skills/game-feel!)
     if (this.trauma > 0) {
@@ -1905,14 +2026,14 @@ export class ThreeGameScene {
           if (this.diorama.skyLightningUniform) {
             this.diorama.skyLightningUniform.value = this.lightningFlash;
           }
-          const sunMult = this.isRtxActive() ? 1.14 : 0.88;
+          const sunMult = this.isRtxActive() ? ULTRA_SUN_GAIN : 0.88;
           this.sunLight.intensity = this.activeSeason.sunIntensity * sunMult + this.lightningFlash * 1.4;
         } else {
           this.lightningFlash = 0;
           if (this.diorama.skyLightningUniform) {
             this.diorama.skyLightningUniform.value = 0;
           }
-          const sunMult = this.isRtxActive() ? 1.14 : 0.88;
+          const sunMult = this.isRtxActive() ? ULTRA_SUN_GAIN : 0.88;
           this.sunLight.intensity = this.activeSeason.sunIntensity * sunMult;
         }
 
@@ -1975,11 +2096,12 @@ export class ThreeGameScene {
                 0.35 + (Math.random() - 0.5) * 0.45,
                 col,
                 5.4,
-                0.78,
+                1.05,
                 -0.03,
                 0,
-                0.48,
-                0.55
+                1.0,
+                0,
+                PARTICLE_PETAL
               );
             } else if (wk === 'petals') {
               this.emitParticle(
@@ -1991,11 +2113,12 @@ export class ThreeGameScene {
                 0.2 + (Math.random() - 0.5) * 0.35,
                 col,
                 6.4,
-                0.62,
+                0.82,
                 -0.02,
                 0,
-                0.68,
-                0.35
+                1.0,
+                0,
+                PARTICLE_PETAL
               );
             } else {
               this.emitParticle(
@@ -2177,8 +2300,13 @@ export class ThreeGameScene {
       let bodyY = 0;
       let pitchRad = 0;
       let rollRad = 0;
+      // Squash on landing and stretch on the way up; blocked cars recoil. Zero at rest, so nothing re-uploads.
+      let squash = 0;
+      if (c.bounceY > 0) squash += Math.sin(c.bounceY * Math.PI * 4) * Math.min(1, c.bounceY * 5) * 0.13;
+      if (c.shakeTimer > 0) squash -= Math.abs(Math.sin(c.shakeTimer * 16)) * c.shakeTimer * 0.12;
       if (c.state === 'driving' || c.state === 'departing') {
         const roadOsc = this.animClock * 16 + c.id * 1.7;
+        squash += Math.sin(roadOsc * 2) * 0.03;
         bodyY = Math.abs(Math.sin(roadOsc)) * 0.036;
         pitchRad = 0.036 + Math.sin(roadOsc * 0.7) * 0.036;
         rollRad = Math.sin(roadOsc * 0.55) * 0.028;
@@ -2257,11 +2385,22 @@ export class ThreeGameScene {
         scaleMultiplier,
         gateClosed,
         isHinted || isTargeted,
-        this.animClock
+        this.animClock,
+        squash
       );
 
       const prevRP = this.cartRenderPos.get(c.id);
       if (prevRP) {
+        if (!this.highContrastMode) {
+          if (c.loaded > prevRP.loaded && c.state !== 'lot') {
+            this.emitBoardingSparkle(wx, wy + 0.75, wz, c.color);
+          }
+          if (c.state !== prevRP.state && (c.state === 'driving' || c.state === 'docked')) {
+            this.emitDustRing(wx, groundY + 0.05, wz, c.length * 0.42);
+          }
+        }
+        prevRP.loaded = c.loaded;
+        prevRP.state = c.state;
         prevRP.cart = c;
         prevRP.x = wx;
         prevRP.y = wy + bodyY;
@@ -2271,6 +2410,8 @@ export class ThreeGameScene {
       } else {
         this.cartRenderPos.set(c.id, {
           cart: c,
+          loaded: c.loaded,
+          state: c.state,
           x: wx,
           y: wy + bodyY,
           z: wz,
@@ -2697,6 +2838,7 @@ export class ThreeGameScene {
           this.particleInst.instanceColor.clearUpdateRanges();
           this.particleInst.instanceColor.addUpdateRange(0, activePartCount * 3);
           this.particleInst.instanceColor.needsUpdate = true;
+          this.particleShapes.needsUpdate = true;
           this.particleColorDirty = false;
         }
       }
@@ -2755,8 +2897,15 @@ export class ThreeGameScene {
 
       // Smooth Adaptive Dynamic Resolution Guard (protects real 2x/3x phones & 4K monitors against sustained GPU lag!)
       const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      if (nativeDpr > 1.05 && this.frameCountWindow >= 8) {
-        const dprFloor = this.graphicsQuality === 'smooth' ? 0.80 : 0.90;
+      const ultraComposer = this.isRtxActive() ? this.rtxComposer : null;
+      // Ultra gives up edge samples before it gives up sharpness
+      if (ultraComposer && avgFrameMs > 19 && this.frameCountWindow >= 8) {
+        if (++this.ultraSlowStreak === 3) ultraComposer.relaxEdges();
+      } else {
+        this.ultraSlowStreak = 0;
+      }
+      if ((nativeDpr > 1.05 || this.maxTargetDpr > 1.05 || ultraComposer) && this.frameCountWindow >= 8) {
+        const dprFloor = this.graphicsQuality === 'high' ? 0.90 : 0.80;
         if (avgFrameMs > 26.5 && this.currentDpr > dprFloor + 0.02) {
           this.slowFrameStreak++;
           this.fastFrameStreak = 0;

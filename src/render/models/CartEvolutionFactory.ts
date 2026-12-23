@@ -1,12 +1,13 @@
 import * as THREE from 'three';
+import { CAR_PART, blob, buildCartoonCar, buildCartoonWheel, tagCarPart } from '../cartoon/CartoonCarBody';
+import { buildOutlineShell } from '../cartoon/CartoonOutline';
+import { cullDownwardTriangles, weldGeometry } from '../cartoon/CartoonShading';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BunnyColor, CartClass, CartEntity } from '../../core/types';
 import { BUNNY_BREEDS, WORLD_THEMES } from '../../themes/WorldThemeRegistry';
-import {
-  getRtxClearcoatCartMaterial,
-  getRtxRotatorBadgeMaterial
-} from '../RtxLightingPipeline';
+import { getRtxRotatorBadgeMaterial } from '../RtxLightingPipeline';
+import { getUltraCarMaterial, getUltraCarShadowMaterial } from '../ultra/UltraMaterials';
 import {
   bakeVertexColorGradient,
   getCozyEmissiveVcolMaterial,
@@ -14,8 +15,8 @@ import {
   getCozyToyMaterial,
   getCozyVertexColorMaterial,
   getCozyWoodCartMaterial,
-  getVehicleGroundShadowMaterial,
-  getVehicleOutlineMaterial
+  getVehicleToonMaterial,
+  getVehicleGroundShadowMaterial
 } from '../shaders/CozyToyMaterial';
 import { createBunnyMesh3D, pickRabbitSpecies } from './RabbitFactory';
 
@@ -146,12 +147,12 @@ function applyCartCavityOcclusion(
  * Crisp silhouette at ultra-close zoom while keeping shared GPU instancing zero-overhead!
  */
 function getSingleWheelGeometry(wheelStyle: string, scale = 1.0): THREE.BufferGeometry {
-  const key = `chibi_hd_opt2_${wheelStyle}_${scale.toFixed(2)}`;
+  const key = `cartoon_round_v1_${wheelStyle}_${scale.toFixed(2)}`;
   const hit = singleWheelGeoCache.get(key);
   if (hit) return hit;
 
-  const radius = 0.22 * scale;
-  const width = 0.148 * scale;
+  const radius = 0.232 * scale;
+  const width = 0.17 * scale;
   const hubAccent =
     wheelStyle === 'royal_gold'
       ? '#FFE066'
@@ -163,35 +164,7 @@ function getSingleWheelGeometry(wheelStyle: string, scale = 1.0): THREE.BufferGe
             ? '#8CE8FF'
             : '#FFE6B0';
 
-  const parts: THREE.BufferGeometry[] = [];
-  // 10-segment sculpted dark-cocoa rubber tire (crisp silhouette at -72% triangles vs multi-bevel + dual torus!)
-  const tireCore = new THREE.CylinderGeometry(radius, radius, width * 0.92, 10);
-  tireCore.rotateX(Math.PI * 0.5);
-  parts.push(bakeVertexColorGradient(tireCore, '#4D382D', '#2D1E17', true));
-
-  // Recessed dark charcoal brake drum + crisp outer alloy rim ring on both sides via single 10-seg discs
-  const rimDisc = new THREE.CylinderGeometry(radius * 0.68, radius * 0.68, width * 1.04, 10);
-  rimDisc.rotateX(Math.PI * 0.5);
-  parts.push(bakeVertexColorGradient(rimDisc, '#FFFDF8', '#D8C7A8', true));
-
-  const brakeDish = new THREE.CylinderGeometry(radius * 0.54, radius * 0.54, width * 1.08, 8);
-  brakeDish.rotateX(Math.PI * 0.5);
-  parts.push(bakeVertexColorGradient(brakeDish, '#3A2A22', '#261A14', true));
-
-  // 5-Spoke Sculpted Alloy Star Spokes spanning both faces + domed center hubcap!
-  for (let s = 0; s < 5; s++) {
-    const ang = (s / 5) * Math.PI * 2;
-    const spoke = new THREE.BoxGeometry(radius * 0.54, radius * 0.13, width * 1.14);
-    spoke.translate(radius * 0.27, 0, 0);
-    spoke.rotateZ(ang);
-    parts.push(bakeVertexColorGradient(spoke, '#FFFDF8', hubAccent, true));
-  }
-
-  const cap = new THREE.CylinderGeometry(radius * 0.24, radius * 0.26, width * 1.24, 8);
-  cap.rotateX(Math.PI * 0.5);
-  parts.push(bakeVertexColorGradient(cap, '#FFFDF8', hubAccent, true));
-
-  const merged = mergeGeometries(parts, false);
+  const merged = buildCartoonWheel(radius, width, hubAccent);
   merged.computeBoundingSphere();
   singleWheelGeoCache.set(key, merged);
   return merged;
@@ -203,7 +176,7 @@ function getAxleWheelPairGeometry(wheelStyle: string, halfSpanZ: number): THREE.
   if (hit) return hit;
 
   const base = getSingleWheelGeometry(wheelStyle, 1.0);
-  const left = base.clone().translate(0, 0, -halfSpanZ);
+  const left = base.clone().rotateY(Math.PI).translate(0, 0, -halfSpanZ);
   const right = base.clone().translate(0, 0, halfSpanZ);
 
   const merged = mergeGeometries([left, right], false);
@@ -223,34 +196,36 @@ function appendRefinedArrowCrest(
   cz: number,
   scale: number
 ): void {
-  const rim = new THREE.CylinderGeometry(0.30 * scale, 0.31 * scale, 0.038, 14);
-  rim.scale(1.18, 1, 0.92);
-  rim.translate(cx, cy - 0.005, cz);
-  parts.push(bakeVertexColorGradient(rim, '#FFFDF8', '#EFE4CE', true));
+  const s = scale * 1.16;
+  const rim = new THREE.CylinderGeometry(0.29 * s, 0.31 * s, 0.13, 20);
+  rim.scale(1.1, 1, 1.0);
+  rim.translate(cx, cy - 0.045, cz);
+  const rimPart = bakeVertexColorGradient(rim, '#FFFDF8', '#EFE4CE', true);
+  parts.push(rimPart, buildOutlineShell(rimPart, 0.018));
 
-  const plate = new THREE.CylinderGeometry(0.255 * scale, 0.265 * scale, 0.044, 14);
-  plate.scale(1.18, 1, 0.92);
+  const plate = new THREE.CircleGeometry(0.25 * s, 20);
+  plate.rotateX(-Math.PI * 0.5);
+  plate.translate(0, 0.028, 0);
+  plate.scale(1.1, 1, 1.0);
   plate.translate(cx, cy + 0.002, cz);
-  parts.push(bakeVertexColorGradient(plate, '#5C3B28', '#462B1C', true));
+  parts.push(bakeVertexColorGradient(plate, '#4A2A20', '#38190F', true));
 
-  // Crisp pure Milk-Cream directional arrow pointing cleanly +X!
-  parts.push(
-    cartFlatBox(
-      0.27 * scale,
-      0.056,
-      0.125 * scale,
-      cx - 0.08 * scale,
-      cy + 0.026,
-      cz,
-      '#FFFDF8',
-      '#F7EFE0'
-    )
-  );
-  const head = new THREE.ConeGeometry(0.195 * scale, 0.27 * scale, 3);
-  head.rotateZ(-Math.PI * 0.5);
-  head.scale(1, 0.30, 1.16);
-  head.translate(cx + 0.13 * scale, cy + 0.026, cz);
-  parts.push(bakeVertexColorGradient(head, '#FFFDF8', '#F7EFE0', true));
+  // One flat arrow silhouette (no overlapping cone facets): it nearly fills the badge so the exit
+  // direction stays readable when a car is only ~40 px long on a phone.
+  const arrow = new THREE.Shape();
+  arrow.moveTo(0.262, 0);
+  arrow.lineTo(0.03, 0.2);
+  arrow.lineTo(0.03, 0.085);
+  arrow.lineTo(-0.23, 0.085);
+  arrow.lineTo(-0.23, -0.085);
+  arrow.lineTo(0.03, -0.085);
+  arrow.lineTo(0.03, -0.2);
+  arrow.closePath();
+  const head = new THREE.ShapeGeometry(arrow);
+  head.scale(s, s, 1);
+  head.rotateX(-Math.PI * 0.5);
+  head.translate(cx, cy + 0.032, cz);
+  parts.push(bakeVertexColorGradient(head, '#FFFFFF', '#FFFFFF', true));
 }
 
 function getAxlePositionsX(cartClass: CartClass, capacity: number, L: number): number[] {
@@ -283,7 +258,7 @@ function getOrBuildMergedChassis(
   ornamentKind: string
 ): CachedChassisData {
   const secKey = cartClass === 'twin_color' && secondaryColor ? secondaryColor : 'none';
-  const cacheKey = `hopstop_chibi_lifelike_v10_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
+  const cacheKey = `hopstop_cartoon_loft_v6_${cartClass}_${color}_${secKey}_${capacity}_${starLevel}_${ornamentKind}`;
   const cached = chassisCache.get(cacheKey);
   if (cached) return cached;
 
@@ -305,20 +280,30 @@ function getOrBuildMergedChassis(
   const floorY = 0.22;
   const bodyH = isConvertible ? 0.38 : isMicro ? 0.42 : isMegaTrain || isMegaCoach ? 0.48 : 0.45;
   const beltY = floorY + bodyH;
-  const cabinH = isTwoStory ? 0.48 : isConvertible ? 0.28 : isMicro ? 0.34 : 0.38;
+  const cabinH = isTwoStory ? 0.48 : isConvertible ? 0.24 : isMicro ? 0.28 : 0.31;
   const roofY = beltY + cabinH;
 
   const creamTop = '#FFFDF8';
   const creamBot = '#EFE2CB';
   const cocoaTop = '#5C3B28';
   const cocoaBot = '#42281A';
-  const glassTop = '#EFFAFF';
-  const glassBot = '#C0E9FF';
+  const glassTop = '#D4F1FF';
+  const glassBot = '#7CC6EE';
   const glassShine = '#FFFFFF';
-  const bodyTop = isRainbow ? '#FFF8EC' : breed.lightHex;
-  const bodyBot = isRainbow ? '#FFE0EC' : breed.hex;
-  const rearTop = isTwin ? secBreed.lightHex : bodyTop;
-  const rearBot = isTwin ? secBreed.hex : bodyBot;
+  const soften = (hex: string, amount: number) =>
+    `#${new THREE.Color(hex).lerp(new THREE.Color('#FFE9D2'), amount).getHexString()}`;
+  const bodyTop = isRainbow ? '#FFF8EC' : soften(breed.lightHex, 0.14);
+  const bodyBot = isRainbow ? '#FFE0EC' : soften(breed.hex, 0.09);
+  const interiorTone = (hex: string, whiten: number, darken: number): string => {
+    const c = new THREE.Color(hex);
+    if (whiten > 0) c.lerp(new THREE.Color('#FFFDF8'), whiten);
+    if (darken > 0) c.lerp(new THREE.Color('#4A2A34'), darken);
+    return `#${c.getHexString()}`;
+  };
+  const cabinFloorTop = isRainbow ? '#D8A6D8' : interiorTone(breed.hex, 0.24, 0.24);
+  const cabinFloorBot = isRainbow ? '#8E68B0' : interiorTone(breed.darkHex, 0.12, 0.24);
+  const rearTop = isTwin ? soften(secBreed.lightHex, 0.14) : bodyTop;
+  const rearBot = isTwin ? soften(secBreed.hex, 0.09) : bodyBot;
 
   const parts: THREE.BufferGeometry[] = [];
   const lampParts: THREE.BufferGeometry[] = [];
@@ -326,60 +311,7 @@ function getOrBuildMergedChassis(
   const xAxles = getAxlePositionsX(cartClass, capacity, L);
 
   // =========================================================================
-  // 1. PLUMP ROUNDED CHIBI LOWER CAR BODY (HOPSTOP BRAND KIT PANEL 08!)
-  // =========================================================================
-  // Recessed cozy milk-cream interior floor & crisp cocoa bottom pan
-  parts.push(cartFlatBox(L * 0.88, 0.06, W * 0.86, 0, floorY - 0.02, 0, cocoaTop, cocoaBot));
-  parts.push(cartFlatBox(L * 0.80, 0.055, W * 0.78, -L * 0.04, floorY + 0.02, 0, isPickup ? '#D9A773' : creamTop, isPickup ? '#9E6E3E' : creamBot));
-
-  // Chunky Rounded Side Doors & Flared Fender Panels (85%+ pure pastel paint!)
-  const wallThick = 0.14;
-  const sideLen = isMini ? L * 0.84 : isMegaTrain ? L * 0.82 : L * 0.88;
-  const sideCenterX = isMini ? -L * 0.04 : isMegaTrain ? -L * 0.07 : -L * 0.02;
-
-  [-1, 1].forEach(side => {
-    const zSide = side * (W * 0.5 - wallThick * 0.48);
-    if (isTwin) {
-      parts.push(
-        cartPartBox(sideLen * 0.50, bodyH, wallThick + 0.04, 0.045, sideCenterX + sideLen * 0.25, floorY + bodyH * 0.5, zSide, bodyTop, bodyBot)
-      );
-      parts.push(
-        cartPartBox(sideLen * 0.50, bodyH, wallThick + 0.04, 0.045, sideCenterX - sideLen * 0.25, floorY + bodyH * 0.5, zSide, rearTop, rearBot)
-      );
-    } else {
-      parts.push(
-        cartPartBox(sideLen, bodyH, wallThick + 0.04, 0.045, sideCenterX, floorY + bodyH * 0.5, zSide, bodyTop, bodyBot)
-      );
-    }
-    // Chrome waist trim belt molding + lower cream rocker sill + recessed vertical door shut-line + sculpted door handle!
-    parts.push(
-      cartFlatBox(sideLen * 0.86, 0.028, 0.026, sideCenterX, beltY - 0.035, side * (W * 0.5 + 0.012), '#FFFFFF', '#DFD2BC')
-    );
-    parts.push(
-      cartFlatBox(sideLen * 0.62, 0.052, 0.036, sideCenterX, floorY + 0.09, side * (W * 0.5 + 0.015), creamTop, creamBot)
-    );
-    parts.push(
-      cartFlatBox(0.018, bodyH * 0.74, 0.024, sideCenterX - sideLen * 0.04, floorY + bodyH * 0.50, side * (W * 0.5 + 0.008), cocoaTop, cocoaBot)
-    );
-    parts.push(
-      cartFlatBox(0.14, 0.038, 0.044, sideCenterX + sideLen * 0.04, beltY - 0.10, side * (W * 0.5 + 0.02), '#FFFFFF', creamBot)
-    );
-    // Dark recessed wheel-well liner + rounded wheel-arch fender eyebrow flares cleanly framing each axle wheel!
-    xAxles.forEach(ax => {
-      const liner = new THREE.CylinderGeometry(0.24, 0.24, 0.08, 6, 1, false, 0, Math.PI);
-      liner.rotateX(Math.PI * 0.5);
-      liner.rotateZ(Math.PI * 0.5);
-      liner.translate(ax, 0.22, side * (W * 0.45));
-      parts.push(bakeVertexColorGradient(liner, '#2D201A', '#1B120E', true));
-
-      const arch = new THREE.TorusGeometry(0.248, 0.038, 4, 8, Math.PI);
-      arch.translate(ax, 0.22, side * (W * 0.508));
-      parts.push(bakeVertexColorGradient(arch, ax < 0 ? rearTop : bodyTop, ax < 0 ? rearBot : bodyBot, true));
-    });
-  });
-
-  // =========================================================================
-  // 2. SCULPTED CHIBI FRONT HOOD, 16-SEG ROUND HEADLIGHTS, SMILE GRILLE & BUMPERS!
+  // 1. SMOOTH LOFTED BODY, GREENHOUSE, BUMPERS & LAMPS (see cartoon/CartoonCarBody.ts)
   // =========================================================================
   const hoodLen = isMegaTrain
     ? 0.94
@@ -392,8 +324,57 @@ function getOrBuildMergedChassis(
           : Math.min(0.68, L * 0.24);
   const hoodH = bodyH * 0.94;
   const hoodCenterX = L * 0.5 - hoodLen * 0.52;
+  const cabFrontX = isMegaTrain
+    ? L * 0.31
+    : isGiantCarrier
+      ? L * 0.30
+      : isPickup
+        ? L * 0.17
+        : isMini
+          ? L * 0.14
+          : isMicro
+            ? L * 0.12
+            : isConvertible
+              ? L * 0.24
+              : L * 0.29;
+  const cabRearX = isGiantCarrier ? L * 0.04 : isPickup ? -L * 0.10 : -L * 0.45;
+  const cabLen = Math.max(0.54, cabFrontX - cabRearX);
+  const cabMidX = (cabFrontX + cabRearX) * 0.5;
+  const cabW = W * 0.86;
+  const wsH = cabinH * 0.94;
 
-  // Plump Rounded Pastel Bonnet Hood (`+X` nose) — or Iconic Vintage Express Locomotive Nose on 40-seat Mega Train!
+  const car = buildCartoonCar({
+    L,
+    W,
+    floorY,
+    beltY,
+    roofY,
+    cabFrontX,
+    // Open-bed vehicles keep one long tub; their cab is a separate closed cap further below.
+    cabRearX: isPickup || isGiantCarrier ? -L * 0.45 : cabRearX,
+    cabW,
+    paint: { top: bodyTop, mid: bodyBot, dark: isRainbow ? '#F0A8C8' : breed.darkHex },
+    rearPaint: { top: rearTop, mid: rearBot, dark: isRainbow ? '#F0A8C8' : isTwin ? secBreed.darkHex : breed.darkHex },
+    interiorTop: isPickup ? '#E2B07A' : cabinFloorTop,
+    interiorBot: isPickup ? '#A87444' : cabinFloorBot,
+    cabin: isConvertible || isPickup || isGiantCarrier ? 'wind' : 'frame',
+    windowPillars: capacity >= 10 ? 3 : capacity >= 6 ? 1 : 0,
+    nose: isMegaTrain ? 'none' : 'bonnet',
+    upperDeckH: isTwoStory ? 0.31 : 0
+  });
+  parts.push(...car.solid, ...car.shells);
+  lampParts.push(...car.lamps);
+
+  // Fat rounded wing over every wheel
+  xAxles.forEach(ax => {
+    [-1, 1].forEach(side => {
+      const arch = new THREE.TorusGeometry(0.262, 0.05, 4, 9, Math.PI);
+      arch.translate(ax, 0.215, side * (W * 0.485));
+      const wing = bakeVertexColorGradient(arch, ax < 0 ? rearTop : bodyTop, ax < 0 ? rearBot : bodyBot, true);
+      parts.push(tagCarPart(wing, CAR_PART.paint));
+    });
+  });
+
   if (isMegaTrain) {
     // Cylindrical painted locomotive boiler barrel + twin gleaming brass bands + angled cowcatcher plow + stubby brass smokestack!
     const boiler = new THREE.CylinderGeometry(W * 0.34, W * 0.36, hoodLen * 0.96, 14);
@@ -410,7 +391,7 @@ function getOrBuildMergedChassis(
     const mainLamp = new THREE.SphereGeometry(0.13, 10, 8);
     mainLamp.scale(0.65, 1, 1);
     mainLamp.translate(L * 0.5 + 0.05, floorY + bodyH * 0.72, 0);
-    lampParts.push(bakeVertexColorGradient(mainLamp, '#FFFEE8', '#FFD84D', false));
+    lampParts.push(bakeVertexColorGradient(mainLamp, '#FFFEE8', '#FFD84D', true));
 
     // Twin gleaming brass boiler straps
     [-0.18, 0.16].forEach(bx => {
@@ -440,226 +421,6 @@ function getOrBuildMergedChassis(
     plow.scale(1.0, 0.58, 1.0);
     plow.translate(L * 0.5 + 0.16, floorY + 0.08, 0);
     parts.push(bakeVertexColorGradient(plow, '#FF758F', '#C92A4A', true));
-  } else {
-    parts.push(
-      cartPartBox(hoodLen, hoodH, W * 0.96, 0.11, hoodCenterX, floorY + hoodH * 0.5, 0, bodyTop, bodyBot)
-    );
-  }
-  // Subtle Milk-Cream Twin Bonnet Accent Stripes for extra storybook polish
-  if (!isTwoStory) {
-    [-W * 0.22, W * 0.22].forEach(sz => {
-      parts.push(
-        cartFlatBox(hoodLen * 0.72, 0.025, 0.055, hoodCenterX + 0.02, floorY + hoodH + 0.005, sz, creamTop, creamBot)
-      );
-    });
-  }
-
-  // Sculpted Rounded Milk-Cream Front & Rear Bumpers + Vertical Chrome Bumper Over-Riders!
-  parts.push(
-    cartPartBox(0.12, 0.115, W * 0.99, 0.035, L * 0.5 + 0.03, floorY + 0.08, 0, creamTop, creamBot)
-  );
-  parts.push(
-    cartPartBox(0.12, 0.115, W * 0.99, 0.035, -L * 0.5 - 0.03, floorY + 0.08, 0, creamTop, creamBot)
-  );
-  [-W * 0.26, W * 0.26].forEach(bz => {
-    parts.push(cartFlatBox(0.055, 0.15, 0.055, L * 0.5 + 0.08, floorY + 0.09, bz, '#FFFFFF', '#E2D4BC'));
-    parts.push(cartFlatBox(0.055, 0.15, 0.055, -L * 0.5 - 0.08, floorY + 0.09, bz, '#FFFFFF', '#E2D4BC'));
-  });
-
-  // Cute Chibi Front Pill Radiator Grille with 3 sculpted horizontal louvers & mini golden hood emblem!
-  const noseX = L * 0.5 + 0.008;
-  parts.push(
-    cartFlatBox(0.06, 0.155, W * 0.38, noseX, floorY + 0.22, 0, creamTop, creamBot)
-  );
-  [-0.042, 0.0, 0.042].forEach(gy => {
-    parts.push(
-      cartFlatBox(0.042, 0.018, W * 0.29, noseX + 0.022, floorY + 0.22 + gy, 0, cocoaTop, cocoaBot)
-    );
-  });
-  const hoodEmblem = new THREE.CylinderGeometry(0.036, 0.040, 0.026, 8);
-  hoodEmblem.rotateZ(Math.PI * 0.5);
-  hoodEmblem.translate(noseX + 0.02, floorY + hoodH * 0.84, 0);
-  parts.push(bakeVertexColorGradient(hoodEmblem, '#FFE066', '#D49A24', true));
-
-  // Adorable Plump Round Headlights (Chrome Bezel + Convex Glass Dome Lens + Corner Turn Signal!)
-  [-W * 0.33, W * 0.33].forEach(lz => {
-    const ly = floorY + hoodH * 0.64;
-    const bezel = new THREE.CylinderGeometry(0.098, 0.104, 0.092, 10);
-    bezel.rotateZ(Math.PI * 0.5);
-    bezel.translate(noseX - 0.006, ly, lz);
-    parts.push(bakeVertexColorGradient(bezel, '#FFFFFF', '#D8C7AB', true));
-
-    const lens = new THREE.SphereGeometry(0.076, 8, 5);
-    lens.scale(0.55, 1.0, 1.0);
-    lens.translate(noseX + 0.034, ly, lz);
-    lampParts.push(bakeVertexColorGradient(lens, '#FFFEE8', '#FFE478', false));
-
-    // Tiny amber corner indicator blinker below each headlight
-    const blink = new THREE.SphereGeometry(0.030, 6, 4);
-    blink.scale(0.65, 1.0, 1.0);
-    blink.translate(noseX + 0.026, floorY + 0.17, lz * 1.12);
-    lampParts.push(bakeVertexColorGradient(blink, '#FFB732', '#E87810', false));
-  });
-
-  // Plump Rounded Rear Trunk Cowl + Rosy Taillights + Recessed License Plate + Chrome Exhaust Pipe!
-  const rearLen = isMini ? 0.24 : 0.22;
-  parts.push(
-    cartFlatBox(rearLen, bodyH * 0.98, W * 0.96, -L * 0.5 + rearLen * 0.5, floorY + bodyH * 0.49, 0, rearTop, rearBot)
-  );
-  parts.push(
-    cartFlatBox(0.042, 0.115, W * 0.29, -L * 0.5 - 0.012, floorY + 0.21, 0, creamTop, creamBot)
-  );
-  parts.push(
-    cartFlatBox(0.048, 0.024, W * 0.18, -L * 0.5 - 0.018, floorY + 0.21, 0, cocoaTop, cocoaBot)
-  );
-  // Little chromed toy exhaust tailpipe tucked neatly under rear bumper
-  const exhaust = new THREE.CylinderGeometry(0.032, 0.032, 0.14, 7);
-  exhaust.rotateZ(Math.PI * 0.5);
-  exhaust.translate(-L * 0.5 - 0.05, floorY - 0.005, -W * 0.28);
-  parts.push(bakeVertexColorGradient(exhaust, '#E6E2DC', '#8C847C', true));
-
-  [-W * 0.34, W * 0.34].forEach(tz => {
-    const tailBezel = new THREE.CylinderGeometry(0.072, 0.076, 0.062, 10);
-    tailBezel.rotateZ(Math.PI * 0.5);
-    tailBezel.translate(-L * 0.5 - 0.005, floorY + bodyH * 0.62, tz);
-    parts.push(bakeVertexColorGradient(tailBezel, creamTop, creamBot, true));
-
-    const ruby = new THREE.SphereGeometry(0.056, 7, 5);
-    ruby.scale(0.55, 1.0, 1.0);
-    ruby.translate(-L * 0.5 - 0.034, floorY + bodyH * 0.62, tz);
-    lampParts.push(bakeVertexColorGradient(ruby, '#FF6E8D', '#E03E62', false));
-  });
-
-  // Sculpted Round Side Mirrors with Stalk Arms on Mini-Cars & Vans!
-  if (!isTwoStory) {
-    [-1, 1].forEach(side => {
-      const mX = hoodCenterX - hoodLen * 0.42;
-      parts.push(
-        cartFlatBox(0.036, 0.036, 0.10, mX, beltY + 0.045, side * (W * 0.51), creamTop, creamBot)
-      );
-      const mHead = new THREE.SphereGeometry(0.068, 7, 5);
-      mHead.scale(0.75, 0.85, 1.15);
-      mHead.translate(mX, beltY + 0.075, side * (W * 0.57));
-      parts.push(bakeVertexColorGradient(mHead, bodyTop, bodyBot, true));
-    });
-  }
-
-  // =========================================================================
-  // 3. DISTINCT SILHOUETTE GREENHOUSE CABINS (PICKUP, CONVERTIBLE, BENDY BUS, MEGA COACH, 40-SEAT TRAIN!)
-  // =========================================================================
-  const cabFrontX = isMegaTrain
-    ? L * 0.31
-    : isGiantCarrier
-      ? L * 0.30
-      : isPickup
-        ? L * 0.20
-        : isMini
-          ? L * 0.19
-          : isMicro
-            ? L * 0.18
-            : isConvertible
-              ? L * 0.24
-              : L * 0.33;
-  const cabRearX = isGiantCarrier ? L * 0.04 : isPickup ? -L * 0.06 : -L * 0.46;
-  const cabLen = Math.max(0.54, cabFrontX - cabRearX);
-  const cabMidX = (cabFrontX + cabRearX) * 0.5;
-  const cabW = W * 0.88;
-
-  // Slanted Glossy Sky-Cream Front Windshield + Diagonal Pure-White Reflection Bar!
-  const wsH = cabinH * 0.94;
-  const wsTilt = isConvertible ? 0.44 : isMini || isMicro || isPickup ? 0.32 : 0.16;
-  const wsMidY = beltY + wsH * 0.48;
-  const wsFrame = new THREE.BoxGeometry(0.085, wsH + 0.05, cabW + 0.02);
-  wsFrame.rotateZ(wsTilt);
-  wsFrame.translate(cabFrontX, wsMidY, 0);
-  parts.push(bakeVertexColorGradient(wsFrame, bodyTop, bodyBot, true));
-
-  const wsGlass = new THREE.BoxGeometry(0.092, wsH * 0.78, cabW * 0.82);
-  wsGlass.rotateZ(wsTilt);
-  wsGlass.translate(cabFrontX + 0.014, wsMidY + 0.01, 0);
-  parts.push(bakeVertexColorGradient(wsGlass, glassTop, glassBot, true));
-
-  // Crisp Storybook Twin Diagonal White Reflection Streaks + Dual Windshield Wiper Blades + Rear-View Mirror!
-  [-0.14, 0.10].forEach((sz, idx) => {
-    const streak = new THREE.BoxGeometry(0.03, wsH * 0.62, idx === 0 ? 0.085 : 0.042);
-    streak.rotateX(0.32);
-    streak.rotateZ(wsTilt);
-    streak.translate(cabFrontX + 0.052, wsMidY + 0.01, sz);
-    parts.push(bakeVertexColorGradient(streak, glassShine, '#E6F7FF', true));
-  });
-  [-cabW * 0.18, cabW * 0.16].forEach(wz => {
-    const wiper = new THREE.BoxGeometry(0.025, 0.022, cabW * 0.28);
-    wiper.rotateX(0.12);
-    wiper.rotateZ(wsTilt);
-    wiper.translate(cabFrontX + 0.072, beltY + 0.055, wz);
-    parts.push(bakeVertexColorGradient(wiper, '#3D2B22', '#221712', true));
-  });
-  // Interior hanging rear-view mirror tucked beneath windshield visor
-  parts.push(cartFlatBox(0.035, 0.055, 0.15, cabFrontX - 0.05, roofY - 0.085, 0, '#3D2B22', '#221712'));
-
-  if (isConvertible) {
-    // ICONIC STRETCH OPEN-TOP CONVERTIBLE LIMO: NO overhead roof frame, sleek swept side rails & twin 1950s rear tailfins!
-    [-1, 1].forEach(side => {
-      const zSide = side * (W * 0.46);
-      parts.push(cartFlatBox(cabLen * 0.98, 0.055, 0.075, cabMidX, beltY + 0.035, zSide, '#FFFFFF', '#D8CCB6'));
-      const fin = new THREE.BoxGeometry(L * 0.26, 0.22, 0.085);
-      fin.rotateZ(-0.24);
-      fin.translate(-L * 0.34, beltY + 0.11, zSide);
-      parts.push(bakeVertexColorGradient(fin, bodyTop, bodyBot, true));
-      parts.push(cartFlatBox(L * 0.26, 0.035, 0.095, -L * 0.34, beltY + 0.21, zSide, '#FFFDF8', '#E2D0B0', -0.24));
-    });
-    parts.push(cartPartBox(0.24, 0.14, cabW * 0.94, 0.04, -L * 0.42, beltY + 0.07, 0, creamTop, creamBot));
-  } else {
-    // Rounded Rear Window Frame & Glass Panel (`-X`)
-    const rwFrame = new THREE.BoxGeometry(0.085, wsH + 0.04, cabW);
-    rwFrame.rotateZ(-0.18);
-    rwFrame.translate(cabRearX, wsMidY, 0);
-    parts.push(bakeVertexColorGradient(rwFrame, rearTop, rearBot, true));
-
-    const rwGlass = new THREE.BoxGeometry(0.092, wsH * 0.72, cabW * 0.78);
-    rwGlass.rotateZ(-0.18);
-    rwGlass.translate(cabRearX - 0.012, wsMidY + 0.01, 0);
-    parts.push(bakeVertexColorGradient(rwGlass, glassTop, glassBot, true));
-
-    // Side Cabin Window Bands + Cream-Capped Pastel Roof Ring framing the Open Panoramic Sunroof!
-    const sideWinLen = Math.max(0.36, cabLen - 0.16);
-    [-1, 1].forEach(side => {
-      const zCab = side * (cabW * 0.5 - 0.045);
-      parts.push(
-        cartFlatBox(sideWinLen, cabinH * 0.56, 0.075, cabMidX, beltY + cabinH * 0.36, zCab, glassTop, glassBot)
-      );
-      if (isTwin) {
-        parts.push(
-          cartFlatBox(cabLen * 0.49, 0.095, 0.12, cabMidX + cabLen * 0.24, roofY - 0.02, zCab, bodyTop, bodyBot)
-        );
-        parts.push(
-          cartFlatBox(cabLen * 0.49, 0.095, 0.12, cabMidX - cabLen * 0.24, roofY - 0.02, zCab, rearTop, rearBot)
-        );
-      } else {
-        parts.push(
-          cartFlatBox(cabLen * 0.98, 0.095, 0.12, cabMidX, roofY - 0.02, zCab, bodyTop, bodyBot)
-        );
-      }
-      parts.push(
-        cartFlatBox(cabLen * 0.94, 0.04, 0.075, cabMidX, roofY + 0.03, zCab, creamTop, creamBot)
-      );
-      // Multiple panoramic window pillars on Vans, Buses & Mega Coaches
-      const pillarCount = capacity >= 24 ? 4 : capacity >= 16 ? 3 : capacity >= 6 ? 1 : 0;
-      for (let pi = 0; pi < pillarCount; pi++) {
-        const px = cabRearX + ((pi + 1) / (pillarCount + 1)) * cabLen;
-        parts.push(
-          cartFlatBox(0.085, cabinH * 0.88, 0.09, px, beltY + cabinH * 0.44, zCab, isTwin ? creamTop : bodyTop, isTwin ? creamBot : bodyBot)
-        );
-      }
-    });
-
-    // Front & Rear Pastel Roof Visor Bars closing the panoramic sunroof neatly!
-    parts.push(
-      cartFlatBox(0.16, 0.095, cabW + 0.02, cabFrontX - 0.07, roofY - 0.01, 0, bodyTop, bodyBot)
-    );
-    parts.push(
-      cartFlatBox(0.16, 0.095, cabW + 0.02, cabRearX + 0.05, roofY - 0.01, 0, rearTop, rearBot)
-    );
   }
 
   // GIANT BUNNY ROYAL CHARIOT TRUCK: Solid Forward Cab + Twin Upright Chrome Exhausts + Wide Gold-Railed Royal Throne Deck!
@@ -667,8 +428,7 @@ function getOrBuildMergedChassis(
     const goldTop = '#FFE680';
     const goldBot = '#CC8B14';
     // Solid royal cream-gold roof cap over forward cab + mini royal crest bar
-    parts.push(cartPartBox(cabLen * 0.94, 0.08, cabW * 0.96, 0.024, cabMidX, roofY + 0.02, 0, creamTop, creamBot));
-    parts.push(cartFlatBox(cabLen * 0.64, 0.045, cabW * 0.62, cabMidX, roofY + 0.075, 0, goldTop, goldBot));
+    parts.push(cartPartBox(cabLen * 0.86, 0.09, cabW * 0.92, 0.04, cabMidX - 0.06, roofY + 0.02, 0, creamTop, creamBot));
     // Twin upright chrome truck exhaust stacks flanking behind the forward cab
     [-1, 1].forEach(side => {
       const stack = new THREE.CylinderGeometry(0.042, 0.048, cabinH + 0.24, 10);
@@ -703,7 +463,11 @@ function getOrBuildMergedChassis(
 
   // FARM PICKUP TRUCK: Solid front cab roof cap + twin chrome rollbar hoops + Open Honey-Timber Slatted Cargo Bed!
   if (isPickup) {
-    parts.push(cartPartBox(cabLen * 0.92, 0.07, cabW * 0.96, 0.02, cabMidX, roofY + 0.02, 0, creamTop, creamBot));
+    const pickupRoof = cartPartBox(cabLen * 0.86, 0.1, cabW * 0.92, 0.045, cabMidX - 0.07, roofY + 0.02, 0, bodyTop, bodyBot);
+    parts.push(buildOutlineShell(pickupRoof, 0.022), tagCarPart(pickupRoof, CAR_PART.paint));
+    [-1, 1].forEach(side => {
+      parts.push(cartFlatBox(0.07, cabinH, 0.07, cabRearX + 0.06, beltY + cabinH * 0.5, side * (cabW * 0.42), bodyTop, bodyBot));
+    });
     const rollBar = new THREE.TorusGeometry(cabW * 0.44, 0.036, 6, 12, Math.PI);
     rollBar.rotateY(Math.PI * 0.5);
     rollBar.translate(cabRearX - 0.08, beltY + 0.04, 0);
@@ -742,14 +506,6 @@ function getOrBuildMergedChassis(
           cartFlatBox(0.055, bodyH * 0.94, 0.068, rx, floorY + bodyH * 0.48, zWall, '#F4E8D4', '#CBB89E')
         );
       }
-      // Sleek matching brass-accented side post bridging window beltline on outer rail only
-      parts.push(
-        cartFlatBox(0.14, cabinH * 0.92, 0.082, jointX, beltY + cabinH * 0.46, side * (cabW * 0.485), creamTop, '#D8C5A8')
-      );
-      // Slim aerodynamic roof-edge luggage rails (strictly on left/right rims, leaving panoramic sunroof wide open!)
-      parts.push(
-        cartFlatBox(cabLen * 0.78, 0.045, 0.06, cabMidX, roofY + 0.06, side * (cabW * 0.46), '#FFF9EC', '#D9C7AA')
-      );
     });
   } else if (isMegaTrain) {
     const jointX = -0.22;
@@ -782,31 +538,18 @@ function getOrBuildMergedChassis(
 
   // Two-Story Upper Observation Deck (Double-Decker 12, Mega Coach 24 & Colossal 40-Seat Mega Train!)
   if (isTwoStory) {
-    parts.push(
-      cartFlatBox(cabLen * 0.96, 0.08, cabW + 0.04, cabMidX, roofY + 0.04, 0, creamTop, creamBot)
-    );
-    [-1, 1].forEach(side => {
-      parts.push(
-        cartFlatBox(cabLen * 0.94, 0.25, 0.085, cabMidX, roofY + 0.18, side * (cabW * 0.46), bodyTop, bodyBot)
-      );
-      parts.push(
-        cartFlatBox(cabLen * 0.96, 0.045, 0.098, cabMidX, roofY + 0.31, side * (cabW * 0.46), isMegaTrain ? '#FFE066' : creamTop, isMegaTrain ? '#D4921A' : creamBot)
-      );
-    });
-    parts.push(
-      cartFlatBox(0.11, 0.27, cabW, cabFrontX - 0.04, roofY + 0.18, 0, bodyTop, bodyBot)
-    );
-    parts.push(
-      cartFlatBox(0.11, 0.27, cabW, cabRearX + 0.04, roofY + 0.18, 0, rearTop, rearBot)
-    );
-    if (isMegaCoach || isMegaTrain) {
+    if (isMegaTrain) {
+      [-1, 1].forEach(side => {
+        parts.push(cartFlatBox(cabLen * 0.9, 0.04, 0.06, cabMidX - 0.06, roofY + 0.345, side * (cabW * 0.45), '#FFE066', '#D4921A'));
+      });
+    }    if (isMegaCoach || isMegaTrain) {
       parts.push(cartFlatBox(0.08, 0.13, cabW * 0.72, cabFrontX + 0.03, roofY + 0.18, 0, '#3D281E', '#24160F'));
       lampParts.push(
         bakeVertexColorGradient(
           new THREE.BoxGeometry(0.03, 0.08, cabW * 0.62).translate(cabFrontX + 0.075, roofY + 0.18, 0),
           '#FFF5B0',
           '#FFCC33',
-          false
+          true
         )
       );
     }
@@ -816,45 +559,16 @@ function getOrBuildMergedChassis(
   // 4. INTERIOR DASHBOARD, SPEEDOMETER DIALS, 3-SPOKE STEERING WHEEL, SHIFTER & PLUSH SEATS!
   // =========================================================================
   const dashX = cabFrontX - 0.10;
-  parts.push(
-    cartFlatBox(0.16, 0.15, cabW * 0.84, dashX, beltY - 0.06, 0, creamTop, '#E8D5B5')
-  );
   const steerZ = -cabW * 0.21;
-  // Twin recessed speedometer / tachometer gauge dials in front of driver
-  [-0.048, 0.048].forEach(dz => {
-    const dial = new THREE.CylinderGeometry(0.036, 0.036, 0.024, 6);
-    dial.rotateZ(Math.PI * 0.5);
-    dial.translate(dashX - 0.078, beltY - 0.018, steerZ + dz);
-    parts.push(bakeVertexColorGradient(dial, '#FFFFFF', '#D8E6F2', true));
-  });
-  // Center wooden gear-shifter lever + ball knob
-  const shiftStick = new THREE.CylinderGeometry(0.012, 0.016, 0.15, 5);
-  shiftStick.rotateZ(-0.18);
-  shiftStick.translate(dashX - 0.16, floorY + 0.16, 0);
-  parts.push(bakeVertexColorGradient(shiftStick, '#D8D4CC', '#8A847C', true));
-  const shiftKnob = new THREE.SphereGeometry(0.028, 6, 4);
-  shiftKnob.translate(dashX - 0.14, floorY + 0.24, 0);
-  parts.push(bakeVertexColorGradient(shiftKnob, '#FF8FA9', '#D65A78', true));
-
   const steerCol = new THREE.CylinderGeometry(0.022, 0.026, 0.16, 6);
   steerCol.rotateZ(Math.PI * 0.34);
   steerCol.translate(dashX - 0.07, beltY - 0.01, steerZ);
   parts.push(bakeVertexColorGradient(steerCol, cocoaTop, cocoaBot, true));
-  const steerWheel = new THREE.TorusGeometry(0.095, 0.018, 4, 10);
+  const steerWheel = new THREE.TorusGeometry(0.095, 0.02, 3, 9);
   steerWheel.rotateY(Math.PI * 0.5);
   steerWheel.rotateZ(-0.42);
   steerWheel.translate(dashX - 0.13, beltY + 0.03, steerZ);
   parts.push(bakeVertexColorGradient(steerWheel, '#6B432C', cocoaBot, true));
-  // 3 metallic inner steering wheel spokes
-  for (let sp = 0; sp < 3; sp++) {
-    const a = (sp / 3) * Math.PI * 2 + 0.5;
-    const spGeo = new THREE.BoxGeometry(0.016, 0.088, 0.016);
-    spGeo.translate(0, 0.044, 0);
-    spGeo.rotateX(a);
-    spGeo.rotateZ(-0.42);
-    spGeo.translate(dashX - 0.13, beltY + 0.03, steerZ);
-    parts.push(bakeVertexColorGradient(spGeo, '#EFE8DC', '#B8AC9A', true));
-  }
   const steerHub = new THREE.SphereGeometry(0.028, 6, 4);
   steerHub.translate(dashX - 0.13, beltY + 0.03, steerZ);
   parts.push(bakeVertexColorGradient(steerHub, '#FFE066', '#D49A24', true));
@@ -864,20 +578,28 @@ function getOrBuildMergedChassis(
 
   const addPlushCarSeat = (pos: THREE.Vector3, useSecondary: boolean, scaleX = 0.90, compactBench = false) => {
     const b = useSecondary ? secBreed : breed;
+    const seatTop = isRainbow ? '#FFF0F6' : interiorTone(b.lightHex, 0.42, 0);
+    const seatBot = isRainbow ? '#F0B8D0' : interiorTone(b.hex, 0.12, 0.06);
     if (compactBench) {
       parts.push(
-        cartFlatBox(0.24 * scaleX, 0.10, 0.28, pos.x, pos.y, pos.z, creamTop, '#F2E3C6')
+        cartFlatBox(0.24 * scaleX, 0.10, 0.28, pos.x, pos.y, pos.z, seatTop, seatBot)
       );
       parts.push(
-        cartFlatBox(0.075, 0.20, 0.26, pos.x - 0.09 * scaleX, pos.y + 0.11, pos.z, creamTop, b.lightHex, 0.12)
+        cartFlatBox(0.075, 0.20, 0.26, pos.x - 0.09 * scaleX, pos.y + 0.11, pos.z, seatTop, seatBot, 0.12)
       );
       return;
     }
+    if (capacity <= 6) {
+      // Plump cushions
+      parts.push(blob(0.2 * scaleX, 0.085, 0.19, pos.x, pos.y, pos.z, seatTop, seatBot, 8, 5, CAR_PART.leather));
+      parts.push(blob(0.085, 0.2, 0.18, pos.x - 0.15 * scaleX, pos.y + 0.13, pos.z, seatTop, seatBot, 8, 5, CAR_PART.leather));
+      return;
+    }
     parts.push(
-      cartFlatBox(0.32 * scaleX, 0.12, 0.32, pos.x, pos.y, pos.z, creamTop, '#F2E3C6')
+      cartFlatBox(0.32 * scaleX, 0.12, 0.32, pos.x, pos.y, pos.z, seatTop, seatBot)
     );
     parts.push(
-      cartFlatBox(0.095, 0.24, 0.30, pos.x - 0.13 * scaleX, pos.y + 0.13, pos.z, creamTop, b.lightHex, 0.14)
+      cartFlatBox(0.095, 0.24, 0.30, pos.x - 0.13 * scaleX, pos.y + 0.13, pos.z, seatTop, seatBot, 0.14)
     );
     // Cute rounded headrest bolster pillow crowning each seat (12-tri flat box saves 96 tris per seat!)
     parts.push(
@@ -965,9 +687,11 @@ function getOrBuildMergedChassis(
   // =========================================================================
   // 5. CRISP HOPSTOP DIRECTIONAL ARROW BADGE ON BONNET / ROOF FRONT!
   // =========================================================================
-  const arrowScale = isMicro ? 0.86 : capacity >= 24 ? 1.24 : capacity >= 10 ? 1.12 : 1.00;
-  const arrowX = isTwoStory ? cabFrontX - 0.12 : hoodCenterX + 0.02;
-  const arrowY = isTwoStory ? roofY + 0.36 : floorY + hoodH + 0.04;
+  const arrowScale = isMicro ? 0.74 : capacity >= 24 ? 1.24 : capacity >= 10 ? 1.06 : 0.84;
+  // Bonnet badge fills the space between windscreen and nose and sits proud of the paint.
+  const bonnetRoom = L * 0.5 - cabFrontX - 0.1;
+  const arrowX = isTwoStory ? cabFrontX - 0.26 : cabFrontX + 0.07 + bonnetRoom * 0.5;
+  const arrowY = isTwoStory ? roofY + 0.4 : car.bonnetY + 0.02;
   appendRefinedArrowCrest(parts, arrowX, arrowY, 0, arrowScale);
 
   // =========================================================================
@@ -982,7 +706,7 @@ function getOrBuildMergedChassis(
     if (!isMegaTrain) {
       [-0.10, 0.10].forEach(sz => {
         parts.push(
-          cartFlatBox(hoodLen * 0.82, 0.016, 0.052, hoodCenterX, floorY + hoodH + 0.014, sz, goldTop, goldBot)
+          cartFlatBox(hoodLen * 0.82, 0.016, 0.052, hoodCenterX, car.bonnetY - 0.03, sz * 2.4, goldTop, goldBot)
         );
       });
     }
@@ -1000,7 +724,7 @@ function getOrBuildMergedChassis(
       const fogLens = new THREE.SphereGeometry(0.042, 8, 6);
       fogLens.scale(0.55, 1, 1);
       fogLens.translate(L * 0.50 + 0.06, floorY + 0.14, side * (W * 0.28));
-      lampParts.push(bakeVertexColorGradient(fogLens, '#FFF6A8', '#FFB82E', false));
+      lampParts.push(bakeVertexColorGradient(fogLens, '#FFF6A8', '#FFB82E', true));
 
       if (!isConvertible) {
         const railTopY = isTwoStory ? roofY + 0.36 : roofY + 0.08;
@@ -1043,7 +767,7 @@ function getOrBuildMergedChassis(
         const jewel = new THREE.SphereGeometry(0.022, 5, 4);
         jewel.translate(crX + Math.cos(a) * 0.094, crY + 0.132, Math.sin(a) * 0.094);
         lampParts.push(
-          bakeVertexColorGradient(jewel, p % 2 === 0 ? '#FF5C8D' : '#64E8FF', '#FFFFFF', false)
+          bakeVertexColorGradient(jewel, p % 2 === 0 ? '#FF5C8D' : '#64E8FF', '#FFFFFF', true)
         );
       }
 
@@ -1094,20 +818,37 @@ function getOrBuildMysteryGeometry(L: number, W: number): THREE.BufferGeometry {
   const centerY = floorY + boxH * 0.5;
   const topY = floorY + boxH;
   const parts: THREE.BufferGeometry[] = [];
-  // Cream gift wrap cleanly concealing the painted chassis color
-  parts.push(
-    cartPartBox(L + 0.18, boxH, W + 0.18, 0.09, 0, centerY, 0, '#FFF5E1', '#E3CAA5')
-  );
-  // Strawberry pastel ribbons matching Cat Snack Bar aesthetic
-  [-0.22, 0.22].forEach(rx => {
-    parts.push(
-      cartPartBox(0.08, boxH + 0.03, W + 0.22, 0.024, rx * L, centerY, 0, '#FF7D9E', '#D94D72')
-    );
+  // Soft-cornered present that hides the car's colour, tied with ribbon and marked with a real "?"
+  const wrap = new RoundedBoxGeometry(L + 0.16, boxH, W + 0.16, 2, 0.17);
+  wrap.translate(0, centerY, 0);
+  const wrapPart = bakeVertexColorGradient(wrap, '#FFF6E6', '#E8CBA8', true);
+  const wrapContour = new RoundedBoxGeometry(L + 0.16, boxH, W + 0.16, 1, 0.17);
+  wrapContour.translate(0, centerY, 0);
+  parts.push(wrapPart, buildOutlineShell(bakeVertexColorGradient(wrapContour, '#FFFFFF', '#FFFFFF', true), 0.034));
+  [-0.02].forEach(rx => {
+    const ribbon = new RoundedBoxGeometry(0.17, boxH + 0.03, W + 0.2, 1, 0.07);
+    ribbon.translate(rx * L, centerY, 0);
+    parts.push(bakeVertexColorGradient(ribbon, '#FF9DB4', '#E0668A', true));
   });
-  // '?' Emblem badge on rear half of gift box
-  parts.push(cartPartBox(0.42, 0.06, 0.42, 0.025, -L * 0.16, topY + 0.01, 0, '#FF7D9E', '#D94D72'));
-  parts.push(cartPartBox(0.16, 0.07, 0.07, 0.015, -L * 0.13, topY + 0.045, 0, '#FFFDF9'));
-  parts.push(cartPartBox(0.07, 0.07, 0.07, 0.015, -L * 0.24, topY + 0.045, 0, '#FFFDF9'));
+  [-1, 1].forEach(side => {
+    const loop = blob(0.12, 0.07, 0.17, -0.02 * L, topY + 0.07, side * 0.17, '#FFB0C4', '#E8769A', 10, 6);
+    parts.push(loop, buildOutlineShell(loop, 0.018));
+  });
+  const knot = blob(0.085, 0.085, 0.08, -0.02 * L, topY + 0.08, 0, '#FFC2D2', '#E8769A', 9, 6);
+  parts.push(knot, buildOutlineShell(knot, 0.018));
+  const markX = -L * 0.29;
+  const disc = new THREE.CylinderGeometry(0.24, 0.25, 0.05, 22);
+  disc.translate(markX, topY + 0.015, 0);
+  const discPart = bakeVertexColorGradient(disc, '#FF8FA9', '#E0668A', true);
+  parts.push(discPart, buildOutlineShell(discPart, 0.018));
+  const hook = new THREE.TorusGeometry(0.078, 0.03, 5, 12, Math.PI * 1.35);
+  hook.rotateZ(-Math.PI * 0.35);
+  hook.rotateX(-Math.PI * 0.5);
+  hook.scale(1, 0.5, 1);
+  hook.translate(markX, topY + 0.045, -0.055);
+  parts.push(bakeVertexColorGradient(hook, '#FFFDF8', '#FFF3E0', true));
+  parts.push(cartFlatBox(0.056, 0.03, 0.075, markX + 0.004, topY + 0.045, 0.05, '#FFFDF8'));
+  parts.push(blob(0.034, 0.02, 0.034, markX + 0.004, topY + 0.05, 0.14, '#FFFDF8', '#FFF3E0', 8, 4));
   // Crisp directional arrow crest on the front half so players ALWAYS read exit direction!
   appendRefinedArrowCrest(parts, L * 0.25, topY + 0.03, 0, 0.94);
 
@@ -1196,11 +937,7 @@ export function createCartVisualRig(
   chassisMesh.receiveShadow = true;
   bodyGroup.add(chassisMesh);
 
-  // Clean Cat Snack Bar Soft Cocoa Ink Outline (`#5C3B28`, single shared chassis pass — no duplicate outline!)
-  const outlineMesh = new THREE.Mesh(chassisData.geometry, getVehicleOutlineMaterial());
-  outlineMesh.castShadow = false;
-  outlineMesh.receiveShadow = false;
-  bodyGroup.add(outlineMesh);
+  // (The ink contour is part of the merged chassis geometry.)
 
   if (chassisData.lampGeometry) {
     const lampMesh = new THREE.Mesh(chassisData.lampGeometry, getCozyEmissiveVcolMaterial());
@@ -1433,9 +1170,10 @@ function getOrBuildBatchedCartData(
     throw new Error(`Failed to merge batched cart geometry for ${key}`);
   }
   merged.computeBoundingSphere();
-  const data = { geometry: merged, seatSockets: chassis.seatSockets };
+  const welded = weldGeometry(cullDownwardTriangles(merged));
+  const data = { geometry: welded, seatSockets: chassis.seatSockets };
   batchedCartGeoCache.set(key, data);
-  return { key, geometry: merged, seatSockets: chassis.seatSockets, canonL: L, canonW: W };
+  return { key, geometry: welded, seatSockets: chassis.seatSockets, canonL: L, canonW: W };
 }
 
 export function getCartSeatSockets(
@@ -1520,7 +1258,7 @@ export class CartInstancedBatcher {
   public readonly root = new THREE.Group();
   private buckets = new Map<string, CartBucket>();
   private cartBindings = new WeakMap<CartEntity, CachedCartBinding>();
-  private cartMat: THREE.Material = getCozyWoodCartMaterial();
+  private cartMat: THREE.Material = getVehicleToonMaterial();
   private rtxMode = false;
   private readonly tmpPushResult: { seatSockets: THREE.Vector3[]; renderScale: number } = {
     seatSockets: [],
@@ -1965,7 +1703,9 @@ export class CartInstancedBatcher {
     scaleMultiplier: number,
     gateClosed: boolean,
     isHinted: boolean,
-    animClock: number
+    animClock: number,
+    /** Volume-preserving cartoon deformation: > 0 stretches upwards, < 0 squashes flat. */
+    squash = 0
   ): { seatSockets: THREE.Vector3[]; renderScale: number } {
     // Collision-free integer signature supporting all 12 classes (2..40 seats), 6 colors, 3 stars & 7 worlds!
     const colBit = CART_COLOR_BIT[cart.color] ?? 0;
@@ -2001,7 +1741,8 @@ export class CartInstancedBatcher {
       this.tmpPos.set(x, y, z);
       this.tmpEuler.set(rollRad, yawRad, pitchRad, 'YXZ');
       this.tmpQuat.setFromEuler(this.tmpEuler);
-      this.tmpScale.setScalar(renderScale);
+      const side = renderScale * (1 - squash * 0.5);
+      this.tmpScale.set(side, renderScale * (1 + squash), side);
       this.tmpMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
       const bIdx = bucket.count;
       if (writeInstMatrixDirty(bucket.inst, bIdx, this.tmpMat)) {
@@ -2187,7 +1928,8 @@ export class CartInstancedBatcher {
   public setRtxMode(enabled: boolean): void {
     if (this.rtxMode === enabled) return;
     this.rtxMode = enabled;
-    this.cartMat = enabled ? getRtxClearcoatCartMaterial() : getCozyWoodCartMaterial();
+    this.cartMat = enabled ? getUltraCarMaterial() : getVehicleToonMaterial();
+    this.shadowInst.material = enabled ? getUltraCarShadowMaterial() : getVehicleGroundShadowMaterial();
     const badgeMat = enabled ? getRtxRotatorBadgeMaterial() : getCozyVertexColorMaterial(0.55);
 
     this.buckets.forEach(b => {

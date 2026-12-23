@@ -7,3 +7,10 @@ public/assets/models/watermill-t3.glb
 public/assets/models/timber-cottage-t3.glb
 public/assets/models/stone-guildhall.glb
 public/assets/models/iron-lantern.glb
+
+# Not needed to build the web version
+android
+dist-android
+store-assets
+.env.local
+.env.*.local
