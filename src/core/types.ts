@@ -158,6 +158,7 @@ export interface PlayerMetaProgress {
   currentLevel: number;
   highestLevel: number;
   coins: number;
+  vipBayUnlocked?: boolean; // Local Android coin purchase; independent of paid ad removal.
   winStreak: number; // 0..3+ ("Giỏ Cà Rốt Liên Thắng" — Candy Crush Win Streak!)
   failStreakOnCurrent: number; // Powers 3-Strike Mercy DDA!
   boosters: BoosterInventory;

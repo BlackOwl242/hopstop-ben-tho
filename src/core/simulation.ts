@@ -739,6 +739,16 @@ export function unlockExtraPlusBay(state: LevelSimulationState): boolean {
   return true;
 }
 
+/** Apply an earned extra-bay reward only to the same active level. */
+export function claimRewardedExtraBay(
+  requestedState: LevelSimulationState,
+  currentState: LevelSimulationState,
+  rewarded: boolean
+): boolean {
+  if (!rewarded || requestedState !== currentState || currentState.phase !== 'playing') return false;
+  return unlockExtraPlusBay(currentState);
+}
+
 export function applySecondChanceRevive(state: LevelSimulationState): void {
   // Move up to 2 clogging bays to the VIP/Overflow side buffer + sort queue!
   let moved = 0;

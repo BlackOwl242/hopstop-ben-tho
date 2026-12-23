@@ -35,6 +35,8 @@ interface PreLevelSheetProps {
   levelNumber: number;
   meta: PlayerMetaProgress;
   adBusy?: boolean;
+  showRewardedOffer?: boolean;
+  noAdsOwned?: boolean;
   onClose: () => void;
   onLaunchLevel: (levelNumber: number, options: PreLevelLaunchOptions) => void;
   onRefillHearts: () => void;
@@ -46,6 +48,8 @@ export const PreLevelSheet: React.FC<PreLevelSheetProps> = ({
   levelNumber,
   meta,
   adBusy = false,
+  showRewardedOffer = true,
+  noAdsOwned = false,
   onClose,
   onLaunchLevel,
   onRefillHearts,
@@ -222,12 +226,12 @@ export const PreLevelSheet: React.FC<PreLevelSheetProps> = ({
                 <span>
                   {tr(
                     lang,
-                    'Out of hearts! Watch a short ad or refill with coins.',
-                    `Hết tim rồi, xem quảng cáo ngắn hoặc nạp ${MAX_HEARTS} tim bằng Xu.`
+                    showRewardedOffer ? (noAdsOwned ? 'Out of hearts! Claim hearts or refill with coins.' : 'Out of hearts! Watch an ad or refill with coins.') : 'Out of hearts! Wait for a refill or use coins.',
+                    showRewardedOffer ? (noAdsOwned ? 'Hết tim rồi, nhận thêm tim hoặc nạp bằng Xu.' : `Hết tim rồi, xem quảng cáo hoặc nạp ${MAX_HEARTS} tim bằng Xu.`) : 'Hết tim rồi, hãy chờ hồi tim hoặc dùng Xu.'
                   )}
                 </span>
               </div>
-              <button
+              {showRewardedOffer && <button
                 onClick={onWatchAdForHearts}
                 disabled={adBusy}
                 className="game-cta-green flex h-[52px] w-full items-center justify-center gap-2 text-base font-black"
@@ -236,12 +240,13 @@ export const PreLevelSheet: React.FC<PreLevelSheetProps> = ({
                 <span>
                   {adBusy
                     ? tr(lang, 'Loading Ad...', 'Đang tải quảng cáo...')
-                    : tr(lang, 'Watch Ad · +2 Free Hearts', 'Xem QC · +2 Tim Miễn Phí')}
+                    : noAdsOwned ? tr(lang, 'Claim +2 Hearts', 'Nhận +2 Tim') : tr(lang, 'Watch Ad · +2 Free Hearts', 'Xem QC · +2 Tim Miễn Phí')}
                 </span>
               </button>
+              }
               <button
                 onClick={onRefillHearts}
-                disabled={meta.coins < HEART_REFILL_COST_COINS}
+                disabled={adBusy || meta.coins < HEART_REFILL_COST_COINS}
                 className="game-cta-gold flex h-[48px] w-full items-center justify-center gap-2 text-sm font-black"
               >
                 <span>

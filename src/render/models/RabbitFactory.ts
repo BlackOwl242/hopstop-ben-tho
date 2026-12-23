@@ -10,6 +10,8 @@ import {
   RABBIT_SPECIES_CATALOG,
   RabbitSpeciesId
 } from '../../themes/WorldThemeRegistry';
+import { weldGeometry } from '../cartoon/CartoonShading';
+import { useAnalyticSky } from '../ultra/UltraMaterials';
 import {
   bakeVertexColorGradient,
   getCatSnackToonGradientMap,
@@ -171,13 +173,18 @@ export function pickBunnyEarVariant(seed: number): BunnyEarVariant {
   return hash < 74 ? 'lop' : 'alt';
 }
 
+/** Coats sit a touch softer than the raw breed colour so a crowd of bunnies does not glow neon. */
+function softCoat(hex: string): THREE.Color {
+  return new THREE.Color(hex).lerp(new THREE.Color('#FFE6D4'), 0.13);
+}
+
 const linearCoatColors: Record<BunnyColor, THREE.Color> = {
-  red: new THREE.Color(BUNNY_BREEDS.red.coatHex),
-  blue: new THREE.Color(BUNNY_BREEDS.blue.coatHex),
-  yellow: new THREE.Color(BUNNY_BREEDS.yellow.coatHex),
-  green: new THREE.Color(BUNNY_BREEDS.green.coatHex),
-  purple: new THREE.Color(BUNNY_BREEDS.purple.coatHex),
-  orange: new THREE.Color(BUNNY_BREEDS.orange.coatHex)
+  red: softCoat(BUNNY_BREEDS.red.coatHex),
+  blue: softCoat(BUNNY_BREEDS.blue.coatHex),
+  yellow: softCoat(BUNNY_BREEDS.yellow.coatHex),
+  green: softCoat(BUNNY_BREEDS.green.coatHex),
+  purple: softCoat(BUNNY_BREEDS.purple.coatHex),
+  orange: softCoat(BUNNY_BREEDS.orange.coatHex)
 };
 
 const speciesGeometryMap = new Map<RabbitSpeciesId, THREE.BufferGeometry>();
@@ -186,6 +193,7 @@ let sharedInstancedCoatMat: THREE.MeshToonMaterial | null = null;
 let sharedRtxInstancedCoatMat: THREE.MeshPhysicalMaterial | null = null;
 let sharedRabbitOutlineMat: THREE.MeshBasicMaterial | null = null;
 let sharedAccessoryMat: THREE.MeshPhysicalMaterial | null = null;
+let sharedAccessoryToonMat: THREE.MeshToonMaterial | null = null;
 let fallbackWhiteDataTex: THREE.DataTexture | null = null;
 const singleCoatMatByColor = new Map<BunnyColor, THREE.Material>();
 const evolutionAccessoryGeoCache = new Map<1 | 2 | 3, THREE.BufferGeometry>();
@@ -228,6 +236,96 @@ function getBunnyEvolutionAccessoryMaterial(): THREE.MeshPhysicalMaterial {
   };
   mat.customProgramCacheKey = () => 'hopstop-bunny-evo-accessory-pbr-v1';
   sharedAccessoryMat = mat;
+  return mat;
+}
+
+const FUR_LAYERS = 5;
+let sharedFurMat: THREE.MeshStandardMaterial | null = null;
+
+/** Stacks slightly inflated copies of the coat; the fragment shader keeps only strands, giving real pile. */
+function buildFurShellGeometry(base: THREE.BufferGeometry): THREE.BufferGeometry {
+  const src = base.index ? base.toNonIndexed() : base;
+  const names = ['position', 'normal', 'uv', 'aEarRig'].filter(n => src.attributes[n]);
+  const count = src.attributes.position.count;
+  const out = new THREE.BufferGeometry();
+  for (const name of names) {
+    const attr = src.attributes[name];
+    const data = new Float32Array(count * attr.itemSize * FUR_LAYERS);
+    for (let l = 0; l < FUR_LAYERS; l++) {
+      for (let i = 0; i < count * attr.itemSize; i++) {
+        const v = Math.floor(i / attr.itemSize);
+        data[l * count * attr.itemSize + i] = attr.getComponent(v, i % attr.itemSize);
+      }
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(data, attr.itemSize));
+  }
+  const layer = new Float32Array(count * FUR_LAYERS);
+  for (let l = 0; l < FUR_LAYERS; l++) layer.fill((l + 1) / FUR_LAYERS, l * count, (l + 1) * count);
+  out.setAttribute('aFurLayer', new THREE.BufferAttribute(layer, 1));
+  return weldGeometry(out);
+}
+
+function createFurMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map, roughness: 0.92, metalness: 0, envMapIntensity: 0.8 });
+  applyRabbitCoatTintShaderPatch(mat, new THREE.Color(0xffffff), 'ultra-rabbit-fur-v1', 0.2, true);
+  const patchCoat = mat.onBeforeCompile.bind(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    patchCoat(shader, renderer);
+    shader.vertexShader =
+      'attribute float aFurLayer;\nvarying float vFur;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `vFur = aFurLayer;
+         // Pile lies back over the body and hangs a little at the tips.
+         transformed += normalize( normal + vec3( -0.35, -0.15, 0.0 ) ) * aFurLayer * 0.030 * ( 1.0 - step( 0.85, aEarRig.w ) );
+         transformed.y -= aFurLayer * aFurLayer * 0.006;
+         #include <project_vertex>`
+      );
+    shader.fragmentShader =
+      'varying float vFur;\nfloat furHash( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yzx + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <alphatest_fragment>',
+          `if ( coatMask < 0.4 || vWhiskerFlag > 0.85 ) discard;
+           {
+             // Strands never get thinner than a pixel: density halves with distance instead of shimmering.
+             vec3 q = vBunnyLocalPos * 150.0;
+             float px = max( length( dFdx( q ) ), length( dFdy( q ) ) );
+             q /= exp2( max( 0.0, ceil( log2( px * 1.1 ) ) ) );
+             vec3 cell = floor( q );
+             float len = furHash( cell );
+             if ( len < vFur * 0.86 ) discard;
+             float around = length( fract( q ) - 0.5 );
+             if ( around > 0.78 - vFur * 0.42 ) discard;
+             diffuseColor.rgb *= mix( 0.42, 1.16, vFur ) * ( 0.84 + 0.32 * furHash( cell + 7.0 ) );
+           }`
+        );
+  };
+  mat.customProgramCacheKey = () => 'ultra-rabbit-fur-v1';
+  useAnalyticSky(mat);
+  return mat;
+}
+
+/** Toon version of the accessory material for the default modes: matches the art style and skips clearcoat cost. */
+function getBunnyEvolutionToonMaterial(): THREE.MeshToonMaterial {
+  if (sharedAccessoryToonMat) return sharedAccessoryToonMat;
+  const mat = new THREE.MeshToonMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    gradientMap: getCatSnackToonGradientMap()
+  });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uTime = rabbitSoulUniforms.uTime;
+    shader.vertexShader =
+      RABBIT_VERTEX_ANIM_DECLARATIONS +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         ${RABBIT_VERTEX_ANIM_BODY}`
+      );
+  };
+  mat.customProgramCacheKey = () => 'cartoon-bunny-accessory-v1';
+  sharedAccessoryToonMat = mat;
   return mat;
 }
 
@@ -400,7 +498,7 @@ let showroomHqLoaded = false;
 export function getRabbitOutlineMaterial(): THREE.MeshBasicMaterial {
   if (sharedRabbitOutlineMat) return sharedRabbitOutlineMat;
   const mat = new THREE.MeshBasicMaterial({
-    color: 0x5c3b28,
+    color: 0x6a3f31,
     side: THREE.BackSide
   });
   mat.onBeforeCompile = shader => {
@@ -411,10 +509,10 @@ export function getRabbitOutlineMaterial(): THREE.MeshBasicMaterial {
         '#include <begin_vertex>',
         `vec3 transformed = vec3( position );
          ${RABBIT_VERTEX_ANIM_BODY}
-         transformed += normalize( normal + vec3(1e-5) ) * 0.0145;`
+         transformed += normalize( normal + vec3(1e-5) ) * 0.017 * ( 1.0 - step( 0.85, aEarRig.w ) );`
       );
   };
-  mat.customProgramCacheKey = () => 'hopstop-rabbit-ink-outline-anim-v3';
+  mat.customProgramCacheKey = () => 'hopstop-rabbit-ink-outline-anim-v4';
   sharedRabbitOutlineMat = mat;
   return mat;
 }
@@ -476,7 +574,11 @@ function applyRabbitCoatTintShaderPatch(
          // Crisp Warm Cocoa #4A2812 Fresnel silhouette ink rim + cheerful sunlit bounce!
          float inkEdge = 1.0 - smoothstep(0.13, 0.25, ndotv);
          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.060, 0.030), inkEdge * 0.72 * (1.0 - step(0.85, vWhiskerFlag)));
-         totalEmissiveRadiance += diffuseColor.rgb * (0.17 * (1.0 - inkEdge));`;
+         float fuzz = smoothstep(0.66, 0.32, ndotv) * (1.0 - inkEdge) * clamp(nView.y * 0.65 + 0.35, 0.0, 1.0);
+         totalEmissiveRadiance += diffuseColor.rgb * (0.075 * (1.0 - inkEdge)) + mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.86), 0.4) * fuzz * 0.26;
+         // One hard toon catchlight keeps the eyes alive.
+         vec3 eyeHalf = normalize(normalize(vec3(0.42, 0.64, 0.64)) + vDir);
+         totalEmissiveRadiance += vec3(1.0) * smoothstep(0.93, 0.955, dot(nView, eyeHalf)) * bunnyEyeGloss * 0.9;`;
 
     let frag =
       'uniform vec3 uCoatColor;\nuniform float uRimStrength;\nuniform float uTime;\nuniform sampler2D uFurDetailMap;\nvarying vec3 vBunnyLocalPos;\nvarying vec3 vBunnyLocalNormal;\nvarying float vBlinkSeed;\nvarying float vWhiskerFlag;\n' +
@@ -510,6 +612,7 @@ function applyRabbitCoatTintShaderPatch(
              bunnyFurStrand = sYZ * triW.x + sXZ * triW.y + sXY * triW.z;`
                  : `// Fast Smooth/High mode skips 3x tri-planar texture lookups per rabbit pixel!`
              }
+             ${rtxPlushMode ? 'targetCoat = mix( vec3( dot( targetCoat, vec3( 0.2126, 0.7152, 0.0722 ) ) ), targetCoat, 0.88 ) * 0.88;' : ''}
              // Subtle fine velvety micro-tuft depth strictly on fur coat (NEVER bands hats, ears or face!)
              float furActive = smoothstep( 0.35, 0.85, coatMask );
              float groomedLockShade = mix( 0.93, 1.07, smoothstep( 0.62, 0.98, bunnyFurStrand ) );
@@ -518,7 +621,15 @@ function applyRabbitCoatTintShaderPatch(
              float furLuma = clamp( dot( sampledDiffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ), 0.0, 1.0 );
              float furMicroShade = mix( 0.88, 1.08, smoothstep( 0.28, 0.96, furLuma ) ) * mix( 1.0, groomedLockShade, furActive );
              float heightBright = smoothstep( 0.05, 0.64, vBunnyLocalPos.y );
-             vec3 sunlitCoat = mix( targetCoat * 0.95, targetCoat * 1.12, heightBright );
+             ${
+               rtxPlushMode
+                 ? `vec3 sunlitCoat = mix( targetCoat * 0.95, targetCoat * 1.12, heightBright );`
+                 : `// Painted form shading: sunlit crown and back, cool underside, soft occlusion under the chin.
+             float upFace = clamp( vBunnyLocalNormal.y * 0.5 + 0.5, 0.0, 1.0 );
+             float formLight = clamp( heightBright * 0.55 + upFace * 0.55, 0.0, 1.0 );
+             float chinShade = 1.0 - 0.24 * smoothstep( 0.075, 0.0, abs( vBunnyLocalPos.y - 0.335 ) ) * ( 1.0 - upFace );
+             vec3 sunlitCoat = targetCoat * mix( vec3( 0.66, 0.62, 0.78 ), vec3( 1.17, 1.14, 1.06 ), formLight ) * chinShade;`
+             }
              vec3 richCoat = sunlitCoat * furMicroShade;
              vec3 finalAlbedo = mix( sampledDiffuseColor.rgb * 1.04, richCoat, coatMask );
 
@@ -784,7 +895,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       applyRabbitCoatTintShaderPatch(
         instMat,
         new THREE.Color(0xffffff),
-        'catsnack-rabbit-inst-toon-v6-vivid',
+        'catsnack-rabbit-inst-toon-v7-form',
         0.12
       );
       sharedInstancedCoatMat = instMat;
@@ -803,11 +914,13 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
       applyRabbitCoatTintShaderPatch(
         rtxInstMat,
         new THREE.Color(0xffffff),
-        'ultra-rabbit-inst-plush-v6-triplanar',
+        'ultra-rabbit-inst-plush-v8-natural',
         0.20,
         true
       );
+      useAnalyticSky(rtxInstMat);
       sharedRtxInstancedCoatMat = rtxInstMat;
+      sharedFurMat = createFurMaterial(loadedTex);
 
       for (const col of ALL_BUNNY_COLORS) {
         const cMat = new THREE.MeshPhysicalMaterial({
@@ -823,7 +936,7 @@ export function ensureBlenderRabbitModelsLoaded(onLoaded?: () => void): void {
         applyRabbitCoatTintShaderPatch(
           cMat,
           linearCoatColors[col],
-          'ultra-rabbit-single-plush-v6-triplanar',
+          'ultra-rabbit-single-plush-v7-natural',
           0.20,
           true
         );
@@ -961,6 +1074,8 @@ export function createBunnyMesh3D(
 export class BunnyInstancedBatcher {
   public readonly root = new THREE.Group();
   private meshes = new Map<RabbitSpeciesId, THREE.InstancedMesh>();
+  private readonly inkMeshes = new Map<RabbitSpeciesId, THREE.InstancedMesh>();
+  private readonly furMeshes = new Map<RabbitSpeciesId, THREE.InstancedMesh>();
   private animAttrs = new Map<RabbitSpeciesId, THREE.InstancedBufferAttribute>();
   private counts = new Map<RabbitSpeciesId, number>();
   private colorDirty = new Map<RabbitSpeciesId, boolean>();
@@ -1027,11 +1142,28 @@ export class BunnyInstancedBatcher {
       this.meshes.set(species, inst);
       this.counts.set(species, 0);
       this.root.add(inst);
+
+      const ink = new THREE.InstancedMesh(geo, getRabbitOutlineMaterial(), maxPerSpecies);
+      ink.instanceMatrix = inst.instanceMatrix;
+      ink.count = 0;
+      ink.frustumCulled = false;
+      ink.castShadow = false;
+      this.inkMeshes.set(species, ink);
+      this.root.add(ink);
+
+      const fur = new THREE.InstancedMesh(geo, initMat, maxPerSpecies);
+      fur.instanceMatrix = inst.instanceMatrix;
+      fur.instanceColor = inst.instanceColor;
+      fur.count = 0;
+      fur.visible = false;
+      fur.frustumCulled = false;
+      this.furMeshes.set(species, fur);
+      this.root.add(fur);
     }
 
     // 3 Zero-Overhead Instanced Evolution Accessory Pools (`Lv 1 Collar Bell`, `Lv 2 Flower Wreath`, `Lv 3 Royal Crown & Cape`)
     this.maxAccPerTier = Math.max(128, maxPerSpecies * 2);
-    const accMat = getBunnyEvolutionAccessoryMaterial();
+    const accMat = getBunnyEvolutionToonMaterial();
     ([1, 2, 3] as const).forEach(tier => {
       const aGeo = getBunnyEvolutionAccessoryGeometry(tier).clone();
       const aAnim = new THREE.InstancedBufferAttribute(new Float32Array(this.maxAccPerTier * 4), 4);
@@ -1059,6 +1191,10 @@ export class BunnyInstancedBatcher {
     // Performance Smart-LOD: Use crisp 970-tri mesh with Groomed Fur PBR + 3D Whiskers at gameplay overview
     // (saves ~250k vertex transforms/frame!) and swap instantly to full 3,380-tri HQ mesh during `Soi thỏ` close-up!
     const useHqMesh = this.rtxMode && this.closeupHq;
+    const accMat = this.rtxMode ? getBunnyEvolutionAccessoryMaterial() : getBunnyEvolutionToonMaterial();
+    this.accMeshes.forEach(accInst => {
+      accInst.material = accMat;
+    });
     for (const species of ALL_RABBIT_SPECIES_IDS) {
       const baseGeo =
         useHqMesh && showroomHqGeometryMap.has(species)
@@ -1073,6 +1209,26 @@ export class BunnyInstancedBatcher {
       if (inst) {
         inst.geometry.dispose();
         inst.geometry = finalGeo;
+        const ink = this.inkMeshes.get(species);
+        if (ink) {
+          ink.geometry = finalGeo;
+          ink.visible = !this.rtxMode;
+        }
+        const fur = this.furMeshes.get(species);
+        if (fur) {
+          if (fur.userData.ownGeometry) fur.geometry.dispose();
+          fur.visible = this.rtxMode && sharedFurMat !== null;
+          if (fur.visible) {
+            const furGeo = buildFurShellGeometry(baseGeo);
+            if (animAttr) furGeo.setAttribute('aBunnyAnim', animAttr);
+            fur.geometry = furGeo;
+            fur.material = sharedFurMat!;
+            fur.userData.ownGeometry = true;
+          } else {
+            fur.geometry = finalGeo;
+            fur.userData.ownGeometry = false;
+          }
+        }
         inst.material = instMat;
         inst.castShadow = false; // Bunnies already render grounded soft shadows via shadowInst (saves ~140k shadow tris!)
         inst.receiveShadow = this.rtxMode;
@@ -1227,6 +1383,10 @@ export class BunnyInstancedBatcher {
       const countChanged = used !== prev;
       this.prevCounts.set(species, used);
       inst.count = used;
+      const ink = this.inkMeshes.get(species);
+      if (ink) ink.count = used;
+      const fur = this.furMeshes.get(species);
+      if (fur) fur.count = used;
       if (used > 0) {
         // Upload ONLY active instances via exact byte range; skip color/anim uploads when unchanged!
         inst.instanceMatrix.clearUpdateRanges();

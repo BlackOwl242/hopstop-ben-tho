@@ -25,3 +25,10 @@ npm run dev
 npm run build
 npm run test
 ```
+
+## Separate Android and web builds
+
+- `npm run build:web` builds the website to `dist/`.
+- `npm run mobile:sync` builds Android assets to `dist-android/` and copies them to the Capacitor Android project. Android is a separate packaged app, built from shared game code; web deployments do not update an installed Android app.
+- Android and web use the same graphics defaults. The main game loop and 3D previews pause while the page or app is backgrounded. Real-device performance validation is still required.
+- See [HUONG_DAN_ANDROID_PLAY_STORE.md](HUONG_DAN_ANDROID_PLAY_STORE.md) for the Vietnamese release guide.

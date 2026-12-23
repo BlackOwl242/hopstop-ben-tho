@@ -42,7 +42,7 @@ export async function initNativeShell(onAndroidBackButton: () => boolean): Promi
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar');
     await StatusBar.setOverlaysWebView({ overlay: true });
-    await StatusBar.setStyle({ style: Style.Dark });
+    await StatusBar.setStyle({ style: Style.Light });
   } catch {
     // Ignore on platforms where StatusBar plugin is unavailable
   }
