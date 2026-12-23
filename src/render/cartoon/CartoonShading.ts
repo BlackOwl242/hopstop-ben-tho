@@ -63,9 +63,9 @@ vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
 	gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
 	{
 		vec3 cg = clamp( gl_FragColor.rgb, 0.0, 1.0 );
-		cg = mix( vec3( dot( cg, vec3( 0.2126, 0.7152, 0.0722 ) ) ), cg, 1.05 );
+		cg = mix( vec3( dot( cg, vec3( 0.2126, 0.7152, 0.0722 ) ) ), cg, 0.90 );
 		cg = clamp( cg, 0.0, 1.0 );
-		gl_FragColor.rgb = mix( cg, cg * cg * ( 3.0 - 2.0 * cg ), 0.16 );
+		gl_FragColor.rgb = mix( cg, cg * cg * ( 3.0 - 2.0 * cg ), 0.03 );
 	}
 #endif
 `;

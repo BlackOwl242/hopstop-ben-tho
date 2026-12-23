@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 
 /** Warm cocoa ink used for every outline, matching the loading-screen illustration. */
-export const INK_HEX = '#6A3F31';
+export const INK_HEX = '#8E6A5A';
 
 /** `uv.x` value that marks ink triangles, so the realistic mode can fold them away. */
 export const INK_UV = 109;
+
+/** Overall line weight: below 1 the contour stays readable without crowding the picture. */
+const INK_WEIGHT = 0.7;
 
 /**
  * Builds an inside-out, slightly inflated copy of a mesh in ink colour. Merged into the source geometry it
@@ -18,6 +21,7 @@ export function buildOutlineShell(
   thickness: number,
   inkHex: string = INK_HEX
 ): THREE.BufferGeometry {
+  const width = thickness * INK_WEIGHT;
   const geo = source.index ? source.toNonIndexed() : source;
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
@@ -54,9 +58,9 @@ export function buildOutlineShell(
       const from = t + (k === 0 ? 0 : k === 1 ? 2 : 1); // reversed winding
       const to = (t + k) * 3;
       const d = directions.get(keys[from])!;
-      outPos[to] = pos.getX(from) + d.x * thickness;
-      outPos[to + 1] = pos.getY(from) + d.y * thickness;
-      outPos[to + 2] = pos.getZ(from) + d.z * thickness;
+      outPos[to] = pos.getX(from) + d.x * width;
+      outPos[to + 1] = pos.getY(from) + d.y * width;
+      outPos[to + 2] = pos.getZ(from) + d.z * width;
       outNor[to] = -d.x;
       outNor[to + 1] = -d.y;
       outNor[to + 2] = -d.z;

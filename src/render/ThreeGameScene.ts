@@ -676,7 +676,7 @@ export class ThreeGameScene {
 
     // Fresh Luminous Sunny Daylight Tone Mapping (matches High's joyful brightness + richer PBR contrast, ZERO washout & ZERO xỉn màu!)
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = rtxActive ? 1.01 : 1.06;
+    this.renderer.toneMappingExposure = rtxActive ? 1.01 : 0.99;
 
     if (rtxActive) {
       if (!this.rtxEnvMap) {

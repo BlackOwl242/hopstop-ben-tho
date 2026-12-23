@@ -116,7 +116,7 @@ const FINAL_FRAGMENT = /* glsl */ `
     // Gentle unsharp mask, limited so edges never ring
     vec3 around = ( texture2D( tScene, vUv + vec2( uTexel.x, 0.0 ) ).rgb + texture2D( tScene, vUv - vec2( uTexel.x, 0.0 ) ).rgb
       + texture2D( tScene, vUv + vec2( 0.0, uTexel.y ) ).rgb + texture2D( tScene, vUv - vec2( 0.0, uTexel.y ) ).rgb ) * 0.25;
-    c = max( c + clamp( c - around, -0.05, 0.05 ) * 0.35, vec3( 0.0 ) );
+    c = max( c + clamp( c - around, -0.05, 0.05 ) * 0.1, vec3( 0.0 ) );
 
     vec2 ao = texture2D( tAo, vUv ).xy;
     float lum = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -131,9 +131,9 @@ const FINAL_FRAGMENT = /* glsl */ `
     c += texture2D( tBloomA, vUv ).rgb * 0.16 + texture2D( tBloomB, vUv ).rgb * 0.12;
     c = filmic( c * uExposure );
     // Open the shadows: a sunny day fills them with skylight, film alone would leave them murky
-    c = pow( c, vec3( 0.88 ) );
+    c = pow( c, vec3( 0.93 ) );
     float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-    c = mix( vec3( l ), c, 1.16 );
+    c = mix( vec3( l ), c, 1.02 );
     // Slightly cool shadows, slightly warm lights: daylight film stock
     c *= mix( vec3( 0.985, 0.995, 1.02 ), vec3( 1.025, 1.006, 0.965 ), smoothstep( 0.05, 0.6, l ) );
     vec2 v = ( vUv - 0.5 ) * vec2( 1.0, 0.9 );
@@ -141,7 +141,7 @@ const FINAL_FRAGMENT = /* glsl */ `
     c = toSrgb( clamp( c, 0.0, 1.0 ) );
     // Fine grain also hides banding
     float g = fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5;
-    gl_FragColor = vec4( c + g * 0.012, 1.0 );
+    gl_FragColor = vec4( c + g * 0.005, 1.0 );
   }
 `;
 
@@ -194,7 +194,7 @@ export class RtxPostComposer {
       tBloomA: { value: this.bloom[0].texture },
       tBloomB: { value: this.bloom[2].texture },
       uTexel: { value: new THREE.Vector2() },
-      uExposure: { value: 1.2 },
+      uExposure: { value: 1.12 },
       uFocus: { value: 30 }
     });
     this.setSize(width, height, dpr);

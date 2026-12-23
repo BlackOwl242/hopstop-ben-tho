@@ -15,10 +15,10 @@ interface SurfaceLook {
 }
 
 const LOOKS: Record<UltraSurfaceKind, SurfaceLook> = {
-  slabs: { mode: 'own', amount: 0.22, gain: 0.98, normal: 1.0, env: 0.9 },
-  setts: { mode: 'own', amount: 0.34, gain: 1.3, normal: 1.0, env: 0.9 },
-  turf: { mode: 'own', amount: 0.34, gain: 1.95, normal: 0.9, env: 0.7 },
-  gravel: { mode: 'own', amount: 0.3, gain: 1.15, normal: 1.0, env: 0.8 },
+  slabs: { mode: 'own', amount: 0.22, gain: 0.98, normal: 0.55, env: 0.9 },
+  setts: { mode: 'own', amount: 0.34, gain: 1.3, normal: 0.55, env: 0.9 },
+  turf: { mode: 'own', amount: 0.34, gain: 1.85, normal: 0.6, env: 0.7 },
+  gravel: { mode: 'own', amount: 0.3, gain: 1.15, normal: 0.6, env: 0.8 },
   plaster: { mode: 'tint', amount: 0.86, gain: 1.06, normal: 1.0, env: 0.8 },
   wood: { mode: 'tint', amount: 0.86, gain: 0.86, normal: 1.0, env: 0.8 },
   fieldstone: { mode: 'tint', amount: 0.55, gain: 0.95, normal: 1.0, env: 0.8 },

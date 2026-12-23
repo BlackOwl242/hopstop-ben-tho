@@ -24,12 +24,12 @@ export interface PhotoScan {
 
 /** Roof tiles are absent on purpose: their relief has to line up with the modelled scale edge. */
 export const PHOTO_SCANS: Partial<Record<UltraSurfaceKind, PhotoScan>> = {
-  slabs: { id: 'pavement_01', tile: 4.6, luma: 0.4, neutral: false, contrast: 1.4, grade: { hue: [1.0, 0.95, 0.86], amount: 0.55 } },
+  slabs: { id: 'pavement_01', tile: 4.6, luma: 0.4, neutral: false, contrast: 1.0, grade: { hue: [1.0, 0.95, 0.86], amount: 0.55 } },
   setts: { id: 'cobblestone_floor_08', tile: 3.0, luma: 0.2, neutral: false },
-  turf: { id: 'leafy_grass', tile: 2.2, luma: 0.125, neutral: false, contrast: 1.7, grade: { hue: [0.62, 1.1, 0.2], amount: 0.72 } },
+  turf: { id: 'leafy_grass', tile: 2.2, luma: 0.125, neutral: false, contrast: 1.15, grade: { hue: [0.62, 1.1, 0.2], amount: 0.72 } },
   gravel: { id: 'gravel_floor_02', tile: 2.2, luma: 0.34, neutral: false, grade: { hue: [1.0, 0.9, 0.72], amount: 0.6 } },
   plaster: { id: 'painted_plaster_wall', tile: 2.4, luma: 0.72, neutral: true },
-  wood: { id: 'wood_table_worn', tile: 1.5, luma: 0.66, neutral: true, contrast: 1.25 },
+  wood: { id: 'wood_table_worn', tile: 1.5, luma: 0.66, neutral: true },
   fieldstone: { id: 'stone_wall', tile: 2.2, luma: 0.56, neutral: true },
   bark: { id: 'bark_brown_02', tile: 1.0, luma: 0.1, neutral: false },
   rock: { id: 'rock_boulder_dry', tile: 1.8, luma: 0.56, neutral: true }
