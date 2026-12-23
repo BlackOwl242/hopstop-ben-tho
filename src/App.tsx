@@ -24,6 +24,7 @@ import {
   isNativeMobilePlatform,
   openExternalUrl
 } from './services/nativeBridge';
+import { noAdsBilling, type BillingStatus } from './services/noAdsBilling';
 import { AgeGateModal } from './ui/AgeGateModal';
 import { SplashLoadingScreen } from './ui/SplashLoadingScreen';
 import {
@@ -31,6 +32,7 @@ import {
   generateEndlessLevelState
 } from './core/endlessGenerator';
 import { getFormationViName } from './core/formations';
+import { VIP_BAY_COIN_PRICE, purchaseVipBayWithCoins } from './core/vipPurchase';
 import {
   DAILY_TREAT_CALENDAR,
   EPISODE_SIZE,
@@ -49,6 +51,7 @@ import {
   applyJumbleBooster,
   applySecondChanceRevive,
   applyUndoMove,
+  claimRewardedExtraBay,
   handleTapCart,
   stepSimulation,
   unlockExtraPlusBay
@@ -210,9 +213,10 @@ export const App: React.FC = () => {
   const metaRef = useRef<PlayerMetaProgress>(meta);
   metaRef.current = meta;
 
-  const simRef = useRef<LevelSimulationState>(
-    generateEndlessLevelState(meta.currentLevel, meta.failStreakOnCurrent, meta.winStreak)
-  );
+  const simRef = useRef<LevelSimulationState>(null!);
+  if (simRef.current === null) {
+    simRef.current = generateEndlessLevelState(meta.currentLevel, meta.failStreakOnCurrent, meta.winStreak);
+  }
   const usedReviveRef = useRef(false);
 
   const [, setHudTick] = useState(0);
@@ -226,6 +230,10 @@ export const App: React.FC = () => {
   const [dailyModalOpen, setDailyModalOpen] = useState(false);
   const [preLevelTarget, setPreLevelTarget] = useState<number | null>(null);
   const [cameraDrawerOpen, setCameraDrawerOpen] = useState(false);
+  const [extraBayOfferOpen, setExtraBayOfferOpen] = useState(false);
+  const [vipPurchaseOpen, setVipPurchaseOpen] = useState(false);
+  const vipPurchaseOpenRef = useRef(false);
+  const extraBayOfferOpenRef = useRef(false);
   const [seasonOverride, setSeasonOverride] = useState<SeasonId | null>(null);
   const [lang, setLang] = useState<AppLanguage>(() => detectInitialLanguage());
   const langRef = useRef<AppLanguage>(lang);
@@ -234,7 +242,17 @@ export const App: React.FC = () => {
   const [splashDone, setSplashDone] = useState(false);
 
   const [ageProfile, setAgeProfile] = useState<PlayerAgeProfile | null>(() => loadAgeProfile());
+  const [noAdsOwned, setNoAdsOwned] = useState(false);
+  const noAdsOwnedRef = useRef(false);
+  const [billingReady, setBillingReady] = useState(!isNativeMobilePlatform());
+  const [billingConfigured, setBillingConfigured] = useState(false);
+  const [noAdsPrice, setNoAdsPrice] = useState<string | null>(null);
+  const [billingBusy, setBillingBusy] = useState(false);
   const [adBusy, setAdBusy] = useState(false);
+  const adBusyRef = useRef(false);
+  const showRewardedOffers = !isNativeMobilePlatform() || noAdsOwned || Boolean(ageProfile && !ageProfile.isUnderConsentAge && !ageProfile.isChildDirected);
+  const showRewardedOffersRef = useRef(showRewardedOffers);
+  showRewardedOffersRef.current = showRewardedOffers;
   const [doubledWinCoins, setDoubledWinCoins] = useState(false);
   const [privacyOptionsReady, setPrivacyOptionsReady] = useState(false);
 
@@ -268,6 +286,8 @@ export const App: React.FC = () => {
   const [levelSessionTick, setLevelSessionTick] = useState(0);
   modalOverlayActiveRef.current =
     discoveryModalItems.length > 0 ||
+    extraBayOfferOpen ||
+    vipPurchaseOpen ||
     showroomOpen ||
     sanctuaryOpen ||
     pauseOpen ||
@@ -369,21 +389,74 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Initialize AdMob + UMP + ATT once age profile is confirmed (or immediately on web)
+  // Restore a verified Play receipt before deciding whether ads may initialize.
   useEffect(() => {
+    if (!isNativeMobilePlatform()) { setBillingReady(true); return; }
+    let cancelled = false;
+    let listener: { remove: () => Promise<void> } | null = null;
+    let eventRevision = 0;
+    const apply = (status: BillingStatus) => {
+      if (cancelled) return;
+      noAdsOwnedRef.current = status.owned;
+      adMobService.setNoAdsOwned(status.owned);
+      setNoAdsOwned(status.owned);
+      setBillingConfigured(status.configured);
+    };
+    const start = async () => {
+      listener = await noAdsBilling.subscribe(status => { eventRevision++; apply(status); });
+      if (cancelled) { void listener?.remove(); return; }
+      const cachedRevision = eventRevision;
+      const cached = await noAdsBilling.getCached();
+      if (cancelled) return;
+      if (eventRevision === cachedRevision) apply(cached);
+      const restoreRevision = eventRevision;
+      const restored = await noAdsBilling.restore(noAdsOwnedRef.current);
+      if (cancelled) return;
+      if (eventRevision === restoreRevision) apply(restored);
+      setBillingReady(true);
+      const offer = await noAdsBilling.getOffer();
+      if (!cancelled) setNoAdsPrice(offer.state === 'available' ? offer.price ?? null : null);
+    };
+    void start();
+    const refresh = () => {
+      const revision = eventRevision;
+      if (!document.hidden) void noAdsBilling.restore(noAdsOwnedRef.current).then(status => {
+        if (revision === eventRevision) apply(status);
+      });
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', refresh); void listener?.remove(); };
+  }, []);
+
+  // Do not request ads while restoring a non-consumable purchase.
+  useEffect(() => {
+    if (!billingReady || noAdsOwned) return;
     if (ageProfile) {
       void adMobService.initialize(ageProfile).then(() => {
         setPrivacyOptionsReady(adMobService.isPrivacyOptionsAvailable());
       });
     } else if (!isNativeMobilePlatform()) {
-      void adMobService.initialize({
-        birthYear: new Date().getFullYear() - 20,
-        isChildDirected: false,
-        isUnderConsentAge: false,
-        recordedAt: Date.now()
-      });
+      void adMobService.initialize({ birthYear: new Date().getFullYear() - 20, isChildDirected: false, isUnderConsentAge: false, recordedAt: Date.now() });
     }
-  }, [ageProfile]);
+  }, [ageProfile, billingReady, noAdsOwned]);
+
+  const handleBillingAction = async (action: 'buy' | 'restore') => {
+    if (billingBusy) return;
+    setBillingBusy(true);
+    try {
+      let result = action === 'buy' ? await noAdsBilling.purchase() : await noAdsBilling.restore(noAdsOwnedRef.current);
+      if (action === 'buy' && result.state === 'billing_unavailable') {
+        // This also recovers an already-owned item if Play rejected a duplicate purchase.
+        result = await noAdsBilling.restore(noAdsOwnedRef.current);
+      }
+      noAdsOwnedRef.current = result.owned;
+      adMobService.setNoAdsOwned(result.owned);
+      setNoAdsOwned(result.owned);
+      if (result.owned) showToast(tr(lang, 'Ad-free purchase restored!', 'Đã kích hoạt gói bỏ quảng cáo!'));
+      else if (result.pending) showToast(tr(lang, 'Payment pending. Benefits start after payment completes.', 'Thanh toán đang chờ. Quyền lợi sẽ mở sau khi thanh toán hoàn tất.'));
+      else if (result.state !== 'cancelled') showToast(tr(lang, 'Purchase not available. Please try again later.', 'Chưa thể mua hoặc khôi phục. Vui lòng thử lại sau.'));
+    } finally { setBillingBusy(false); }
+  };
 
   const handleConfirmBirthYear = useCallback((birthYear: number) => {
     const profile = saveAgeProfile(birthYear);
@@ -422,6 +495,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     let dispose: (() => void) | null = null;
     void initNativeShell(() => {
+      if (adBusyRef.current) return true;
+      if (vipPurchaseOpenRef.current) {
+        vipPurchaseOpenRef.current = false;
+        setVipPurchaseOpen(false);
+        return true;
+      }
+      if (extraBayOfferOpenRef.current) {
+        extraBayOfferOpenRef.current = false;
+        setExtraBayOfferOpen(false);
+        return true;
+      }
       if (discoveryModalItems.length > 0) {
         setDiscoveryModalItems([]);
         return true;
@@ -731,10 +815,12 @@ export const App: React.FC = () => {
           if (wasTargeting === 'vip') {
             soundJuice.playBoosterActivate();
             showToast(sim.statusMessage, 2600);
-            setMeta(prev => ({
-              ...prev,
-              boosters: { ...prev.boosters, vip: Math.max(0, prev.boosters.vip - 1) }
-            }));
+            if (!isNativeMobilePlatform() || !metaRef.current.vipBayUnlocked) {
+              setMeta(prev => ({
+                ...prev,
+                boosters: { ...prev.boosters, vip: Math.max(0, prev.boosters.vip - 1) }
+              }));
+            }
           } else if (wasTargeting === 'magnet') {
             soundJuice.playBoosterActivate();
             showToast(sim.statusMessage, 2600);
@@ -769,10 +855,17 @@ export const App: React.FC = () => {
         }
       },
       () => {
-        if (viewModeRef.current !== 'playing') return;
+        if (viewModeRef.current !== 'playing' || modalOverlayActiveRef.current || adBusyRef.current) return;
         const sim = simRef.current;
         const cost = 45;
+        if (sim.phase !== 'playing') return;
         if (sim.unlockedPlusBays < 3) {
+          if (isNativeMobilePlatform() && showRewardedOffersRef.current) {
+            extraBayOfferOpenRef.current = true;
+            modalOverlayActiveRef.current = true;
+            setExtraBayOfferOpen(true);
+            return;
+          }
           if (metaRef.current.coins >= cost) {
             setMeta(prev => ({ ...prev, coins: prev.coins - cost }));
             unlockExtraPlusBay(sim);
@@ -915,9 +1008,22 @@ export const App: React.FC = () => {
       rafId = requestAnimationFrame(frame);
     };
 
-    rafId = requestAnimationFrame(frame);
+    // Stop simulation and rendering when the page or app is hidden.
+    // Reset the clock on resume so time away cannot advance the game.
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      } else if (!rafId) {
+        lastTime = null;
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    if (!document.hidden) rafId = requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       cancelAnimationFrame(rafId);
       sceneCtrl.dispose();
       sceneControllerRef.current = null;
@@ -955,12 +1061,18 @@ export const App: React.FC = () => {
       );
       return;
     }
-    if (meta.boosters.vip <= 0 && meta.coins < 60) {
+    if (isNativeMobilePlatform() && !meta.vipBayUnlocked) {
+      vipPurchaseOpenRef.current = true;
+      modalOverlayActiveRef.current = true;
+      setVipPurchaseOpen(true);
+      return;
+    }
+    if (!isNativeMobilePlatform() && meta.boosters.vip <= 0 && meta.coins < 60) {
       showToast(tr(lang, 'Need 60 Coins to call the VIP Balloon!', 'Cần 60 Xu để gọi Khinh Khí Cầu VIP!'));
       soundJuice.playBlockedBump();
       return;
     }
-    if (meta.boosters.vip <= 0) {
+    if (!isNativeMobilePlatform() && meta.boosters.vip <= 0) {
       setMeta(prev => ({
         ...prev,
         coins: prev.coins - 60,
@@ -1142,7 +1254,7 @@ export const App: React.FC = () => {
       showToast(
         tr(
           lang,
-          `Need ${reviveCost} Coins to Revive (or watch a free ad)!`,
+          showRewardedOffers ? `Need ${reviveCost} Coins to Revive (or watch a free ad)!` : `Need ${reviveCost} Coins to Revive!`,
           `Cần ${reviveCost} Xu để Cứu Nguy giữ Chuỗi Thắng!`
         )
       );
@@ -1160,7 +1272,8 @@ export const App: React.FC = () => {
   };
 
   const onReviveWithAd = async () => {
-    if (adBusy) return;
+    if (adBusyRef.current) return;
+    adBusyRef.current = true;
     setAdBusy(true);
     try {
       const outcome = await adMobService.showRewardedAd();
@@ -1171,8 +1284,8 @@ export const App: React.FC = () => {
         showToast(
           tr(
             lang,
-            'Free Ad Revive! Hearts & Win Streak saved!',
-            'Cứu Nguy Miễn Phí thành công! Giữ nguyên Tim & Chuỗi Thắng!'
+            noAdsOwned ? 'Revived! Hearts & Win Streak saved!' : 'Free Ad Revive! Hearts & Win Streak saved!',
+            noAdsOwned ? 'Cứu Nguy thành công! Giữ nguyên Tim & Chuỗi Thắng!' : 'Cứu Nguy Miễn Phí thành công! Giữ nguyên Tim & Chuỗi Thắng!'
           )
         );
         forceHudSync();
@@ -1186,12 +1299,57 @@ export const App: React.FC = () => {
         );
       }
     } finally {
+      adBusyRef.current = false;
+      setAdBusy(false);
+    }
+  };
+
+  const closeExtraBayOffer = () => {
+    if (adBusyRef.current) return;
+    extraBayOfferOpenRef.current = false;
+    setExtraBayOfferOpen(false);
+  };
+
+  const onBuyExtraBay = () => {
+    const state = simRef.current;
+    const cost = 45;
+    if (adBusyRef.current || state.phase !== 'playing' || metaRef.current.coins < cost) return;
+    if (!unlockExtraPlusBay(state)) return;
+    setMeta(prev => ({ ...prev, coins: prev.coins - cost }));
+    closeExtraBayOffer();
+    soundJuice.playBoosterActivate();
+    showToast(tr(lang, 'Extra bay unlocked for this level!', 'Đã mở thêm ô cho màn này!'));
+    forceHudSync();
+  };
+
+  const onWatchAdForExtraBay = async () => {
+    if (adBusyRef.current || !showRewardedOffersRef.current) return;
+    const requestedState = simRef.current;
+    if (requestedState.phase !== 'playing' || requestedState.unlockedPlusBays >= 3) return;
+    adBusyRef.current = true;
+    setAdBusy(true);
+    try {
+      const outcome = await adMobService.showRewardedAd();
+      if (claimRewardedExtraBay(requestedState, simRef.current, outcome.rewarded)) {
+        extraBayOfferOpenRef.current = false;
+        setExtraBayOfferOpen(false);
+        soundJuice.playBoosterActivate();
+        showToast(tr(lang, 'Extra bay unlocked for this level!', 'Đã mở thêm ô cho màn này!'));
+        forceHudSync();
+      } else if (!outcome.rewarded) {
+        showToast(outcome.reason === 'offline'
+          ? tr(lang, 'Connect to the internet to watch a rewarded ad.', 'Cần kết nối mạng để xem quảng cáo thưởng.')
+          : tr(lang, 'Ad unavailable or not completed. Please try again.', 'Quảng cáo chưa sẵn sàng hoặc chưa hoàn tất. Hãy thử lại.'));
+      }
+    } finally {
+      adBusyRef.current = false;
       setAdBusy(false);
     }
   };
 
   const onWatchAdForHearts = async () => {
-    if (adBusy) return;
+    if (adBusyRef.current) return;
+    adBusyRef.current = true;
     setAdBusy(true);
     try {
       const outcome = await adMobService.showRewardedAd();
@@ -1213,17 +1371,19 @@ export const App: React.FC = () => {
         );
       }
     } finally {
+      adBusyRef.current = false;
       setAdBusy(false);
     }
   };
 
   const onDoubleVictoryCoinsWithAd = async () => {
-    if (adBusy || doubledWinCoins) return;
+    if (adBusyRef.current || doubledWinCoins) return;
+    adBusyRef.current = true;
     setAdBusy(true);
     try {
       const outcome = await adMobService.showRewardedAd();
       if (outcome.rewarded) {
-        const bonus = Math.max(10, sim.coinsEarnedInLevel);
+        const bonus = sim.coinsEarnedInLevel;
         setDoubledWinCoins(true);
         setMeta(prev => ({ ...prev, coins: prev.coins + bonus }));
         soundJuice.playLevelVictory();
@@ -1240,6 +1400,7 @@ export const App: React.FC = () => {
         );
       }
     } finally {
+      adBusyRef.current = false;
       setAdBusy(false);
     }
   };
@@ -1299,11 +1460,9 @@ export const App: React.FC = () => {
     [seasonOverride, startLevel]
   );
 
-  const onAdvanceNextLevel = async () => {
-    const completedLv = sim.levelNumber;
-    const nextLv = completedLv + 1;
-    await adMobService.maybeShowNaturalBreakInterstitial(completedLv);
-    triggerEastMapTransition(nextLv, 0, metaRef.current.winStreak);
+  const onAdvanceNextLevel = () => {
+    if (adBusyRef.current) return;
+    triggerEastMapTransition(sim.levelNumber + 1, 0, metaRef.current.winStreak);
   };
 
   const onLaunchFromPreLevel = (lv: number, options: PreLevelLaunchOptions) => {
@@ -1447,7 +1606,14 @@ export const App: React.FC = () => {
           activeSeason={activeSeason}
           nextHeartInSec={nextHeartInSec}
           hasUnclaimedChest={hasUnclaimedChest}
-          showPrivacyOptionsBtn={privacyOptionsReady}
+          showPrivacyOptionsBtn={privacyOptionsReady && !noAdsOwned}
+          noAdsPrice={noAdsPrice}
+          noAdsOwned={noAdsOwned}
+          billingBusy={billingBusy}
+          billingConfigured={billingConfigured}
+          billingEligible={Boolean(ageProfile && new Date().getFullYear() - ageProfile.birthYear - 1 >= 18)}
+          onBuyNoAds={() => { void handleBillingAction('buy'); }}
+          onRestoreNoAds={() => { void handleBillingAction('restore'); }}
           onPlayNow={onPlayFromMenu}
           onOpenTab={tab => {
             if (tab === 'map') setSagaMapOpen(true);
@@ -1779,7 +1945,7 @@ export const App: React.FC = () => {
                   VIP
                 </span>
                 <span className="absolute -right-1 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full border-2 border-[#5C3B28] bg-[#FF6B8B] px-1 text-[9.5px] font-black text-white">
-                  {meta.boosters.vip > 0 ? meta.boosters.vip : '60'}
+                  {isNativeMobilePlatform() ? (meta.vipBayUnlocked ? '∞' : '🔒') : (meta.boosters.vip > 0 ? meta.boosters.vip : '60')}
                 </span>
               </button>
 
@@ -1826,6 +1992,71 @@ export const App: React.FC = () => {
             </div>
           </div>
         </footer>
+      )}
+
+      {vipPurchaseOpen && viewMode === 'playing' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#4A3224]/55 p-4 safe-top safe-bottom" role="dialog" aria-modal="true" aria-labelledby="vip-purchase-title">
+          <div className="game-parchment-panel w-full max-w-sm rounded-[26px] p-5 text-center">
+            <h2 id="vip-purchase-title" className="game-wood-ribbon mx-auto mb-3 w-fit rounded-2xl px-5 py-2 text-base font-black">
+              {tr(lang, 'Unlock VIP Bay', 'Mở ô VIP')}
+            </h2>
+            <p className="mb-3 text-sm font-extrabold text-[#5E3818]">
+              {tr(lang, 'Unlock the VIP bay permanently on this device. Lift any car for free when the bay is empty.', 'Mở ô VIP lâu dài trên thiết bị này. Đưa xe vào miễn phí mỗi khi ô VIP trống.')}
+            </p>
+            <p className="mb-4 text-xs font-bold text-[#7A5434]">
+              {tr(lang, 'Ads remain unchanged. This local unlock may be lost if app data is deleted.', 'Quảng cáo không thay đổi. Quyền mở có thể mất nếu xóa dữ liệu ứng dụng.')}
+            </p>
+            <div className="space-y-2.5">
+              <button
+                disabled={meta.coins < VIP_BAY_COIN_PRICE}
+                onClick={() => {
+                  const updated = purchaseVipBayWithCoins(metaRef.current);
+                  if (!updated) return;
+                  metaRef.current = updated;
+                  setMeta(updated);
+                  vipPurchaseOpenRef.current = false;
+                  setVipPurchaseOpen(false);
+                  soundJuice.playLevelVictory();
+                  showToast(tr(lang, 'VIP bay unlocked!', 'Đã mở ô VIP!'));
+                }}
+                className="game-cta-gold flex h-[54px] w-full items-center justify-center gap-2 text-sm font-black disabled:opacity-50"
+              >
+                <CarrotCoinIcon className="h-5 w-5" />
+                {tr(lang, `Unlock for ${VIP_BAY_COIN_PRICE.toLocaleString('en-US')} Coins`, `Mở với ${VIP_BAY_COIN_PRICE.toLocaleString('vi-VN')} Xu`)}
+              </button>
+              <p className="text-xs font-bold text-[#7A5434]">{tr(lang, `Your coins: ${meta.coins.toLocaleString('en-US')}`, `Xu hiện có: ${meta.coins.toLocaleString('vi-VN')}`)}</p>
+              <button onClick={() => { vipPurchaseOpenRef.current = false; setVipPurchaseOpen(false); }} className="game-tile-btn flex h-11 w-full items-center justify-center rounded-2xl text-xs font-black text-[#5E3818]">
+                {tr(lang, 'Not now', 'Để sau')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {extraBayOfferOpen && viewMode === 'playing' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#4A3224]/55 p-4 safe-top safe-bottom" role="dialog" aria-modal="true" aria-labelledby="extra-bay-title">
+          <div className="game-parchment-panel w-full max-w-sm rounded-[26px] p-5 text-center">
+            <h2 id="extra-bay-title" className="game-wood-ribbon mx-auto mb-3 w-fit rounded-2xl px-5 py-2 text-base font-black">
+              {tr(lang, 'Open an extra bay', 'Mở thêm ô đón')}
+            </h2>
+            <p className="mb-4 text-sm font-extrabold text-[#5E3818]">
+              {tr(lang, 'Open one extra bay for this level. Using 3 extra bays affects your star rating.', 'Mở thêm 1 ô cho màn này. Dùng 3 ô phụ sẽ ảnh hưởng số sao.')}
+            </p>
+            <div className="space-y-2.5">
+              <button onClick={() => { void onWatchAdForExtraBay(); }} disabled={adBusy} className="game-cta-green flex h-[54px] w-full items-center justify-center gap-2 text-sm font-black disabled:opacity-50">
+                <Play className="h-5 w-5 fill-white" />
+                {adBusy ? tr(lang, 'Loading Ad...', 'Đang tải quảng cáo...') : noAdsOwned ? tr(lang, 'Claim +1 Extra Bay', 'Nhận thêm 1 ô') : tr(lang, 'Watch Ad · +1 Extra Bay', 'Xem QC · Mở thêm 1 ô')}
+              </button>
+              <button onClick={onBuyExtraBay} disabled={adBusy || meta.coins < 45} className="game-cta-gold flex h-12 w-full items-center justify-center gap-2 text-sm font-black disabled:opacity-50">
+                <CarrotCoinIcon className="h-5 w-5" />
+                {tr(lang, 'Open with 45 Coins', 'Mở bằng 45 Xu')}
+              </button>
+              <button onClick={closeExtraBayOffer} disabled={adBusy} className="game-tile-btn flex h-11 w-full items-center justify-center rounded-2xl text-xs font-black text-[#5E3818] disabled:opacity-50">
+                {tr(lang, 'Not now', 'Để sau')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* =====================================================================
@@ -1894,7 +2125,7 @@ export const App: React.FC = () => {
             </div>
 
             <div className="mt-4 space-y-2.5">
-              <button
+              {showRewardedOffers && <button
                 onClick={() => {
                   void onReviveWithAd();
                 }}
@@ -1905,10 +2136,12 @@ export const App: React.FC = () => {
                 <span>
                   {adBusy
                     ? tr(lang, 'Loading Ad...', 'Đang tải quảng cáo...')
-                    : tr(lang, 'Watch Ad · Free Revive', 'Xem QC · Cứu Nguy Miễn Phí')}
+                    : noAdsOwned ? tr(lang, 'Claim Free Revive', 'Nhận Cứu Nguy Miễn Phí') : tr(lang, 'Watch Ad · Free Revive', 'Xem QC · Cứu Nguy Miễn Phí')}
                 </span>
               </button>
+              }
               <button
+                disabled={adBusy}
                 onClick={onReviveNow}
                 className="game-cta-gold flex h-[48px] w-full items-center justify-center gap-2 text-sm font-black"
               >
@@ -1916,6 +2149,7 @@ export const App: React.FC = () => {
                 <span>{tr(lang, 'Revive with Coins (60)', 'Cứu Nguy bằng Xu (60)')}</span>
               </button>
               <button
+                disabled={adBusy}
                 onClick={onRetryAfterFail}
                 className="game-tile-btn flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl text-xs font-black text-[#5E3818]"
               >
@@ -2006,7 +2240,7 @@ export const App: React.FC = () => {
                 </span>
               </div>
 
-              {!doubledWinCoins && (
+              {showRewardedOffers && !doubledWinCoins && (
                 <button
                   onClick={() => {
                     void onDoubleVictoryCoinsWithAd();
@@ -2020,8 +2254,8 @@ export const App: React.FC = () => {
                       ? tr(lang, 'Loading Ad...', 'Đang tải quảng cáo...')
                       : tr(
                           lang,
-                          `Watch Ad · 2x Coins (+${sim.coinsEarnedInLevel})`,
-                          `Xem QC · Nhân Đôi Xu (+${sim.coinsEarnedInLevel})`
+                          `${noAdsOwned ? 'Claim' : 'Watch Ad'} · 2x Coins (+${sim.coinsEarnedInLevel})`,
+                          `${noAdsOwned ? 'Nhận' : 'Xem QC'} · Nhân Đôi Xu (+${sim.coinsEarnedInLevel})`
                         )}
                   </span>
                 </button>
@@ -2064,6 +2298,7 @@ export const App: React.FC = () => {
 
             <div className="flex gap-2">
               <button
+                disabled={adBusy}
                 onClick={() => setViewMode('menu')}
                 className="game-tile-btn flex h-[54px] w-14 shrink-0 items-center justify-center rounded-2xl"
                 aria-label={tr(lang, 'Home Menu', 'Về Menu chính')}
@@ -2071,6 +2306,7 @@ export const App: React.FC = () => {
                 <CottageHomeIcon className="h-7 w-7" />
               </button>
               <button
+                disabled={adBusy}
                 onClick={() => setSagaMapOpen(true)}
                 className="game-tile-btn flex h-[54px] w-14 shrink-0 items-center justify-center rounded-2xl"
                 aria-label={tr(lang, 'Open Map', 'Mở Bản Đồ')}
@@ -2079,8 +2315,9 @@ export const App: React.FC = () => {
               </button>
               <button
                 onClick={() => {
-                  void onAdvanceNextLevel();
+                  onAdvanceNextLevel();
                 }}
+                disabled={adBusy}
                 className="game-cta-green flex h-[54px] flex-1 items-center justify-center text-base font-black"
               >
                 {tr(lang, `LEVEL ${sim.levelNumber + 1} ➔`, `MÀN ${sim.levelNumber + 1} ➔`)}
@@ -2325,7 +2562,9 @@ export const App: React.FC = () => {
           levelNumber={preLevelTarget}
           meta={meta}
           adBusy={adBusy}
-          onClose={() => setPreLevelTarget(null)}
+          showRewardedOffer={showRewardedOffers}
+          noAdsOwned={noAdsOwned}
+          onClose={() => { if (!adBusyRef.current) setPreLevelTarget(null); }}
           onLaunchLevel={onLaunchFromPreLevel}
           onRefillHearts={onRefillHearts}
           onWatchAdForHearts={() => {

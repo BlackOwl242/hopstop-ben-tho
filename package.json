@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5188",
-    "build": "tsc -b && vite build",
+    "build": "npm run build:web",
     "preview": "vite preview --host 0.0.0.0 --port 5188",
     "test": "vitest run",
-    "mobile:sync": "npm run build && npx cap sync android",
-    "mobile:open:android": "npx cap open android"
+    "mobile:sync": "npm run build:android && npx cap sync android",
+    "mobile:open:android": "npx cap open android",
+    "build:web": "tsc -b && vite build",
+    "build:android": "tsc -b && vite build --mode android"
   },
   "dependencies": {
     "@capacitor-community/admob": "^9.0.0",

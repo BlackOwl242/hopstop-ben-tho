@@ -7,7 +7,7 @@ import { isNativeMobilePlatform, openExternalUrl } from './nativeBridge';
  * - Never downloads or sideloads native executable code (.apk/.dex/.so) outside Google Play.
  * - Checks `public/version.json` on GitHub (`raw.githubusercontent.com`) + GitHub Releases API
  *   with a fast 2.8s timeout so offline players NEVER stall on the loading screen.
- * - Supports live web/config OTA cache refresh and clean Store/GitHub Release upgrade prompts.
+ * - Web builds can refresh their cache; native builds open the Google Play listing.
  */
 
 export const GITHUB_REPO = 'BlackOwl242/hopstop-ben-tho';
@@ -135,6 +135,18 @@ export async function checkGitHubUpdate(timeoutMs = 2800): Promise<UpdateCheckRe
   const defaultGithubUrl = `https://github.com/${GITHUB_REPO}/releases/latest`;
   const defaultWebUrl = 'https://hopstop-ben-tho.vercel.app';
 
+  // Android releases are independent from web/GitHub releases and are updated by
+  // Google Play. Never let a web release force a Play user into an update loop.
+  if (isNativeMobilePlatform()) {
+    return {
+      status: 'up_to_date', currentVersion: CURRENT_APP_VERSION,
+      currentBuildCode: CURRENT_BUILD_CODE, latestVersion: CURRENT_APP_VERSION,
+      latestBuildCode: CURRENT_BUILD_CODE, patchSizeLabel: '0 MB',
+      releaseNotesEn: [], releaseNotesVi: [], storeUrl: defaultStoreUrl,
+      githubReleaseUrl: defaultGithubUrl, webAppUrl: defaultWebUrl, source: 'local_offline'
+    };
+  }
+
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
       status: 'offline',
@@ -208,7 +220,7 @@ export async function checkGitHubUpdate(timeoutMs = 2800): Promise<UpdateCheckRe
     status = 'mandatory_update';
   } else if (hasNewer) {
     status =
-      manifest?.updateKind === 'store' && isNativeMobilePlatform()
+      isNativeMobilePlatform()
         ? 'store_update_available'
         : 'ota_available';
   }
@@ -231,7 +243,7 @@ export async function checkGitHubUpdate(timeoutMs = 2800): Promise<UpdateCheckRe
     patchSizeLabel: manifest?.patchSizeLabel || '2.4 MB',
     releaseNotesEn,
     releaseNotesVi,
-    storeUrl: manifest?.storeUrls?.android || defaultStoreUrl,
+    storeUrl: defaultStoreUrl,
     githubReleaseUrl: ghRelease?.html_url || manifest?.storeUrls?.githubReleases || defaultGithubUrl,
     webAppUrl: manifest?.ota?.webAppUrl || defaultWebUrl,
     source
@@ -241,7 +253,7 @@ export async function checkGitHubUpdate(timeoutMs = 2800): Promise<UpdateCheckRe
 /**
  * Applies the GitHub-synchronized update:
  * - For OTA/Web live patch: refreshes browser/WebView caches cleanly with progress feedback and reloads.
- * - For native Store binary updates: opens Google Play (Play Store policy safe) or GitHub Releases.
+ * - For native updates: opens Google Play.
  */
 export async function applyGitHubUpdate(
   result: UpdateCheckResult,

@@ -11,6 +11,7 @@ def releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 def hasReleaseKeystore = releaseKeystorePath != null && !releaseKeystorePath.isEmpty() && file(releaseKeystorePath).exists()
 
 android {
+    buildFeatures { resValues = true }
     namespace = "com.hopstop.bunnyjam"
     compileSdk = rootProject.ext.compileSdkVersion
 
@@ -24,6 +25,7 @@ android {
 
         // Safe default: Google Official AdMob Test App ID (prevents startup crash during dev/closed testing).
         // Set ADMOB_ANDROID_APP_ID env/secret before Production release!
+        resValue "string", "play_billing_public_key", (System.getenv("PLAY_BILLING_PUBLIC_KEY") ?: "")
         manifestPlaceholders = [
             admobAppId: System.getenv("ADMOB_ANDROID_APP_ID") ?: "ca-app-pub-3940256099942544~3347511713"
         ]
@@ -58,6 +60,7 @@ android {
 }
 
 dependencies {
+    implementation 'com.android.billingclient:billing:9.2.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"

@@ -69,7 +69,9 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
     scene.add(runnerPivot);
 
     let activeBunny: THREE.Group | null = null;
+    let disposed = false;
     const mountRealModel = () => {
+      if (disposed) return;
       if (activeBunny) {
         runnerPivot.remove(activeBunny);
       }
@@ -120,10 +122,23 @@ export const RunningBunny3D: React.FC<RunningBunny3DProps> = ({ className }) => 
       raf = requestAnimationFrame(tick);
     };
 
-    raf = requestAnimationFrame(tick);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else if (!raf) {
+        lastMs = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    if (!document.hidden) raf = requestAnimationFrame(tick);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       cancelAnimationFrame(raf);
+      shadowDisc.geometry.dispose();
       envRT.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === host) {

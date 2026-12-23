@@ -8,15 +8,14 @@ interface AgeGateModalProps {
 }
 
 /**
- * Neutral Age Screen compliant with Google Play Families Policy & COPPA.
- * Does NOT nudge users to enter an adult age and never blocks play based on age;
- * simply configures child-safe non-personalized ads when age < 13 / < 16.
+ * Ask for a birth year without preselecting an age. Players who may be under 16
+ * can play, but the mobile app does not initialize ads for them.
  */
 export const AgeGateModal: React.FC<AgeGateModalProps> = ({ lang, onConfirmBirthYear }) => {
   const currentYear = new Date().getFullYear();
-  const [selectedYear, setSelectedYear] = useState<number>(currentYear - 18);
+  const [selectedYear, setSelectedYear] = useState<string>('');
 
-  const years = Array.from({ length: 85 }, (_, i) => currentYear - 4 - i);
+  const years = Array.from({ length: 121 }, (_, i) => currentYear - i);
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#4A3224]/65 p-4">
@@ -49,9 +48,10 @@ export const AgeGateModal: React.FC<AgeGateModalProps> = ({ lang, onConfirmBirth
           <select
             id="hopstop-birth-year"
             value={selectedYear}
-            onChange={e => setSelectedYear(Number(e.target.value))}
+            onChange={e => setSelectedYear(e.target.value)}
             className="w-full rounded-2xl border-[2.5px] border-[#5C3B28] bg-[#FFFDF8] px-4 py-3 text-center text-lg font-black text-[#4A2812] focus:outline-none focus:ring-2 focus:ring-[#4CD97B]"
           >
+            <option value="" disabled>{tr(lang, 'Select year', 'Chọn năm sinh')}</option>
             {years.map(y => (
               <option key={y} value={y}>
                 {y}
@@ -61,8 +61,9 @@ export const AgeGateModal: React.FC<AgeGateModalProps> = ({ lang, onConfirmBirth
         </div>
 
         <button
-          onClick={() => onConfirmBirthYear(selectedYear)}
-          className="game-cta-green mt-5 flex h-[54px] w-full items-center justify-center text-base font-black"
+          disabled={!selectedYear}
+          onClick={() => { if (selectedYear) onConfirmBirthYear(Number(selectedYear)); }}
+          className="game-cta-green disabled:opacity-50 mt-5 flex h-[54px] w-full items-center justify-center text-base font-black"
         >
           {tr(lang, 'CONTINUE', 'TIẾP TỤC')}
         </button>

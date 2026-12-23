@@ -40,6 +40,13 @@ interface HomeMenuScreenProps {
   nextHeartInSec: number;
   hasUnclaimedChest: boolean;
   showPrivacyOptionsBtn: boolean;
+  noAdsPrice: string | null;
+  noAdsOwned: boolean;
+  billingBusy: boolean;
+  billingConfigured: boolean;
+  billingEligible: boolean;
+  onBuyNoAds: () => void;
+  onRestoreNoAds: () => void;
   onPlayNow: () => void;
   onOpenTab: (tab: Exclude<MenuTabId, 'home'>) => void;
   onOpenDailyTreat: () => void;
@@ -64,6 +71,13 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
   nextHeartInSec,
   hasUnclaimedChest,
   showPrivacyOptionsBtn,
+  noAdsPrice,
+  noAdsOwned,
+  billingBusy,
+  billingConfigured,
+  billingEligible,
+  onBuyNoAds,
+  onRestoreNoAds,
   onPlayNow,
   onOpenTab,
   onOpenDailyTreat,
@@ -461,6 +475,22 @@ export const HomeMenuScreen: React.FC<HomeMenuScreenProps> = ({
                 </span>
               </button>
 
+              {billingConfigured && (
+                <div className="rounded-2xl border-2 border-[#E6C374] bg-[#FFF8DF] p-3 text-center">
+                  <p className="text-sm font-black text-[#5E3818]">{tr(lang, 'Ad-free forever', 'Bỏ quảng cáo trọn đời')}</p>
+                  <p className="mt-1 text-[11px] font-bold text-[#7A5434]">{tr(lang, 'Claim optional rewards directly, without watching ads.', 'Nhận trực tiếp các phần thưởng tùy chọn, không cần xem quảng cáo.')}</p>
+                  {noAdsOwned ? (
+                    <p className="mt-2 text-xs font-black text-[#1F8A4C]">{tr(lang, 'Purchased', 'Đã sở hữu')}</p>
+                  ) : billingEligible && noAdsPrice ? (
+                    <button disabled={billingBusy} onClick={onBuyNoAds} className="game-cta-gold mt-2 flex h-11 w-full items-center justify-center text-xs font-black disabled:opacity-50">
+                      {tr(lang, `Buy once · ${noAdsPrice}`, `Mua một lần · ${noAdsPrice}`)}
+                    </button>
+                  ) : null}
+                  <button disabled={billingBusy} onClick={onRestoreNoAds} className="mt-2 text-[11px] font-black text-[#266999] underline disabled:opacity-50">
+                    {billingBusy ? tr(lang, 'Checking...', 'Đang kiểm tra...') : tr(lang, 'Restore purchase', 'Khôi phục giao dịch')}
+                  </button>
+                </div>
+              )}
               {showPrivacyOptionsBtn && (
                 <button
                   onClick={onOpenPrivacyOptions}

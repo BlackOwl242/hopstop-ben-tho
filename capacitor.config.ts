@@ -11,7 +11,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.hopstop.bunnyjam',
   appName: 'Hopstop: Bunny Jam',
-  webDir: 'dist',
+  webDir: 'dist-android',
   server: {
     androidScheme: 'https',
     iosScheme: 'capacitor'
@@ -36,7 +36,7 @@ const config: CapacitorConfig = {
       showSpinner: false
     },
     StatusBar: {
-      style: 'DARK',
+      style: 'LIGHT',
       overlaysWebView: true,
       backgroundColor: '#FFFBF5'
     }

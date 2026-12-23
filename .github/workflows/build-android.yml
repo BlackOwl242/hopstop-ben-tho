@@ -32,7 +32,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Setup Java 21 (required by Gradle / Capacitor 9)
@@ -47,6 +47,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate production settings
+        if: inputs.admob_env == 'production'
+        env:
+          ADMOB_ANDROID_APP_ID: ${{ secrets.ADMOB_ANDROID_APP_ID }}
+          PLAY_BILLING_PUBLIC_KEY: ${{ secrets.PLAY_BILLING_PUBLIC_KEY }}
+          VITE_ADMOB_ANDROID_REWARDED_ID: ${{ secrets.VITE_ADMOB_ANDROID_REWARDED_ID }}
+          VITE_ADMOB_ANDROID_INTERSTITIAL_ID: ${{ secrets.VITE_ADMOB_ANDROID_INTERSTITIAL_ID }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: node scripts/validate_production_release.mjs
+
       - name: Build web bundle & sync Capacitor Android
         env:
           VITE_APP_VERSION: ${{ inputs.version_name }}
@@ -57,7 +70,7 @@ jobs:
           VITE_PRIVACY_POLICY_URL: ${{ vars.VITE_PRIVACY_POLICY_URL }}
           VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
         run: |
-          npm run build
+          npm run build:android
           npx cap sync android
 
       - name: Decode Release Keystore (if configured in GitHub Secrets)
@@ -78,6 +91,7 @@ jobs:
           ANDROID_VERSION_CODE: ${{ inputs.version_code }}
           ANDROID_VERSION_NAME: ${{ inputs.version_name }}
           ADMOB_ANDROID_APP_ID: ${{ inputs.admob_env == 'production' && secrets.ADMOB_ANDROID_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}
+          PLAY_BILLING_PUBLIC_KEY: ${{ secrets.PLAY_BILLING_PUBLIC_KEY }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
@@ -88,6 +102,7 @@ jobs:
           ANDROID_VERSION_CODE: ${{ inputs.version_code }}
           ANDROID_VERSION_NAME: ${{ inputs.version_name }}
           ADMOB_ANDROID_APP_ID: ${{ inputs.admob_env == 'production' && secrets.ADMOB_ANDROID_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}
+          PLAY_BILLING_PUBLIC_KEY: ${{ secrets.PLAY_BILLING_PUBLIC_KEY }}
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.signed == 'true' && format('{0}/release.keystore', github.workspace) || '' }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}

@@ -110,11 +110,13 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
     let liveBunny: THREE.Group | null = null;
     const baseBunnyScale = 1.28;
 
+    let shadowGeometry: THREE.BufferGeometry | null = null;
     if (mode === 'bunny') {
       const shadowDisc = new THREE.Mesh(
         new THREE.PlaneGeometry(0.95, 0.95).rotateX(-Math.PI * 0.5),
         getSoftContactShadowMaterial()
       );
+      shadowGeometry = shadowDisc.geometry;
       shadowDisc.position.y = 0.004;
       stage.add(shadowDisc);
 
@@ -220,10 +222,23 @@ export const Turntable3DPreview: React.FC<Turntable3DPreviewProps> = ({
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else if (!raf) {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    if (!document.hidden) raf = requestAnimationFrame(tick);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       cancelAnimationFrame(raf);
+      pedestal.geometry.dispose();
+      shadowGeometry?.dispose();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);

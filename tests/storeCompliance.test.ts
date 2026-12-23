@@ -7,12 +7,21 @@ import {
 } from '../src/i18n/locale';
 import { ALL_FORMATIONS } from '../src/core/formations';
 import { ALL_SEASON_IDS } from '../src/themes/WorldThemeRegistry';
-import { adMobService } from '../src/services/adMobService';
+import { adMobService, createAgeProfile } from '../src/services/adMobService';
 import { compareSemver, isUpdateAvailable } from '../src/services/githubUpdateService';
 
 describe('Mobile Store Compliance & Global i18n Invariants', () => {
   it('defaults AdMob strictly to test mode when VITE_ADMOB_ENV is not production', () => {
     expect(adMobService.isTestingMode()).toBe(true);
+  });
+
+  it('conservatively treats an unknown birthday at age boundaries', () => {
+    expect(createAgeProfile(2013, 2026).isChildDirected).toBe(true);
+    expect(createAgeProfile(2012, 2026).isChildDirected).toBe(false);
+    expect(createAgeProfile(2010, 2026).isUnderConsentAge).toBe(true);
+    expect(createAgeProfile(2009, 2026).isUnderConsentAge).toBe(false);
+    expect(createAgeProfile(2010, 2027).isUnderConsentAge).toBe(false);
+    expect(() => createAgeProfile(2027, 2026)).toThrow();
   });
 
   it('accurately compares GitHub SemVer tags and build codes for OTA update detection', () => {
